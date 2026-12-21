@@ -1,67 +1,79 @@
 ---
+import type { Locale } from "../i18n/consts";
 import { DEFAULT_LOCALE, LANGUAGES } from "../i18n/consts";
 import { useTranslations } from "../i18n/utils/use-translations";
 import Select from "./select.astro";
 
+interface Props {
+  alternateLocales?: readonly Locale[];
+}
+
+const { alternateLocales } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
+const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 ---
-<language-select>
+
+<language-select data-alternate-locales={alternateLocales?.join(",")}>
   <Select
     icon="translate"
-    label={t('languageSelect.accessibleLabel')}
-    value={Astro.currentLocale ?? DEFAULT_LOCALE}
-    width="6rem"
+    label={t("languageSelect.accessibleLabel")}
+    width="7.5rem"
     options={Object.entries(LANGUAGES).map(([code, locale]) => ({
       value: code,
-      selected: code === Astro.currentLocale,
+      selected: code === currentLocale,
       label: locale,
-    }))
-    }
+    }))}
   />
 </language-select>
 
 <script>
- import { unwrap } from "@imhonglu/toolkit";
+  import { unwrap } from "@imhonglu/toolkit";
+  import { LANGUAGES } from "../i18n/consts";
 
   function updateLocaleInPathname(pathname: string, newLocale: string) {
-    const pathSegments = pathname.split("/").slice(2).join("/");
+    const segments = pathname
+      .replace(/(?:\/index)?\.html$/, "")
+      .split("/")
+      .filter(Boolean);
+    if (!segments[0] || !Object.hasOwn(LANGUAGES, segments[0])) {
+      return `/${newLocale}/`;
+    }
 
-    return `/${newLocale}/${pathSegments}`.replace(/\/$/, '');
+    const rest = segments.slice(1).join("/");
+    return rest ? `/${newLocale}/${rest}/` : `/${newLocale}/`;
   }
 
   class LanguageSelect extends HTMLElement {
     private select = unwrap(this.querySelector("select"));
 
     connectedCallback() {
-      this.select.addEventListener("change", this.handleSelectChange.bind(this));
-      window.addEventListener("pageshow", this.handlePageShow.bind(this));
+      this.select.addEventListener("change", this.handleSelectChange);
+      window.addEventListener("pageshow", this.handlePageShow);
     }
 
     disconnectedCallback() {
-      this.select.removeEventListener(
-        "change",
-        this.handleSelectChange.bind(this),
-      );
-      window.removeEventListener("pageshow", this.handlePageShow.bind(this));
+      this.select.removeEventListener("change", this.handleSelectChange);
+      window.removeEventListener("pageshow", this.handlePageShow);
     }
 
-    private handleSelectChange(event: Event) {
-      const currentLocale = document.documentElement.lang;
-
+    private handleSelectChange = () => {
+      const newLocale = this.select.value;
+      const isNotFound = document.documentElement.dataset.notFound === "true";
+      const alternateLocales = this.dataset.alternateLocales?.split(",");
       if (
-        !(event.currentTarget instanceof HTMLSelectElement) ||
-        currentLocale === event.currentTarget.value
+        isNotFound ||
+        (alternateLocales && !alternateLocales.includes(newLocale))
       ) {
+        window.location.assign(`/${newLocale}/`);
         return;
       }
 
-      window.location.pathname = updateLocaleInPathname(
-        window.location.pathname,
-        event.currentTarget.value,
+      window.location.assign(
+        updateLocaleInPathname(window.location.pathname, newLocale),
       );
-    }
+    };
 
-    private handlePageShow(event: PageTransitionEvent) {
+    private handlePageShow = (event: PageTransitionEvent) => {
       if (!event.persisted) {
         return;
       }
@@ -72,7 +84,7 @@ const t = useTranslations(Astro.currentLocale);
       if (markupSelectedIndex !== this.select.selectedIndex) {
         this.select.selectedIndex = markupSelectedIndex ?? 0;
       }
-    }
+    };
   }
 
   customElements.define("language-select", LanguageSelect);

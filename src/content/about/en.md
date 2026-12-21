@@ -1,44 +1,33 @@
 ---
 title: 'About'
-description: 'I am Beom-ku Jung, a software developer with 8 years of experience. I am passionate about TypeScript and test-driven development.'
+description: 'Jung Beom-Ku has been building software since 2016.'
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
-updatedAt: 2025-02-14
+updatedAt: 2026-12-21
 ---
 
-Hello, I'm Beom-ku Jung, a software developer with 8 years of experience.
+Hi, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior design platform, I work across the frontend and backend and build shared TypeScript libraries.
 
-During my military service, I worked as a system operations officer and developed a PHP-based unit homepage and a barbershop reservation system.  
-I started coding through self-study on my smartphone, and as I solved problems, I became fascinated with programming.
+I taught myself to program on my smartphone while serving as a system operation officer in the military. I built a website for my unit and a barbershop booking system in PHP. That's when I discovered how much I enjoyed solving problems with code.
 
-After completing a government-supported Java training program, I began my career at a startup, gaining hands-on experience.  
-Currently, I primarily work with TypeScript, focusing on **improving developer experience through type inference and test automation.**
+After leaving the military, I completed a government-funded Java course and got my first developer job at a startup. These days, I work mostly in TypeScript and focus on making development easier through type inference and automated testing.
 
 ## Projects
 
-### [@imhonglu/new-wheels](https://github.com/imhonglu/new-wheels/blob/main/README_KR.md)
+### [@imhonglu/new-wheels](https://github.com/imhonglu/new-wheels/blob/main/README.md)
 
-This project started with the idea of **"creating a type-safe library that fits my preferences."**  
-The goal is to **minimize unnecessary dependencies and maintain high test coverage** while  
-leveraging **TypeScript’s type system to design safe and intuitive libraries.**
+I started this project because I wanted to build type-safe libraries I'd use myself. I aim to use TypeScript's type system to make the APIs intuitive, keep dependencies to a minimum, and maintain high test coverage.
 
-Currently, I am developing the following libraries:
+- [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema): JSON Schema Draft 2020-12 validator with static type inference, verified against the official test suite
+- [@imhonglu/json-schema-typed](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema-typed): TypeScript library for defining type-safe JSON schemas and inferring instance types
+- [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format): Strongly typed library for RFC-compliant string formatting with an API similar to the built-in `JSON` object
+- [@imhonglu/pattern-builder](https://github.com/imhonglu/new-wheels/tree/main/libs/pattern-builder): Builder for complex regular expressions that are easy to read and edit
+- [@imhonglu/toolkit](https://github.com/imhonglu/new-wheels/tree/main/libs/toolkit): TypeScript utility functions and types that cut down on repetitive code
+- [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard): Type guard library with a chainable API inspired by Jest matchers and implemented with `Proxy`
+- [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object): TypeScript wrapper with types that reflect the behavior of `Object.keys`, `Object.entries`, `Object.fromEntries`, and `Object.hasOwn`
 
-- [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema)  
-  A JSON Schema 2020-12 Draft-compliant implementation, validated with the JSON-Schema-test-suite.  
-  **Supports schema-based static type inference, enabling a declarative approach to defining safe data structures.**
-- [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format)  
-  A strongly typed string formatting library compliant with RFC standards.  
-  **Provides an API similar to the native JSON API for intuitive usability.**
-- [@imhonglu/pattern-builder](https://github.com/imhonglu/new-wheels/tree/main/libs/pattern-builder)  
-  A RegExp builder that simplifies complex regular expressions.  
-  **Enhances readability and makes maintenance easier.**
-- [@imhonglu/toolkit](https://github.com/imhonglu/new-wheels/tree/main/libs/toolkit)  
-  A collection of commonly used utility functions and types to streamline development.  
-  **Reduces repetitive code and maintains consistent patterns in TypeScript projects.**
-- [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard)  
-  A type guard library inspired by Jest matchers, providing a chainable API.  
-  **Uses a Proxy-based implementation to minimize overhead while ensuring strong type safety.**
-- [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object)  
-  A type-safe wrapper for Object APIs that closely aligns with native behavior.  
-  **Enhances safety when working with `Object.keys`, `entries`, `fromEntries`, `hasOwn`, and similar APIs in TypeScript.**
+### Recent Public Projects
+
+- [agent-skills](https://github.com/imhonglu/agent-skills): Reusable skills for coding agents, installable with `npx skills`
+- [sticky-memo](https://github.com/imhonglu/sticky-memo): Native sticky notes app for Windows with support for multiple windows, built with Rust and GPUI (`gpui-kit`)
+- [project-template](https://github.com/imhonglu/project-template): Monorepo template built with pnpm and TypeScript

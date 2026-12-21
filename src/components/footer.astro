@@ -1,30 +1,40 @@
 ---
+import type { Locale } from "../i18n/consts";
 import LanguageSelect from "./language-select.astro";
 import SocialLinks from "./social-links.astro";
 import ThemeSelect from "./theme-select.astro";
+
+interface Props {
+  alternateLocales?: readonly Locale[];
+}
+
+const { alternateLocales } = Astro.props;
+const year = new Date().getFullYear();
 ---
 
 <footer>
-	&copy; 2025 imhonglu. All rights reserved.
+  &copy; {year} imhonglu. All rights reserved.
   <div class="controls">
     <ThemeSelect />
-    <LanguageSelect />
+    <LanguageSelect alternateLocales={alternateLocales} />
     <SocialLinks />
   </div>
 </footer>
 
 <style>
-	footer {
-		padding: 3rem 0 6rem;
+  footer {
+    padding: 3rem 0 6rem;
     border-top: 1px solid hsl(var(--color-gray-3));
-		color: hsl(var(--color-gray-1));
-		text-align: center;
-	}
-	.controls {
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 0 0.5rem;
-		margin-top: 1rem;
-	}
+    color: hsl(var(--color-gray-1));
+    text-align: center;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 0 0.5rem;
+    margin-top: 1rem;
+  }
 </style>

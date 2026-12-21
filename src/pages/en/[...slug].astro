@@ -1,23 +1,41 @@
 ---
-import { type CollectionEntry } from "astro:content";
-import { render } from "astro:content";
+import { type CollectionEntry, render } from "astro:content";
+import type { Locale } from "../../i18n/consts";
 import BlogPost from "../../layouts/blog-post.astro";
-import { getLocalizedBlogPosts } from "../../utils/get-localized-blog-posts";
+import {
+  getLocalizedBlogPosts,
+  getPublishedBlogPostLocales,
+} from "../../utils/get-localized-blog-posts";
 
 export async function getStaticPaths() {
-  const posts = await getLocalizedBlogPosts("en");
+  const now = new Date();
+  const posts = await getLocalizedBlogPosts("en", { now });
 
-  return posts.map((post) => ({
-    params: { slug: post.id },
-    props: post,
-  }));
+  return Promise.all(
+    posts.map(async (post) => ({
+      params: { slug: post.id },
+      props: {
+        post,
+        alternateLocales: await getPublishedBlogPostLocales(post.id, { now }),
+      },
+    })),
+  );
 }
 
-type Props = CollectionEntry<"blog">;
-const post = Astro.props;
+type Props = {
+  post: CollectionEntry<"blog">;
+  alternateLocales: Locale[];
+};
+
+const { post, alternateLocales } = Astro.props;
 const { Content, headings } = await render(post);
 ---
 
-<BlogPost {...post.data} id={post.id} headings={headings}>
-	<Content />
+<BlogPost
+  {...post.data}
+  id={post.id}
+  headings={headings}
+  alternateLocales={alternateLocales}
+>
+  <Content />
 </BlogPost>

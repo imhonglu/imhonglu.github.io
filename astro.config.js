@@ -6,12 +6,14 @@ import { defineConfig } from "astro/config";
 // https://astro.build/config
 export default defineConfig({
   site: "https://imhonglu.github.io",
+  trailingSlash: "always",
+
+  markdown: { smartypants: false },
 
   i18n: {
     locales: ["ko", "en"],
     defaultLocale: "en",
     routing: {
-      defaultLocale: "en",
       prefixDefaultLocale: true,
       redirectToDefaultLocale: false,
     },
@@ -20,17 +22,14 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
+      filter: (page) => page !== "https://imhonglu.github.io/",
       i18n: {
         defaultLocale: "en",
         locales: {
-          en: "en-US",
-          ko: "ko-KR",
+          en: "en",
+          ko: "ko",
         },
       },
     }),
   ],
-
-  build: {
-    format: "preserve",
-  },
 });

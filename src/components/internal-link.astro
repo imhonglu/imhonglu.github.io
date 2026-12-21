@@ -9,26 +9,30 @@ export type Props = HTMLAttributes<"a"> & {
   activeClass?: string;
 };
 
+function normalizePath(path: string) {
+  return path.replace(/\/+$/, "") || "/";
+}
+
 const { class: className, href, activeClass, isActive, ...props } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
-
 const pathname = Astro.url.pathname;
 const localeHref = getRelativeLocaleUrl(locale, href.toString());
 const isActiveRoute = isActive
-  ? isActive(pathname.replace(`/${locale}`, ""))
-  : pathname === localeHref;
+  ? isActive(normalizePath(pathname.replace(`/${locale}`, "")))
+  : normalizePath(pathname) === normalizePath(localeHref);
 ---
 
 <a
   href={localeHref}
   class:list={[className, isActiveRoute ? activeClass : undefined]}
   {...props}
-  >
-	<slot />
+>
+  <slot />
 </a>
+
 <style>
-	a {
-		display: inline-block;
-		text-decoration: none;
-	}
+  a {
+    display: inline-block;
+    text-decoration: none;
+  }
 </style>
