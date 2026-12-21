@@ -1,12 +1,12 @@
 ---
 title: '소개'
-description: '8년 차 소프트웨어 개발자 정범구입니다. TypeScript와 테스트 주도 개발에 관심이 많습니다.'
+description: '2016년부터 소프트웨어를 개발해 온 정범구입니다.'
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
-updatedAt: 2025-02-14
+updatedAt: 2026-12-21
 ---
 
-안녕하세요, 개발자 정범구입니다. 8년 동안 소프트웨어를 개발해왔습니다.
+안녕하세요, 개발자 정범구입니다. 2016년부터 소프트웨어를 개발해 오고 있습니다.
 
 군 복무 중 체계운용담당관으로 근무하며 PHP 기반의 부대 홈페이지와 이발소 예약 시스템을 개발했습니다.  
 스마트폰으로 독학하며 개발을 시작했고, 문제 해결의 즐거움을 느끼면서 프로그래밍의 매력에 빠졌습니다.
@@ -26,6 +26,8 @@ _"내 취향의 타입 안전한 라이브러리를 만들어보자"_ 라는 생
 - [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema)  
   JSON Schema 2020-12 Draft 사양을 준수하며, JSON-Schema-test-suite로 검증된 구현체입니다.  
   **스키마 기반 정적 타입 추론을 지원하여, 선언형 방식으로 안전한 데이터 구조를 정의할 수 있습니다.**
+- [@imhonglu/json-schema-typed](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema-typed)  
+  TypeScript에서 JSON Schema를 타입 안전하게 정의하고 스키마에 맞는 인스턴스 타입을 추론할 수 있습니다.
 - [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format)  
   RFC 표준을 준수하는 강타입 문자열 포맷팅 라이브러리입니다.  
   **네이티브 JSON API와 유사한 API를 제공하여 직관적인 사용성을 지향합니다.**
@@ -41,3 +43,9 @@ _"내 취향의 타입 안전한 라이브러리를 만들어보자"_ 라는 생
 - [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object)  
   타입 안전한 Object API Wrapper를 제공하며, 네이티브 동작에 가까운 타입을 제공합니다.  
   **`Object.keys`, `entries`, `fromEntries`, `hasOwn` 등의 API를 TypeScript 환경에서 더 안전하게 활용할 수 있습니다.**
+
+### 최근 공개 프로젝트
+
+- [agent-skills](https://github.com/imhonglu/agent-skills) — 여러 프로젝트에서 재사용하는 코딩 에이전트 스킬 모음입니다. `npx skills`로 배포합니다.
+- [sticky-memo](https://github.com/imhonglu/sticky-memo) — Rust와 GPUI(`gpui-kit`)로 만든 Windows 네이티브 앱입니다. 여러 개의 메모를 바탕 화면에 붙여 둘 수 있습니다.
+- [project-template](https://github.com/imhonglu/project-template) — pnpm과 TypeScript를 기반으로 한 모노레포 프로젝트 템플릿입니다.

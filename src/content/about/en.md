@@ -1,12 +1,12 @@
 ---
 title: 'About'
-description: 'I am Beom-ku Jung, a software developer with 8 years of experience. I am passionate about TypeScript and test-driven development.'
+description: 'Jung Beom-Ku has been building software since 2016.'
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
-updatedAt: 2025-02-14
+updatedAt: 2026-12-21
 ---
 
-Hello, I'm Beom-ku Jung, a software developer with 8 years of experience.
+Hello, I'm Jung Beom-Ku. I've been building software since 2016.
 
 During my military service, I worked as a system operations officer and developed a PHP-based unit homepage and a barbershop reservation system.  
 I started coding through self-study on my smartphone, and as I solved problems, I became fascinated with programming.
@@ -16,7 +16,7 @@ Currently, I primarily work with TypeScript, focusing on **improving developer e
 
 ## Projects
 
-### [@imhonglu/new-wheels](https://github.com/imhonglu/new-wheels/blob/main/README_KR.md)
+### [@imhonglu/new-wheels](https://github.com/imhonglu/new-wheels/blob/main/README.md)
 
 This project started with the idea of **"creating a type-safe library that fits my preferences."**  
 The goal is to **minimize unnecessary dependencies and maintain high test coverage** while  
@@ -27,6 +27,8 @@ Currently, I am developing the following libraries:
 - [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema)  
   A JSON Schema 2020-12 Draft-compliant implementation, validated with the JSON-Schema-test-suite.  
   **Supports schema-based static type inference, enabling a declarative approach to defining safe data structures.**
+- [@imhonglu/json-schema-typed](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema-typed)  
+  Define type-safe JSON Schemas in TypeScript and infer instance types from them.
 - [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format)  
   A strongly typed string formatting library compliant with RFC standards.  
   **Provides an API similar to the native JSON API for intuitive usability.**
@@ -42,3 +44,9 @@ Currently, I am developing the following libraries:
 - [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object)  
   A type-safe wrapper for Object APIs that closely aligns with native behavior.  
   **Enhances safety when working with `Object.keys`, `entries`, `fromEntries`, `hasOwn`, and similar APIs in TypeScript.**
+
+### Recent public projects
+
+- [agent-skills](https://github.com/imhonglu/agent-skills) — A collection of coding agent skills I reuse across projects and distribute via `npx skills`.
+- [sticky-memo](https://github.com/imhonglu/sticky-memo) — A native Windows app for keeping multiple sticky notes on the desktop, built with Rust and GPUI (`gpui-kit`).
+- [project-template](https://github.com/imhonglu/project-template) — A monorepo template built with pnpm and TypeScript.
