@@ -1,31 +1,35 @@
 {
-  "name": "my-astro-project-using-bun",
+  "name": "imhonglu.github.io",
   "type": "module",
   "version": "0.0.1",
   "scripts": {
-    "dev": "bunx --bun astro dev",
-    "build": "bunx --bun astro build",
-    "preview": "bunx --bun astro preview",
-    "astro": "bunx --bun astro"
+    "dev": "bun x --bun astro dev",
+    "build": "bun x --bun astro build",
+    "preview": "bun x --bun astro preview",
+    "astro": "bun x --bun astro",
+    "test": "bun x vitest run",
+    "lint": "bun x biome check .",
+    "format": "bun x biome check --write .",
+    "check": "bun run lint && bun x astro check && bun run test && bun run build"
   },
   "dependencies": {
-    "@astrojs/mdx": "^4.0.8",
-    "@astrojs/rss": "^4.0.11",
-    "@astrojs/sitemap": "^3.2.1",
-    "@imhonglu/toolkit": "^1.0.3",
-    "astro": "^5.2.1"
+    "@astrojs/mdx": "^4.3.14",
+    "@astrojs/rss": "^4.0.20",
+    "@astrojs/sitemap": "^3.7.8",
+    "@imhonglu/toolkit": "^1.0.5",
+    "astro": "^5.18.2"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.4",
+    "@astrojs/check": "^0.9.12",
     "@biomejs/biome": "^1.9.4",
-    "@faker-js/faker": "^9.4.0",
-    "@types/bun": "^1.2.1",
-    "autoprefixer": "^10.4.20",
-    "cssnano": "^7.0.6",
-    "cssnano-preset-advanced": "^7.0.6",
-    "postcss-custom-media": "^11.0.5",
+    "@faker-js/faker": "^9.9.0",
+    "@types/bun": "^1.5.0",
+    "autoprefixer": "^10.7.1",
+    "cssnano": "^7.1.9",
+    "cssnano-preset-advanced": "^7.0.16",
+    "postcss-custom-media": "^11.0.6",
     "postcss-reporter": "^7.1.0",
-    "vitest": "^3.0.5"
+    "vitest": "^3.2.7"
   },
   "browserslist": ["last 2 version", "> 1%", "not dead"]
 }

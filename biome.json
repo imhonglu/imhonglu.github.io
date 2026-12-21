@@ -16,6 +16,13 @@
   "formatter": {
     "useEditorconfig": true
   },
+  "linter": {
+    "rules": {
+      "correctness": {
+        "noUnknownMediaFeatureName": "off"
+      }
+    }
+  },
   "json": {
     "parser": {
       "allowComments": true,
