@@ -9,15 +9,38 @@ interface Props {
 const { class: className, ...attrs } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 ---
+
 <div class={className} {...attrs}>
-  <a href="https://github.com/imhonglu/" target="_blank">
-    <span class="sr-only">{t('sr.social.github')}</span>
+  <a
+    href="https://github.com/imhonglu/"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    <span class="sr-only">{t("sr.social.github")}</span>
     <Icon name="github" />
   </a>
+  <a
+    href="https://www.linkedin.com/in/imhonglu/"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    <span class="sr-only">{t("sr.social.linkedin")}</span>
+    <Icon name="linkedin" />
+  </a>
+  <a href="/rss.xml">
+    <span class="sr-only">{t("sr.social.rss")}</span>
+    <Icon name="rss" />
+  </a>
 </div>
+
 <style>
-	a {
+  div {
     display: inline-flex;
-		padding: 1rem;
-	}
+    align-items: center;
+  }
+
+  a {
+    display: inline-flex;
+    padding: 0.5rem;
+  }
 </style>

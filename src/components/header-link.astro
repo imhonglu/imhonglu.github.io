@@ -9,13 +9,13 @@ const { class: className, href, ...props } = Astro.props;
 ---
 
 <InternalLink href={href} activeClass="active" {...props}>
-	<slot />
+  <slot />
 </InternalLink>
 
 <style>
   a {
     position: relative;
-    transition: font-weight 0.2s, color 0.2s;
+    transition: font-weight 0.2s;
   }
   a:hover, a:active, a.active {
     font-weight: bolder;
@@ -23,7 +23,7 @@ const { class: className, href, ...props } = Astro.props;
   }
 
   a::after {
-    content: '';
+    content: "";
     position: absolute;
     width: 0;
     height: 4px;

@@ -4,64 +4,56 @@ import { useTranslations } from "../i18n/utils/use-translations";
 import Select from "./select.astro";
 
 const t = useTranslations(Astro.currentLocale);
+const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 ---
+
 <language-select>
   <Select
     icon="translate"
-    label={t('languageSelect.accessibleLabel')}
-    value={Astro.currentLocale ?? DEFAULT_LOCALE}
-    width="6rem"
+    label={t("languageSelect.accessibleLabel")}
+    width="7.5rem"
     options={Object.entries(LANGUAGES).map(([code, locale]) => ({
       value: code,
-      selected: code === Astro.currentLocale,
+      selected: code === currentLocale,
       label: locale,
-    }))
-    }
+    }))}
   />
 </language-select>
 
 <script>
- import { unwrap } from "@imhonglu/toolkit";
+  import { unwrap } from "@imhonglu/toolkit";
 
   function updateLocaleInPathname(pathname: string, newLocale: string) {
-    const pathSegments = pathname.split("/").slice(2).join("/");
-
-    return `/${newLocale}/${pathSegments}`.replace(/\/$/, '');
+    const rest = pathname.split("/").filter(Boolean).slice(1).join("/");
+    return rest ? `/${newLocale}/${rest}/` : `/${newLocale}/`;
   }
 
   class LanguageSelect extends HTMLElement {
     private select = unwrap(this.querySelector("select"));
 
     connectedCallback() {
-      this.select.addEventListener("change", this.handleSelectChange.bind(this));
-      window.addEventListener("pageshow", this.handlePageShow.bind(this));
+      this.select.addEventListener("change", this.handleSelectChange);
+      window.addEventListener("pageshow", this.handlePageShow);
     }
 
     disconnectedCallback() {
-      this.select.removeEventListener(
-        "change",
-        this.handleSelectChange.bind(this),
-      );
-      window.removeEventListener("pageshow", this.handlePageShow.bind(this));
+      this.select.removeEventListener("change", this.handleSelectChange);
+      window.removeEventListener("pageshow", this.handlePageShow);
     }
 
-    private handleSelectChange(event: Event) {
-      const currentLocale = document.documentElement.lang;
-
-      if (
-        !(event.currentTarget instanceof HTMLSelectElement) ||
-        currentLocale === event.currentTarget.value
-      ) {
+    private handleSelectChange = () => {
+      const newLocale = this.select.value;
+      if (document.documentElement.lang === newLocale) {
         return;
       }
 
       window.location.pathname = updateLocaleInPathname(
         window.location.pathname,
-        event.currentTarget.value,
+        newLocale,
       );
-    }
+    };
 
-    private handlePageShow(event: PageTransitionEvent) {
+    private handlePageShow = (event: PageTransitionEvent) => {
       if (!event.persisted) {
         return;
       }
@@ -72,7 +64,7 @@ const t = useTranslations(Astro.currentLocale);
       if (markupSelectedIndex !== this.select.selectedIndex) {
         this.select.selectedIndex = markupSelectedIndex ?? 0;
       }
-    }
+    };
   }
 
   customElements.define("language-select", LanguageSelect);

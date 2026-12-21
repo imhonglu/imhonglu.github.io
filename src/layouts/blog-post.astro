@@ -23,11 +23,16 @@ const t = useTranslations(locale);
 
 <!doctype html>
 <html lang={locale}>
-	<head>
-		<BaseHead title={`${title} | ${t("title")}`} description={description} />
-		<style>
+  <head>
+    <BaseHead
+      title={`${title} | ${t("title")}`}
+      description={description}
+      image={heroImage}
+      type={id ? "article" : "website"}
+    />
+    <style>
       @import url("../styles/custom-media.css");
-			@import url("../styles/markdown.css");
+      @import url("../styles/markdown.css");
 
       .main-frame {
         display: flex;
@@ -43,31 +48,31 @@ const t = useTranslations(locale);
         gap: 2rem;
       }
 
-			.hero-image {
-				width: 100%;
-			}
-			.hero-image img {
-				display: block;
-				margin: 0 auto;
-				border-radius: 12px;
-				box-shadow: var(--box-shadow);
+      .hero-image {
+        width: 100%;
+      }
+      .hero-image img {
+        display: block;
+        margin: 0 auto;
+        border-radius: 12px;
+        box-shadow: var(--box-shadow);
       }
 
-			.title {
-				text-align: center;
-				line-height: 1;
+      .title {
+        text-align: center;
+        line-height: 1;
         border-bottom: 1px solid hsl(var(--color-gray-3));
 
         > * {
           padding-bottom: 1rem;
         }
-			}
-			.date {
-				color: hsl(var(--color-gray-1));
-			}
-			.last-updated-on {
-				font-style: italic;
-			}
+      }
+      .date {
+        color: hsl(var(--color-gray-1));
+      }
+      .last-updated-on {
+        font-style: italic;
+      }
 
       @media (--viewport-tablet) {
         .main-frame {
@@ -78,13 +83,13 @@ const t = useTranslations(locale);
           margin-inline: 0;
         }
       }
-		</style>
-	</head>
+    </style>
+  </head>
 
-	<body>
-		<Header />
+  <body>
+    <Header />
     <div class="main-frame">
-		  <main>
+      <main>
         <article>
           {heroImage &&
             <div class="hero-image">
@@ -107,25 +112,15 @@ const t = useTranslations(locale);
           <div class="markdown">
             <slot />
           </div>
-          {id && <div class="giscus">
-            <script is:inline src="https://giscus.app/client.js"
-              data-repo="imhonglu/imhonglu.github.io"
-              data-repo-id="R_kgDONyKRuw"
-              data-category="Blog"
-              data-category-id="DIC_kwDONyKRu84CmvMP"
-              data-mapping="specific"
-              data-term={id}
-              data-strict="0"
-              data-reactions-enabled="1"
-              data-emit-metadata="0"
-              data-input-position="top"
-              data-theme="preferred_color_scheme"
-              data-lang={locale}
-              data-loading="lazy"
-              crossorigin="anonymous"
-              async>
-            </script>
-          </div>}
+          {
+            id && (
+              <div
+                class="giscus"
+                data-giscus-term={id}
+                data-giscus-lang={locale}
+              ></div>
+            )
+          }
         </article>
       </main>
       {headings && <TableOfContents headings={[
@@ -137,6 +132,43 @@ const t = useTranslations(locale);
         ...headings
       ]} />}
     </div>
-		<Footer />
-	</body>
+    <Footer />
+    <script>
+      function initGiscus() {
+        const container = document.querySelector<HTMLElement>(".giscus");
+        if (!container || container.querySelector("script, iframe")) {
+          return;
+        }
+
+        const { giscusTerm, giscusLang } = container.dataset;
+        if (!giscusTerm || !giscusLang) {
+          return;
+        }
+
+        const script = document.createElement("script");
+        script.src = "https://giscus.app/client.js";
+        script.crossOrigin = "anonymous";
+        script.async = true;
+        Object.assign(script.dataset, {
+          repo: "imhonglu/imhonglu.github.io",
+          repoId: "R_kgDONyKRuw",
+          category: "Blog",
+          categoryId: "DIC_kwDONyKRu84CmvMP",
+          mapping: "specific",
+          term: giscusTerm,
+          strict: "0",
+          reactionsEnabled: "1",
+          emitMetadata: "0",
+          inputPosition: "top",
+          theme:
+            document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+          lang: giscusLang,
+          loading: "lazy",
+        });
+        container.append(script);
+      }
+
+      document.addEventListener("astro:page-load", initGiscus);
+    </script>
+  </body>
 </html>
