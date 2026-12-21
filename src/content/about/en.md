@@ -6,28 +6,28 @@ publishedAt: 2025-02-04
 updatedAt: 2026-12-21
 ---
 
-Hello, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior design platform, I work on both the frontend and backend and develop shared TypeScript libraries.
+Hi, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior platform, I work across the frontend and backend and build shared TypeScript libraries.
 
-While serving as a system operation officer in the military, I taught myself to program on my smartphone. Building a website for my unit and a barbershop booking system in PHP showed me how much I enjoyed solving problems with code.
+I taught myself to program on my smartphone while serving as a system operation officer in the military. I built a website for my unit and a barbershop booking system in PHP. That's when I discovered how much I enjoyed solving problems with code.
 
-After leaving the military, I completed a government-funded Java course and started my career as a developer at a startup. I now work mainly in TypeScript and focus on improving the developer experience through type inference and test automation.
+After leaving the military, I completed a government-funded Java course and got my first developer job at a startup. These days, I work mostly in TypeScript and focus on making development easier through type inference and automated testing.
 
 ## Projects
 
 ### [@imhonglu/new-wheels](https://github.com/imhonglu/new-wheels/blob/main/README.md)
 
-I started this project to build the kind of type-safe libraries I wanted to use. My goal is to design intuitive APIs with TypeScript's type system, keep dependencies to a minimum, and maintain high test coverage.
+I started this project because I wanted to build type-safe libraries I'd use myself. I aim to use TypeScript's type system to make the APIs intuitive, keep dependencies to a minimum, and maintain high test coverage.
 
 - [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema): JSON Schema Draft 2020-12 validator with static type inference, verified against the official test suite
 - [@imhonglu/json-schema-typed](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema-typed): TypeScript library for defining type-safe JSON schemas and inferring instance types
 - [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format): Strongly typed library for RFC-compliant string formatting with an API similar to the built-in `JSON` object
-- [@imhonglu/pattern-builder](https://github.com/imhonglu/new-wheels/tree/main/libs/pattern-builder): Builder for composing complex regular expressions that are easy to read and modify
-- [@imhonglu/toolkit](https://github.com/imhonglu/new-wheels/tree/main/libs/toolkit): Collection of utility functions and types for reducing repetitive code in TypeScript
+- [@imhonglu/pattern-builder](https://github.com/imhonglu/new-wheels/tree/main/libs/pattern-builder): Builder for complex regular expressions that are easy to read and edit
+- [@imhonglu/toolkit](https://github.com/imhonglu/new-wheels/tree/main/libs/toolkit): TypeScript utility functions and types that cut down on repetitive code
 - [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard): Type guard library with a chainable API inspired by Jest matchers and implemented with `Proxy`
 - [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object): TypeScript wrapper with types that reflect the behavior of `Object.keys`, `Object.entries`, `Object.fromEntries`, and `Object.hasOwn`
 
 ### Recent Public Projects
 
-- [agent-skills](https://github.com/imhonglu/agent-skills): Reusable coding agent skills distributed via `npx skills`
-- [sticky-memo](https://github.com/imhonglu/sticky-memo): Native multi-window Windows sticky notes app built with Rust and GPUI (`gpui-kit`)
-- [project-template](https://github.com/imhonglu/project-template): pnpm and TypeScript monorepo template
+- [agent-skills](https://github.com/imhonglu/agent-skills): Reusable skills for coding agents, installable with `npx skills`
+- [sticky-memo](https://github.com/imhonglu/sticky-memo): Native sticky notes app for Windows with support for multiple windows, built with Rust and GPUI (`gpui-kit`)
+- [project-template](https://github.com/imhonglu/project-template): Monorepo template built with pnpm and TypeScript
