@@ -6,32 +6,37 @@ import LanguageSelect from "./language-select.astro";
 import SocialLinks from "./social-links.astro";
 import ThemeSelect from "./theme-select.astro";
 
+interface Props {
+  isNotFound?: boolean;
+}
+
+const { isNotFound = false } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 
 const isActive = (href: string) => {
-  if (href === "/") {
-    return true;
+  if (isNotFound) {
+    return false;
   }
 
-  const slug = Number.parseInt(href.split("/")[1]);
-
-  return !Number.isNaN(slug);
+  return href === "/" || /^\d+$/.test(href.split("/")[1] ?? "");
 };
 ---
 
 <header>
-	<nav>
-		<h2><InternalLink href="/">{t("title")}</InternalLink></h2>
-		<div class="nav-links">
-			<HeaderLink href="/" isActive={isActive}>{t('nav.home')}</HeaderLink>
-			<HeaderLink href="/about">{t('nav.about')}</HeaderLink>
-		</div>
-		<div class="controls">
+  <nav>
+    <h2><InternalLink href="/">{t("title")}</InternalLink></h2>
+    <div class="nav-links">
+      <HeaderLink href="/" isActive={isActive}>{t("nav.home")}</HeaderLink>
+      <HeaderLink href="/about" isActive={isNotFound ? () => false : undefined}>
+        {t("nav.about")}
+      </HeaderLink>
+    </div>
+    <div class="controls">
       <ThemeSelect />
       <LanguageSelect />
       <SocialLinks />
     </div>
-	</nav>
+  </nav>
 </header>
 <style>
   @import url("../styles/custom-media.css");
@@ -40,16 +45,16 @@ const isActive = (href: string) => {
     height: var(--nav-height);
   }
 
-	header {
+  header {
     position: relative;
     z-index: 1;
     box-shadow: var(--box-shadow);
-		border-bottom: 1px solid hsl(var(--color-gray-3));
+    border-bottom: 1px solid hsl(var(--color-gray-3));
 
     [data-theme="dark"] & {
       box-shadow: none;
     }
-	}
+  }
 
   nav,
   nav > * {
@@ -61,29 +66,29 @@ const isActive = (href: string) => {
     flex: 1;
   }
 
-	h2 {
-		font-size: var(--h5-font-size);
-	}
+  h2 {
+    font-size: var(--h5-font-size);
+  }
 
   a {
     display: inline-flex;
     align-items: center;
     height: 100%;
-		padding: 0 1rem;
+    padding: 0 1rem;
   }
 
   nav {
-		justify-content: space-between;
-	}
+    justify-content: space-between;
+  }
 
   .nav-links {
     justify-content: center;
   }
 
-	.controls {
+  .controls {
     justify-content: flex-end;
     gap: 0 0.5rem;
-	}
+  }
 
   @media (--viewport-tablet) {
     header {
@@ -91,13 +96,12 @@ const isActive = (href: string) => {
     }
   }
 
-	@media (--viewport-mobile) {
-
+  @media (--viewport-mobile) {
     .nav-links {
       justify-content: flex-end;
     }
-		.controls {
-			display: none !important;
-		}
-	}
+    .controls {
+      display: none !important;
+    }
+  }
 </style>

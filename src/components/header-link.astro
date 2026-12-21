@@ -8,7 +8,7 @@ type Props = InternalLinkProps;
 const { class: className, href, ...props } = Astro.props;
 ---
 
-<InternalLink href={href} activeClass="active" {...props}>
+<InternalLink class={className} href={href} activeClass="active" {...props}>
   <slot />
 </InternalLink>
 

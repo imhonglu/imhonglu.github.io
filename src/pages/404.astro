@@ -11,16 +11,17 @@ const en = useTranslations("en");
 ---
 
 <!doctype html>
-<html lang={DEFAULT_LOCALE}>
+<html lang={DEFAULT_LOCALE} data-not-found="true">
   <head>
     <BaseHead
       title={`${t("notFound.title")} | ${t("title")}`}
       description={t("notFound.description")}
       noIndex={true}
+      omitCanonical={true}
     />
   </head>
   <body>
-    <Header />
+    <Header isNotFound={true} />
     <main>
       <h1>{t("notFound.heading")}</h1>
       <section lang="ko">

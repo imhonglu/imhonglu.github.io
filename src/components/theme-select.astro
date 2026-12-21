@@ -26,13 +26,28 @@ const t = useTranslations(Astro.currentLocale);
   const storageKey = "theme";
   const prefersLight = matchMedia("(prefers-color-scheme: light)");
   const selects = new Set<HTMLSelectElement>();
+  let currentTheme: Theme = "auto";
 
   function parseTheme(value: string | null): Theme {
     return value === "dark" || value === "light" ? value : "auto";
   }
 
   function loadTheme() {
-    return parseTheme(localStorage.getItem(storageKey));
+    try {
+      currentTheme = parseTheme(localStorage.getItem(storageKey));
+    } catch {
+      // Keep the in-memory theme when storage is unavailable.
+    }
+    return currentTheme;
+  }
+
+  function saveTheme(theme: Theme) {
+    currentTheme = theme;
+    try {
+      localStorage.setItem(storageKey, theme === "auto" ? "" : theme);
+    } catch {
+      // The selection still applies if storage writes fail.
+    }
   }
 
   function applyTheme(theme: Theme) {
@@ -56,6 +71,12 @@ const t = useTranslations(Astro.currentLocale);
     applyTheme(loadTheme());
   }
 
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === storageKey) {
+      syncTheme();
+    }
+  };
+
   function handleColorSchemeChange() {
     if (loadTheme() === "auto") {
       applyTheme("auto");
@@ -77,6 +98,8 @@ const t = useTranslations(Astro.currentLocale);
       selects.add(this.select);
 
       if (selects.size === 1) {
+        window.addEventListener("storage", handleStorage);
+        window.addEventListener("pageshow", syncTheme);
         document.addEventListener("astro:page-load", syncTheme);
         document.addEventListener("load", handleFrameLoad, true);
         prefersLight.addEventListener("change", handleColorSchemeChange);
@@ -91,6 +114,8 @@ const t = useTranslations(Astro.currentLocale);
       selects.delete(this.select);
 
       if (selects.size === 0) {
+        window.removeEventListener("storage", handleStorage);
+        window.removeEventListener("pageshow", syncTheme);
         document.removeEventListener("astro:page-load", syncTheme);
         document.removeEventListener("load", handleFrameLoad, true);
         prefersLight.removeEventListener("change", handleColorSchemeChange);
@@ -99,7 +124,7 @@ const t = useTranslations(Astro.currentLocale);
 
     private handleSelectChange = () => {
       const theme = parseTheme(this.select.value);
-      localStorage.setItem(storageKey, theme === "auto" ? "" : theme);
+      saveTheme(theme);
       applyTheme(theme);
     };
   }

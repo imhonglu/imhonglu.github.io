@@ -13,7 +13,7 @@ export const OG_LOCALES = {
 export const UI = {
   ko: {
     title: "imhonglu's blog",
-    description: "TypeScript 생태계, 웹 성능 최적화, 그리고 개발 이야기",
+    description: "TypeScript, 타입 시스템, 그리고 개발자 경험 이야기",
 
     "nav.home": "블로그",
     "nav.about": "소개",
@@ -40,7 +40,7 @@ export const UI = {
   en: {
     title: "imhonglu's blog",
     description:
-      "Writing about TypeScript Ecosystem and Modern Web Development",
+      "Writing about TypeScript, Type Systems, and Developer Experience",
 
     "nav.home": "Blog",
     "nav.about": "About",

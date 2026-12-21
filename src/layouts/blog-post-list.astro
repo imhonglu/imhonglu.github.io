@@ -10,9 +10,7 @@ import { getLocalizedBlogPosts } from "../utils/get-localized-blog-posts";
 
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const t = useTranslations(locale);
-const posts = await getLocalizedBlogPosts(locale).then((posts) =>
-  posts.filter((post) => post.data.publishedAt),
-);
+const posts = await getLocalizedBlogPosts(locale);
 ---
 
 <!doctype html>
@@ -85,7 +83,7 @@ const posts = await getLocalizedBlogPosts(locale).then((posts) =>
                 <InternalLink class="link" href={`/${post.id}/`}>
                   <span class="title">{post.data.title}</span>
                   <span class="date">
-                    <FormattedDate date={post.data.createdAt} />
+                    <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
                   </span>
                 </InternalLink>
               </li>

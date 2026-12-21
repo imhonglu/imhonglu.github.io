@@ -15,8 +15,16 @@ type Props = CollectionEntry<"blog">["data"] & {
 };
 
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
-const { id, title, description, createdAt, updatedAt, heroImage, headings } =
-  Astro.props;
+const {
+  id,
+  title,
+  description,
+  createdAt,
+  publishedAt,
+  updatedAt,
+  heroImage,
+  headings,
+} = Astro.props;
 
 const t = useTranslations(locale);
 ---
@@ -98,7 +106,7 @@ const t = useTranslations(locale);
           }
           <div class="title">
             <div class="date">
-              <FormattedDate date={createdAt} />
+              <FormattedDate date={publishedAt ?? createdAt} />
               {
                 updatedAt && (
                   <div class="last-updated-on">

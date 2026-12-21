@@ -6,9 +6,9 @@ publishedAt: 2025-02-04
 updatedAt: 2026-12-21
 ---
 
-Hello, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior design platform, I work on both the frontend and backend and maintain TypeScript code shared across projects.
+Hello, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior design platform, I work on both the frontend and backend and develop shared TypeScript libraries.
 
-While serving as a systems operations officer in the military, I taught myself to program on my smartphone. Building a website for my unit and a barbershop booking system in PHP showed me how much I enjoyed solving problems with code.
+While serving as a system operation officer in the military, I taught myself to program on my smartphone. Building a website for my unit and a barbershop booking system in PHP showed me how much I enjoyed solving problems with code.
 
 After leaving the military, I completed a government-funded Java course and started my career as a developer at a startup. I now work mainly in TypeScript and focus on improving the developer experience through type inference and test automation.
 
@@ -26,7 +26,7 @@ I started this project to build the kind of type-safe libraries I wanted to use.
 - [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard) — Type guard library with a chainable API inspired by Jest matchers and implemented with `Proxy`
 - [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object) — TypeScript wrapper with types that reflect the behavior of `Object.keys`, `Object.entries`, `Object.fromEntries`, and `Object.hasOwn`
 
-### Recent public projects
+### Recent Public Projects
 
 - [agent-skills](https://github.com/imhonglu/agent-skills) — Reusable coding agent skills distributed via `npx skills`
 - [sticky-memo](https://github.com/imhonglu/sticky-memo) — Native multi-window Windows sticky notes app built with Rust and GPUI (`gpui-kit`)

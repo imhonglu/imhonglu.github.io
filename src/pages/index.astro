@@ -13,6 +13,8 @@ import Layout from "../layouts/blog-post-list.astro";
     }
   }
 
-  window.location.pathname = `/${getPreferredLocale()}/`;
+  window.location.replace(
+    `/${getPreferredLocale()}/${window.location.search}${window.location.hash}`,
+  );
 </script>
 <Layout />

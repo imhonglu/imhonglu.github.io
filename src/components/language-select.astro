@@ -22,9 +22,15 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 
 <script>
   import { unwrap } from "@imhonglu/toolkit";
+  import { LANGUAGES } from "../i18n/consts";
 
   function updateLocaleInPathname(pathname: string, newLocale: string) {
-    const rest = pathname.split("/").filter(Boolean).slice(1).join("/");
+    const segments = pathname.split("/").filter(Boolean);
+    if (!segments[0] || !(segments[0] in LANGUAGES)) {
+      return `/${newLocale}/`;
+    }
+
+    const rest = segments.slice(1).join("/");
     return rest ? `/${newLocale}/${rest}/` : `/${newLocale}/`;
   }
 
@@ -43,6 +49,12 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 
     private handleSelectChange = () => {
       const newLocale = this.select.value;
+      const isNotFound = document.documentElement.dataset.notFound === "true";
+      if (isNotFound) {
+        window.location.pathname = `/${newLocale}/`;
+        return;
+      }
+
       if (document.documentElement.lang === newLocale) {
         return;
       }

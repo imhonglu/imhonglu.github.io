@@ -12,6 +12,7 @@ interface Props {
   image?: string;
   type?: "website" | "article";
   noIndex?: boolean;
+  omitCanonical?: boolean;
   canonicalPath?: string;
 }
 
@@ -21,6 +22,7 @@ const {
   image = "/og-default.png",
   type = "website",
   noIndex = false,
+  omitCanonical = false,
   canonicalPath,
 } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
@@ -75,7 +77,7 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 <meta name="generator" content={Astro.generator} />
 
 <!-- Canonical URL -->
-<link rel="canonical" href={canonicalURL} />
+{!omitCanonical && <link rel="canonical" href={canonicalURL} />}
 {
   localizedPath && (
     <>
@@ -107,14 +109,14 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 <!-- Open Graph / Facebook -->
 <meta property="og:type" content={type} />
 <meta property="og:locale" content={ogLocale} />
-<meta property="og:url" content={canonicalURL} />
+{!omitCanonical && <meta property="og:url" content={canonicalURL} />}
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={imageURL} />
 
 <!-- Twitter -->
 <meta property="twitter:card" content="summary_large_image" />
-<meta property="twitter:url" content={canonicalURL} />
+{!omitCanonical && <meta property="twitter:url" content={canonicalURL} />}
 <meta property="twitter:title" content={title} />
 <meta property="twitter:description" content={description} />
 <meta property="twitter:image" content={imageURL} />
