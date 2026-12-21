@@ -8,6 +8,8 @@ export default defineConfig({
   site: "https://imhonglu.github.io",
   trailingSlash: "always",
 
+  markdown: { smartypants: false },
+
   i18n: {
     locales: ["ko", "en"],
     defaultLocale: "en",

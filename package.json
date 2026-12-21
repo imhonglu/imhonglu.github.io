@@ -22,13 +22,13 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@biomejs/biome": "^1.9.4",
-    "@faker-js/faker": "^9.9.0",
     "@types/bun": "^1.5.0",
     "autoprefixer": "^10.7.1",
     "cssnano": "^7.1.9",
     "cssnano-preset-advanced": "^7.0.16",
     "postcss-custom-media": "^11.0.6",
     "postcss-reporter": "^7.1.0",
+    "typescript": "^5.9.3",
     "vitest": "^3.2.7"
   },
   "browserslist": ["last 2 version", "> 1%", "not dead"]

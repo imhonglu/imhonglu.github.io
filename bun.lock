@@ -14,13 +14,13 @@
       "devDependencies": {
         "@astrojs/check": "^0.9.12",
         "@biomejs/biome": "^1.9.4",
-        "@faker-js/faker": "^9.9.0",
         "@types/bun": "^1.5.0",
         "autoprefixer": "^10.7.1",
         "cssnano": "^7.1.9",
         "cssnano-preset-advanced": "^7.0.16",
         "postcss-custom-media": "^11.0.6",
         "postcss-reporter": "^7.1.0",
+        "typescript": "^5.9.3",
         "vitest": "^3.2.7",
       },
     },
@@ -159,8 +159,6 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.27.7", "", { "os": "win32", "cpu": "ia32" }, "sha512-SmwKXe6VHIyZYbBLJrhOoCJRB/Z1tckzmgTLfFYOfpMAx63BJEaL9ExI8x7v0oAO3Zh6D/Oi1gVxEYr5oUCFhw=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.27.7", "", { "os": "win32", "cpu": "x64" }, "sha512-56hiAJPhwQ1R4i+21FVF7V8kSD5zZTdHcVuRFMW0hn753vVfQN8xlx4uOPT4xoGH0Z/oVATuR82AiqSTDIpaHg=="],
-
-    "@faker-js/faker": ["@faker-js/faker@9.9.0", "", {}, "sha512-OEl393iCOoo/z8bMezRlJu+GlRGlsKbUAN7jKB6LhnKoqKve5DXRpalbItIIcwnCjs1k/FOPjFzcA6Qn+H+YbA=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 

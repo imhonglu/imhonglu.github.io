@@ -1,13 +1,19 @@
 ---
+import type { Locale } from "../i18n/consts";
 import { DEFAULT_LOCALE, LANGUAGES } from "../i18n/consts";
 import { useTranslations } from "../i18n/utils/use-translations";
 import Select from "./select.astro";
 
+interface Props {
+  alternateLocales?: readonly Locale[];
+}
+
+const { alternateLocales } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 ---
 
-<language-select>
+<language-select data-alternate-locales={alternateLocales?.join(",")}>
   <Select
     icon="translate"
     label={t("languageSelect.accessibleLabel")}
@@ -25,8 +31,11 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
   import { LANGUAGES } from "../i18n/consts";
 
   function updateLocaleInPathname(pathname: string, newLocale: string) {
-    const segments = pathname.split("/").filter(Boolean);
-    if (!segments[0] || !(segments[0] in LANGUAGES)) {
+    const segments = pathname
+      .replace(/(?:\/index)?\.html$/, "")
+      .split("/")
+      .filter(Boolean);
+    if (!segments[0] || !Object.hasOwn(LANGUAGES, segments[0])) {
       return `/${newLocale}/`;
     }
 
@@ -50,18 +59,17 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
     private handleSelectChange = () => {
       const newLocale = this.select.value;
       const isNotFound = document.documentElement.dataset.notFound === "true";
-      if (isNotFound) {
-        window.location.pathname = `/${newLocale}/`;
+      const alternateLocales = this.dataset.alternateLocales?.split(",");
+      if (
+        isNotFound ||
+        (alternateLocales && !alternateLocales.includes(newLocale))
+      ) {
+        window.location.assign(`/${newLocale}/`);
         return;
       }
 
-      if (document.documentElement.lang === newLocale) {
-        return;
-      }
-
-      window.location.pathname = updateLocaleInPathname(
-        window.location.pathname,
-        newLocale,
+      window.location.assign(
+        updateLocaleInPathname(window.location.pathname, newLocale),
       );
     };
 

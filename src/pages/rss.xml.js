@@ -1,11 +1,18 @@
 import { getCollection } from "astro:content";
 import rss from "@astrojs/rss";
 import { useTranslations } from "../i18n/utils/use-translations";
-import { isPublishedBlogPost } from "../utils/get-localized-blog-posts";
+import {
+  isPublishedBlogPost,
+  isSupportedBlogPost,
+} from "../utils/get-localized-blog-posts";
 
+/** @param {{ site: URL }} context */
 export async function GET(context) {
+  const now = new Date();
   const posts = (await getCollection("blog"))
-    .filter((post) => isPublishedBlogPost(post))
+    .filter(
+      (post) => isSupportedBlogPost(post) && isPublishedBlogPost(post, now),
+    )
     .sort(
       (a, b) =>
         (b.data.publishedAt ?? b.data.createdAt).valueOf() -

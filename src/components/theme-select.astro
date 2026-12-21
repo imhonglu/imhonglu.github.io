@@ -23,6 +23,13 @@ const t = useTranslations(Astro.currentLocale);
 
   type Theme = "auto" | "dark" | "light";
 
+  declare global {
+    interface Window {
+      __themePreference?: Theme;
+      __themeStorageWritable?: boolean;
+    }
+  }
+
   const storageKey = "theme";
   const prefersLight = matchMedia("(prefers-color-scheme: light)");
   const selects = new Set<HTMLSelectElement>();
@@ -33,8 +40,14 @@ const t = useTranslations(Astro.currentLocale);
   }
 
   function loadTheme() {
+    if (window.__themeStorageWritable === false) {
+      return currentTheme;
+    }
+
     try {
-      currentTheme = parseTheme(localStorage.getItem(storageKey));
+      const saved = parseTheme(localStorage.getItem(storageKey));
+      currentTheme = saved;
+      window.__themePreference = saved;
     } catch {
       // Keep the in-memory theme when storage is unavailable.
     }
@@ -43,10 +56,12 @@ const t = useTranslations(Astro.currentLocale);
 
   function saveTheme(theme: Theme) {
     currentTheme = theme;
+    window.__themePreference = theme;
     try {
       localStorage.setItem(storageKey, theme === "auto" ? "" : theme);
+      window.__themeStorageWritable = true;
     } catch {
-      // The selection still applies if storage writes fail.
+      window.__themeStorageWritable = false;
     }
   }
 

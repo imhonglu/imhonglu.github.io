@@ -1,9 +1,17 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 import { expect, test, vi } from "vitest";
-import { getLocalizedBlogPosts } from "./get-localized-blog-posts";
+import { blogSchema } from "../content.config";
+import {
+  getLocalizedBlogPosts,
+  getPublishedBlogPostLocales,
+  isPublishedBlogPost,
+  isSupportedBlogPost,
+} from "./get-localized-blog-posts";
 
-vi.mock("astro:content", () => ({
+vi.mock("astro:content", async () => ({
+  defineCollection: vi.fn(),
   getCollection: vi.fn(),
+  z: (await import("astro/zod")).z,
 }));
 
 const now = new Date("2024-03-25");
@@ -69,4 +77,57 @@ test("sorts drafts by creation date when including unpublished posts", async () 
 
 test("returns an empty array when no posts match the locale", async () => {
   expect(await getLocalizedBlogPosts("fr", { now })).toEqual([]);
+});
+
+test("matches only supported locale segments", () => {
+  expect(isSupportedBlogPost({ id: "ko/1" })).toBe(true);
+  expect(isSupportedBlogPost({ id: "en/2" })).toBe(true);
+  expect(isSupportedBlogPost({ id: "fr/3" })).toBe(false);
+  expect(isSupportedBlogPost({ id: "ko-KR/4" })).toBe(false);
+});
+
+test("returns published locales in language order for the exact slug", async () => {
+  vi.mocked(getCollection).mockResolvedValueOnce([
+    blogPost("en/post-1", "2024-03-10", "2024-03-25"),
+    ...posts,
+  ]);
+  expect(await getPublishedBlogPostLocales("post-1", { now })).toEqual([
+    "ko",
+    "en",
+  ]);
+  expect(await getPublishedBlogPostLocales("post-3", { now })).toEqual(["en"]);
+  expect(await getPublishedBlogPostLocales("post-4", { now })).toEqual([]);
+});
+
+test.each(["scheduled", "draft-1"])(
+  "excludes an unpublished translation of %s",
+  async (slug) => {
+    vi.mocked(getCollection).mockResolvedValueOnce([
+      ...posts,
+      blogPost(`en/${slug}`, "2024-03-10", "2024-03-15"),
+    ]);
+    expect(await getPublishedBlogPostLocales(slug, { now })).toEqual(["en"]);
+  },
+);
+
+test("rejects invalid and missing publication dates", () => {
+  const invalid = blogPost("ko/invalid", "2024-03-10", "invalid");
+  const draft = blogPost("ko/draft", "2024-03-10");
+  expect(isPublishedBlogPost(invalid, now)).toBe(false);
+  expect(isPublishedBlogPost(draft, now)).toBe(false);
+});
+
+test.each([null, ""])("treats empty dates (%j) as missing", (empty) => {
+  const { data } = blogPost("ko/draft", "2024-03-10");
+  const draft = blogSchema.parse({
+    ...data,
+    updatedAt: empty,
+    publishedAt: empty,
+  });
+  expect(draft.updatedAt).toBeUndefined();
+  expect(draft.publishedAt).toBeUndefined();
+  expect(isPublishedBlogPost({ data: draft }, now)).toBe(false);
+  expect(blogSchema.safeParse({ ...data, createdAt: empty }).success).toBe(
+    false,
+  );
 });

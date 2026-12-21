@@ -6,7 +6,7 @@ publishedAt: 2025-02-04
 updatedAt: 2026-12-21
 ---
 
-Hi, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior platform, I work across the frontend and backend and build shared TypeScript libraries.
+Hi, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior design platform, I work across the frontend and backend and build shared TypeScript libraries.
 
 I taught myself to program on my smartphone while serving as a system operation officer in the military. I built a website for my unit and a barbershop booking system in PHP. That's when I discovered how much I enjoyed solving problems with code.
 

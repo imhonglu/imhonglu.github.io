@@ -6,12 +6,14 @@ import Footer from "../components/footer.astro";
 import FormattedDate from "../components/formatted-date.astro";
 import Header from "../components/header.astro";
 import TableOfContents from "../components/table-of-contents.astro";
+import type { Locale } from "../i18n/consts";
 import { DEFAULT_LOCALE } from "../i18n/consts";
 import { useTranslations } from "../i18n/utils/use-translations";
 
 type Props = CollectionEntry<"blog">["data"] & {
   id?: string;
   headings?: MarkdownHeading[];
+  alternateLocales?: readonly Locale[];
 };
 
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
@@ -24,6 +26,7 @@ const {
   updatedAt,
   heroImage,
   headings,
+  alternateLocales,
 } = Astro.props;
 
 const t = useTranslations(locale);
@@ -37,6 +40,7 @@ const t = useTranslations(locale);
       description={description}
       image={heroImage}
       type={id ? "article" : "website"}
+      alternateLocales={alternateLocales}
     />
     <style>
       @import url("../styles/custom-media.css");
@@ -95,7 +99,7 @@ const t = useTranslations(locale);
   </head>
 
   <body>
-    <Header />
+    <Header alternateLocales={alternateLocales} />
     <div class="main-frame">
       <main>
         <article>
@@ -140,7 +144,7 @@ const t = useTranslations(locale);
         ...headings
       ]} />}
     </div>
-    <Footer />
+    <Footer alternateLocales={alternateLocales} />
     <script>
       function initGiscus() {
         const container = document.querySelector<HTMLElement>(".giscus");

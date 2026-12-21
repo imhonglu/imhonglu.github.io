@@ -1,4 +1,5 @@
 ---
+import type { Locale } from "../i18n/consts";
 import { useTranslations } from "../i18n/utils/use-translations";
 import HeaderLink from "./header-link.astro";
 import InternalLink from "./internal-link.astro";
@@ -8,9 +9,10 @@ import ThemeSelect from "./theme-select.astro";
 
 interface Props {
   isNotFound?: boolean;
+  alternateLocales?: readonly Locale[];
 }
 
-const { isNotFound = false } = Astro.props;
+const { isNotFound = false, alternateLocales } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 
 const isActive = (href: string) => {
@@ -33,7 +35,7 @@ const isActive = (href: string) => {
     </div>
     <div class="controls">
       <ThemeSelect />
-      <LanguageSelect />
+      <LanguageSelect alternateLocales={alternateLocales} />
       <SocialLinks />
     </div>
   </nav>

@@ -1,3 +1,5 @@
+@import url("./custom-media.css");
+
 .markdown {
   line-height: 1.625;
   word-wrap: break-word;
@@ -65,5 +67,11 @@
   th,
   td {
     padding: 0.5rem 1rem;
+  }
+}
+
+@media (--viewport-tablet) {
+  article :is(h1, h2, h3, h4, h5, h6) {
+    scroll-margin-top: 5rem;
   }
 }

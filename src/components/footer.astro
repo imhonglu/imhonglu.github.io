@@ -1,8 +1,14 @@
 ---
+import type { Locale } from "../i18n/consts";
 import LanguageSelect from "./language-select.astro";
 import SocialLinks from "./social-links.astro";
 import ThemeSelect from "./theme-select.astro";
 
+interface Props {
+  alternateLocales?: readonly Locale[];
+}
+
+const { alternateLocales } = Astro.props;
 const year = new Date().getFullYear();
 ---
 
@@ -10,7 +16,7 @@ const year = new Date().getFullYear();
   &copy; {year} imhonglu. All rights reserved.
   <div class="controls">
     <ThemeSelect />
-    <LanguageSelect />
+    <LanguageSelect alternateLocales={alternateLocales} />
     <SocialLinks />
   </div>
 </footer>

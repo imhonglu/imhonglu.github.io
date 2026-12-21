@@ -3,6 +3,8 @@ export const LANGUAGES = {
   en: "English",
 };
 
+export type Locale = keyof typeof LANGUAGES;
+
 export const DEFAULT_LOCALE = "en";
 
 export const OG_LOCALES = {
