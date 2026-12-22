@@ -6,7 +6,7 @@ import type { EvaluatedHand } from "./hand-rank.ts";
 export type SeatId = string;
 
 /** Who controls a seat in a local or multiplayer match. */
-type SeatKind = "human" | "bot";
+export type SeatKind = "human" | "bot";
 
 /** The current betting round or showdown. */
 export type Street = "preflop" | "flop" | "turn" | "river" | "showdown";
@@ -92,7 +92,7 @@ export interface HandResult {
 }
 
 /** A recorded decision and the chip change it caused. */
-interface ActionLogEntry {
+export interface ActionLogEntry {
   readonly street: Street;
   readonly actorId: SeatId;
   readonly actorName: string;
