@@ -1,14 +1,22 @@
+// 편집기에서도 저장소의 TypeScript SDK와 Oxc를 사용합니다.
+// @astrojs/check@0.9.12가 TypeScript 7을 아직 지원하지 않아 TS 6 SDK를 유지합니다.
+//
+// 참고: https://oxc.rs/docs/guide/usage/formatter/config
 {
-  "[html][yaml][javascript][javascriptreact][typescript][typescriptreact][json][jsonc][markdown][astro][css]": {
-    "editor.defaultFormatter": "biomejs.biome"
-  },
+  "typescript.tsdk": "node_modules/typescript/lib",
+
+  // 저장 시 린트 자동 수정·포맷을 실행합니다.
+  // formatOnSave는 사용자 설정의 true를 덮어써 중복 실행을 막고, 수동 포맷에는 Oxc를 사용합니다.
+  //
+  // 참고: https://github.com/oxc-project/oxc-vscode#oxfmt
+  "editor.defaultFormatter": "oxc.oxc-vscode",
+  "editor.formatOnSave": false,
   "editor.codeActionsOnSave": {
-    "source.organizeImports.biome": "always"
-  },
-  "files.associations": {
-    "*.json": "jsonc"
+    "source.fixAll.oxc": "always",
+    "source.format.oxc": "always"
   },
   "search.exclude": {
-    "**/dist": true
+    "**/dist": true,
+    "**/.astro": true
   }
 }

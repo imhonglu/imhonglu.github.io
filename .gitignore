@@ -1,23 +1,26 @@
-# build output
-dist/
-# generated types
-.astro/
+# 재생성할 수 있는 설치·빌드 결과와 로컬 상태를 Git 추적 대상에서 제외합니다.
+# 개인별 추가 제외 규칙은 Git 전역 설정에서 관리합니다.
+#
+# 참고: https://git-scm.com/docs/gitignore
 
-# dependencies
+# pnpm 설치 결과와 저장소 안에 생성되는 pnpm 저장 공간을 제외합니다.
 node_modules/
+.pnpm-store/
 
-# logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+# Astro 빌드 산출물과 생성된 타입을 제외합니다.
+dist/
+.astro/
+coverage/
+*.tsbuildinfo
 
-
-# environment variables
+# 로컬 환경 파일은 제외하고 공유할 설정 예시는 추적합니다.
 .env
-.env.production
+.env.*
+!.env.example
 
-# macOS-specific files
+# macOS와 IDE 로컬 메타데이터를 제외합니다.
 .DS_Store
-
 .idea/
+
+# Claude Code의 사용자별 로컬 설정을 제외합니다.
+.claude/settings.local.json

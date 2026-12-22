@@ -1,0 +1,55 @@
+// 숨김 파일도 검사하되 .agents/skills/와 .claude/skills/는 제외합니다.
+//
+// 참고: https://cspell.org/docs/Configuration/properties
+{
+  "$schema": "./node_modules/cspell/cspell.schema.json",
+
+  // 기본으로 비활성화된 Git 제외 규칙 반영과 숨김 파일 검색을 활성화합니다.
+  "useGitignore": true,
+  "enableGlobDot": true,
+
+  // Git 메타데이터·잠금 파일·외부 스킬 디렉터리는 검사 대상에서 제외합니다.
+  "ignorePaths": [
+    ".git",
+    "pnpm-lock.yaml",
+    ".agents/skills/**",
+    ".claude/skills/**",
+    "skills-lock.json",
+    "public/manifest.webmanifest",
+  ],
+
+  // 확장자 없는 LICENSE와 패키지 이름 오탐을 피하기 위해 npm 사전을 적용합니다.
+  "dictionaries": ["npm", "typescript", "node"],
+
+  // 프로젝트·도구의 고유 이름과 RFC·문서 용어 중 사전에 없는 단어만 허용합니다.
+  "words": [
+    "astro",
+    "astrojs",
+    "autoprefixer",
+    "Beom",
+    "browserslist",
+    "codeberg",
+    "cssnano",
+    "farcaster",
+    "frontmatter",
+    "giscus",
+    "glab",
+    "gpui",
+    "hreflang",
+    "imhonglu",
+    "lintignore",
+    "llms",
+    "Naur",
+    "nostr",
+    "oxfmt",
+    "oxlint",
+    "pchar",
+    "qplace",
+    "satteri",
+    "secfrac",
+    "smartypants",
+    "smushed",
+    "tsgolint",
+    "unstub",
+  ],
+}
