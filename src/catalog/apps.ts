@@ -16,7 +16,7 @@ export interface CatalogApp {
 }
 
 /** 사이트에 공개한 앱 목록입니다. */
-export const CATALOG_APPS: readonly CatalogApp[] = [];
+const CATALOG_APPS: readonly CatalogApp[] = [];
 
 /** 유형을 생략하면 모든 앱을, 지정하면 해당 유형의 앱을 반환합니다. */
 export function getCatalogApps(kind?: AppKind): readonly CatalogApp[] {

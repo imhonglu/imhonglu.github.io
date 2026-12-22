@@ -1,6 +1,6 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 
-import { LANGUAGES } from "../i18n/consts";
+import { LANGUAGES } from "../../../i18n/consts";
 
 type Locale = keyof typeof LANGUAGES;
 

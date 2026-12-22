@@ -1,7 +1,7 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 import { expect, test, vi } from "vitest";
 
-import { blogSchema } from "../content.config";
+import { blogSchema } from "../../../content.config";
 import {
   getLocalizedBlogPosts,
   getPublishedBlogPostLocales,

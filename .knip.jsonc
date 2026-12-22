@@ -5,9 +5,10 @@
   "$schema": "./node_modules/knip/schema-jsonc.json",
 
   // Astro가 postcss를 내부 의존성으로 포함하므로 postcss.config.cjs를 진입점으로 명시합니다.
+  // AppShell은 후속 게임 프로토타입 PR에서 라우트에 연결하므로 임시 진입점으로 등록합니다.
   //
   // 참고: https://knip.dev/reference/configuration#entry
-  "entry": ["postcss.config.cjs"],
+  "entry": ["postcss.config.cjs", "src/shell/layouts/app-shell.astro"],
 
   // cssnano가 문자열 프리셋("advanced")으로 동적 로드하므로 정적 분석 예외로 둡니다.
   //

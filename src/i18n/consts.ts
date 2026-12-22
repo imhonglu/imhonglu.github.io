@@ -22,7 +22,6 @@ export const UI = {
     title: "imhonglu",
     description: "소프트웨어 엔지니어 정범구의 기술 기록과 작은 실험들",
 
-    "nav.home": "Blog",
     "nav.blog": "Blog",
     "nav.play": "Play",
     "nav.about": "About",
@@ -68,7 +67,6 @@ export const UI = {
     title: "imhonglu",
     description: "Engineering notes, tools, and interactive experiments by Jung Beom-Ku",
 
-    "nav.home": "Blog",
     "nav.blog": "Blog",
     "nav.play": "Play",
     "nav.about": "About",

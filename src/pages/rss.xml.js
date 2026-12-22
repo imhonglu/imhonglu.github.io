@@ -1,8 +1,11 @@
 import rss from "@astrojs/rss";
 import { getCollection } from "astro:content";
 
+import {
+  isPublishedBlogPost,
+  isSupportedBlogPost,
+} from "../domains/blog/utils/get-localized-blog-posts";
 import { useTranslations } from "../i18n/utils/use-translations";
-import { isPublishedBlogPost, isSupportedBlogPost } from "../utils/get-localized-blog-posts";
 
 /** @param {{ site: URL }} context */
 export async function GET(context) {
@@ -18,7 +21,7 @@ export async function GET(context) {
 
   return rss({
     title: t("title"),
-    description: t("description"),
+    description: t("blog.description"),
     site: context.site,
     items: posts.map((post) => ({
       title: post.data.title,
