@@ -16,7 +16,20 @@ export interface CatalogApp {
 }
 
 /** 사이트에 공개한 앱 목록입니다. */
-const CATALOG_APPS: readonly CatalogApp[] = [];
+const CATALOG_APPS: readonly CatalogApp[] = [
+  {
+    id: "holdem",
+    kind: "game",
+    href: "/play/holdem/",
+    locales: ["ko", "en"],
+    title: { ko: "Texas Hold'em", en: "Texas Hold'em" },
+    summary: {
+      ko: "2~6인 노리밋 텍사스 홀덤 - AI 솔로 대전",
+      en: "2-to-6 player No-Limit Texas Hold'em with side pots and AI",
+    },
+    tags: ["TypeScript", "Poker", "AI"],
+  },
+];
 
 /**
  * 카탈로그에서 조건에 맞는 앱을 등록 순서대로 반환합니다.

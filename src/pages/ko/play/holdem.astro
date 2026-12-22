@@ -1,0 +1,27 @@
+---
+import { useTranslations } from "../../../i18n/utils/use-translations";
+import AppShell from "../../../shell/layouts/app-shell.astro";
+
+const t = useTranslations("ko");
+---
+
+<AppShell
+  title="Texas Hold'em | imhonglu"
+  description="브라우저에서 바로 플레이하는 2~6인 노리밋 텍사스 홀덤"
+  appTitle="Texas Hold'em"
+  hubHref="/ko/play/"
+  hubLabel={t("play.title")}
+  alternateLocales={["ko", "en"]}
+>
+  <div id="holdem-root" data-locale="ko"></div>
+</AppShell>
+
+<script>
+  import { mountHoldem } from "../../../domains/games/holdem";
+
+  const root = document.getElementById("holdem-root");
+  if (root) {
+    const dispose = mountHoldem(root, { locale: "ko" });
+    window.addEventListener("pagehide", () => dispose(), { once: true });
+  }
+</script>
