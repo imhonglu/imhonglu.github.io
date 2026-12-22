@@ -1,0 +1,202 @@
+import { describe, expect, it } from "vitest";
+
+import type { Card, Rank } from "../types/card.ts";
+import type { GameState, PlayerAction, SeatSetup } from "../types/game.ts";
+import { applyAction } from "./apply-action.ts";
+import { createMatch } from "./create-match.ts";
+import { startNextHand } from "./start-next-hand.ts";
+
+function player(id: string, stack = 1000): SeatSetup {
+  return { id, name: id, kind: "human", stack };
+}
+
+/** Checks that settled chips are all back in stacks and no turn remains. */
+function expectChipsConserved(state: GameState, startingTotal: number) {
+  expect(state.result).not.toBeNull();
+  expect(state.actingSeatId).toBeNull();
+  expect(state.pot).toBe(0);
+  expect(state.seats.reduce((sum, seat) => sum + seat.stack, 0)).toBe(startingTotal);
+}
+
+/** Gives successive seats stronger pocket pairs on an unpaired board. */
+function withPocketPairs(state: GameState): GameState {
+  const ranks: readonly Rank[] = [12, 13, 14];
+  const seats = state.seats.map((seat, index) => {
+    const rank = ranks[index];
+    if (rank === undefined) {
+      throw new RangeError("Expected at most three pocket pairs.");
+    }
+    const holeCards: Card[] = [
+      { rank, suit: "spades" },
+      { rank, suit: "clubs" },
+    ];
+    return { ...seat, holeCards };
+  });
+
+  return {
+    ...state,
+    seats,
+    deck: [
+      { rank: 2, suit: "hearts" },
+      { rank: 4, suit: "diamonds" },
+      { rank: 7, suit: "clubs" },
+      { rank: 9, suit: "hearts" },
+      { rank: 11, suit: "diamonds" },
+    ],
+  };
+}
+
+describe("applyAction", () => {
+  it("rejects out-of-turn decisions and illegal actions without changing the state", () => {
+    const first = createMatch([player("A"), player("B")]);
+    const original = structuredClone(first);
+    const illegal: PlayerAction[] = [
+      { type: "check" },
+      { type: "bet", amount: 40 },
+      { type: "raise", amount: 39 },
+      { type: "raise", amount: 40.5 },
+      { type: "raise", amount: 1001 },
+      { type: "raise", amount: Number.NaN },
+    ];
+    expect(() => applyAction(first, { type: "call" }, "B")).toThrow(Error);
+    for (const action of illegal) {
+      expect(() => applyAction(first, action)).toThrow(RangeError);
+    }
+    expect(first).toEqual(original);
+  });
+
+  it("uses street totals, reopens full raises and resets the minimum on the turn", () => {
+    const first = createMatch([player("A"), player("B")]);
+    const called = applyAction(first, { type: "call" });
+    expect(() => applyAction(called, { type: "call" })).toThrow(RangeError);
+    const flop = applyAction(called, { type: "check" });
+    expect(() => applyAction(flop, { type: "raise", amount: 40 })).toThrow(RangeError);
+    expect(() => applyAction(flop, { type: "bet", amount: 19 })).toThrow(RangeError);
+    expect(() => applyAction(flop, { type: "bet", amount: 981 })).toThrow(RangeError);
+    const bet = applyAction(flop, { type: "bet", amount: 30 }, "B");
+    expect(bet).toMatchObject({ currentBet: 30, minRaiseIncrement: 30, pot: 70 });
+    expect(() => applyAction(bet, { type: "raise", amount: 59 })).toThrow(RangeError);
+    const raised = applyAction(bet, { type: "raise", amount: 60 }, "A");
+    expect(raised.seats[1]?.hasActed).toBe(false);
+
+    const again = applyAction(raised, { type: "raise", amount: 110 }, "B");
+    expect(again).toMatchObject({ minRaiseIncrement: 50, currentBet: 110, pot: 210 });
+    expect(again.seats[1]).toMatchObject({ streetBet: 110, totalBet: 130, stack: 870 });
+    const turn = applyAction(again, { type: "call" }, "A");
+    expect(turn).toMatchObject({
+      street: "turn",
+      pot: 260,
+      minRaiseIncrement: 20,
+      actingSeatId: "B",
+    });
+    expect(turn.communityCards).toEqual(first.deck.slice(0, 4));
+  });
+
+  it("requires calls after a short all-in without reopening a raise", () => {
+    const first = createMatch([player("A"), player("B"), player("C", 75)]);
+    const raised = applyAction(first, { type: "raise", amount: 60 }, "A");
+    const called = applyAction(raised, { type: "call" }, "B");
+    const short = applyAction(called, { type: "all-in" }, "C");
+    expect(short).toMatchObject({
+      currentBet: 75,
+      minRaiseIncrement: 40,
+      actingSeatId: "A",
+      seats: [{ hasActed: true }, { hasActed: true }, { isAllIn: true, stack: 0 }],
+    });
+    expect(() => applyAction(short, { type: "raise", amount: 115 })).toThrow(RangeError);
+    expect(() => applyAction(short, { type: "all-in" })).toThrow(RangeError);
+    const next = applyAction(short, { type: "call" }, "A");
+    expect(next.actingSeatId).toBe("B");
+    const flop = applyAction(next, { type: "call" }, "B");
+    expect(flop).toMatchObject({ street: "flop", actingSeatId: "B", pot: 225 });
+  });
+
+  it("awards the full pot on a fold and rejects further decisions", () => {
+    const first = createMatch([player("A"), player("B")]);
+    const end = applyAction(first, { type: "fold" });
+    expect(end.result).toMatchObject({
+      reason: "fold",
+      potAwarded: 30,
+      payouts: { B: 30 },
+      winners: ["B"],
+      showdowns: [],
+    });
+    expect(end.seats.map((seat) => seat.stack)).toEqual([990, 1010]);
+    expect(end.communityCards).toEqual([]);
+    expectChipsConserved(end, 2000);
+    expect(() => applyAction(end, { type: "fold" })).toThrow(Error);
+  });
+
+  it("refunds the unmatched part of a losing heads-up shove", () => {
+    const first = withPocketPairs(createMatch([player("A", 250), player("B", 100)]));
+    const raised = applyAction(first, { type: "raise", amount: 250 });
+    expect(raised.seats[0]).toMatchObject({ stack: 0, isAllIn: true, streetBet: 250 });
+    const end = applyAction(raised, { type: "call" });
+    expect(end.communityCards).toHaveLength(5);
+    expect(end.result).toMatchObject({ reason: "showdown", potAwarded: 200, payouts: { B: 200 } });
+    expect(end.seats.map((seat) => seat.stack)).toEqual([150, 200]);
+    expect(end.matchWinnerId).toBeNull();
+    expectChipsConserved(end, 350);
+  });
+
+  it("runs out only the two missing cards after a full-stack flop bet", () => {
+    const first = withPocketPairs(createMatch([player("A", 100), player("B", 100)]));
+    const flop = applyAction(applyAction(first, { type: "call" }), { type: "check" });
+    const bet = applyAction(flop, { type: "bet", amount: 80 }, "B");
+    expect(bet.seats[1]).toMatchObject({ stack: 0, isAllIn: true, streetBet: 80, totalBet: 100 });
+    const end = applyAction(bet, { type: "call" }, "A");
+    expect(end.communityCards).toEqual(first.deck);
+    expect(end.result?.payouts).toEqual({ B: 200 });
+    expectChipsConserved(end, 200);
+  });
+
+  it("awards the main and side pots to different hands and returns the excess", () => {
+    const first = withPocketPairs(
+      createMatch([player("A", 500), player("B", 300), player("C", 100)]),
+    );
+    const large = applyAction(first, { type: "all-in" }, "A");
+    const medium = applyAction(large, { type: "all-in" }, "B");
+    const end = applyAction(medium, { type: "all-in" }, "C");
+    expect(end.result?.potBreakdown).toEqual([
+      { potIndex: 0, amount: 300, winners: ["C"], shares: { C: 300 } },
+      { potIndex: 1, amount: 400, winners: ["B"], shares: { B: 400 } },
+    ]);
+    expect(end.result?.potAwarded).toBe(700);
+    expect(end.result?.showdowns).toHaveLength(3);
+    expect(end.seats.map((seat) => seat.stack)).toEqual([200, 400, 300]);
+    expectChipsConserved(end, 900);
+  });
+
+  it("splits a tied board and gives the odd chip to the first winner left of the button", () => {
+    const first = createMatch(
+      [player("A"), player("B"), player("C")],
+      { smallBlind: 1, bigBlind: 2 },
+      () => 0.999,
+    );
+    const called = applyAction(first, { type: "call" }, "A");
+    const folded = applyAction(called, { type: "fold" }, "B");
+    let state = applyAction(folded, { type: "check" }, "C");
+    for (const street of ["flop", "turn", "river"]) {
+      expect(state.street).toBe(street);
+      state = applyAction(state, { type: "check" }, "C");
+      state = applyAction(state, { type: "check" }, "A");
+    }
+    expect(state.communityCards).toEqual(first.deck.slice(0, 5));
+    expect(state.result?.showdowns.map(({ seatId }) => seatId)).toEqual(["A", "C"]);
+    expect(state.result?.payouts).toEqual({ A: 2, C: 3 });
+    expect(state.seats.map((seat) => seat.stack)).toEqual([1000, 999, 1001]);
+    expectChipsConserved(state, 3000);
+  });
+
+  it("declares the last player with chips and does not deal another hand", () => {
+    const first = withPocketPairs(createMatch([player("A", 100), player("B", 100)]));
+    const end = applyAction(applyAction(first, { type: "all-in" }), { type: "call" });
+    expect(end.matchWinnerId).toBe("B");
+    expectChipsConserved(end, 200);
+    const stopped = startNextHand(end);
+    expect(stopped).toMatchObject({ handNumber: 1, matchWinnerId: "B", actingSeatId: null });
+    expect(stopped.seats[0]?.isSittingOut).toBe(true);
+    expect(stopped.result).toEqual(end.result);
+    expectChipsConserved(stopped, 200);
+  });
+});

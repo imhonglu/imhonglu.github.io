@@ -1,0 +1,233 @@
+// cspell:words holdem
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import type { HoldemEvent } from "../types/observability.ts";
+import type { SoloMatchSessionOptions, SoloSessionSnapshot } from "./solo-match-session.ts";
+import { SoloMatchSession } from "./solo-match-session.ts";
+
+const PLAYER_ID = "player";
+
+/** Keeps the deck in rank order and measures event times from a fixed origin. */
+function startSession(options: SoloMatchSessionOptions = {}) {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  vi.setSystemTime(0);
+
+  const events: HoldemEvent[] = [];
+  const updates: SoloSessionSnapshot[] = [];
+  const session = new SoloMatchSession({
+    rng: () => 0.99,
+    now: () => 100 + Date.now(),
+    ...options,
+    onEvent: (event) => events.push(event),
+    onUpdate: (snapshot) => updates.push(snapshot),
+  });
+  onTestFinished(() => session.dispose());
+
+  return { session, events, updates };
+}
+
+describe("SoloMatchSession", () => {
+  it("starts heads-up and replaces pending turns when changing table size", async () => {
+    const { session, events, updates } = startSession();
+    expect(events).toEqual([
+      { type: "match-started", timestamp: 100, scope: "solo", handNumber: 1, seatCount: 2 },
+    ]);
+    expect(updates).toEqual([session.getSnapshot()]);
+    expect(updates[0]).toMatchObject({
+      seatCount: 2,
+      isPaused: false,
+      view: { viewerSeatId: PLAYER_ID, actingSeatId: PLAYER_ID },
+      legalActions: { callAmount: 10 },
+    });
+
+    expect(session.newMatch(4)).toBe(true);
+    expect(session.getSnapshot().view.seats).toHaveLength(4);
+    expect(session.newMatch(6)).toBe(true);
+    expect(session.getSnapshot().view.seats).toHaveLength(6);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(session.newMatch(2)).toBe(true);
+    await vi.advanceTimersByTimeAsync(350);
+
+    expect(events).toMatchObject([
+      { type: "match-started", seatCount: 2 },
+      { type: "match-started", seatCount: 4 },
+      { type: "match-started", seatCount: 6 },
+      { type: "match-started", seatCount: 2 },
+    ]);
+    expect(updates.map(({ seatCount }) => seatCount)).toEqual([2, 4, 6, 2]);
+    expect(session.getSnapshot().view.log).toEqual([]);
+  });
+
+  it("waits 350 ms for the bot, settles the fold and deals the next hand", async () => {
+    const { session, events, updates } = startSession();
+    expect(session.nextHand()).toBe(false);
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
+    expect(updates.at(-1)?.view.actingSeatId).toBe("bot-1");
+
+    await vi.advanceTimersByTimeAsync(349);
+    expect(events).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(events.slice(1)).toEqual([
+      {
+        type: "action-applied",
+        timestamp: 100,
+        scope: "solo",
+        handNumber: 1,
+        seatId: PLAYER_ID,
+        actionType: "all-in",
+      },
+      {
+        type: "bot-acted",
+        timestamp: 450,
+        scope: "solo",
+        handNumber: 1,
+        seatId: "bot-1",
+        actionType: "fold",
+      },
+      {
+        type: "hand-settled",
+        timestamp: 450,
+        scope: "solo",
+        handNumber: 1,
+        reason: "fold",
+        potAwarded: 1020,
+        winners: [PLAYER_ID],
+      },
+    ]);
+    expect(updates.at(-1)?.view.result?.reason).toBe("fold");
+    expect(session.submitAction({ type: "call" })).toBe(false);
+    session.setPaused(true);
+    expect(session.nextHand()).toBe(false);
+    session.setPaused(false);
+    expect(session.nextHand()).toBe(true);
+    expect(updates.at(-1)?.view).toMatchObject({
+      handNumber: 2,
+      actingSeatId: "bot-1",
+      result: null,
+      log: [],
+    });
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("preserves state and engine reasons for illegal and out-of-turn decisions", () => {
+    const { session, events, updates } = startSession();
+    const initial = session.getSnapshot();
+    expect(session.submitAction({ type: "check" })).toBe(false);
+    expect(session.getSnapshot()).toEqual(initial);
+
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    const pending = session.getSnapshot();
+    expect(session.submitAction({ type: "check" })).toBe(false);
+    expect(session.getSnapshot()).toEqual(pending);
+    expect(updates).toEqual([initial, pending]);
+    expect(vi.getTimerCount()).toBe(1);
+
+    const rejection = {
+      type: "action-rejected",
+      scope: "solo",
+      timestamp: 100,
+      handNumber: 1,
+      seatId: PLAYER_ID,
+      code: "illegal-action",
+    };
+    expect(events.filter(({ type }) => type === "action-rejected")).toEqual([
+      { ...rejection, reason: "Illegal action or target amount." },
+      { ...rejection, reason: "Seat is out of turn." },
+    ]);
+  });
+
+  it("cancels the timer on pause and resumes one bot at a time", async () => {
+    const { session, events, updates } = startSession({
+      initialSeatCount: 6,
+      botDelayMs: 20,
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(10);
+    session.setPaused(true);
+    session.setPaused(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(events).toHaveLength(1);
+    expect(updates.map(({ isPaused }) => isPaused)).toEqual([false, true]);
+
+    session.setPaused(false);
+    await vi.advanceTimersByTimeAsync(19);
+    expect(events).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-3" });
+    expect(updates.at(-1)?.isPaused).toBe(false);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-4" });
+  });
+
+  it("keeps new matches paused and blocks player decisions until resumed", () => {
+    const { session, events } = startSession();
+    session.setPaused(true);
+    expect(session.submitAction({ type: "fold" })).toBe(false);
+    expect(events).toHaveLength(1);
+    expect(session.newMatch(4)).toBe(true);
+    expect(session.newMatch()).toBe(true);
+    expect(session.getSnapshot()).toMatchObject({ seatCount: 4, isPaused: true });
+    expect(vi.getTimerCount()).toBe(0);
+    session.setPaused(false);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("reports a forced showdown once and stops at a match winner", () => {
+    // Swap the last board card with the ace of clubs to break the shared straight flush.
+    const rng = vi.fn<() => number>(() => 0.99).mockReturnValueOnce(8 / 52);
+    const { session, events } = startSession({ config: { startingStack: 10 }, rng });
+    expect(session.getSnapshot().view.matchWinnerId).toBe(PLAYER_ID);
+    expect(session.nextHand()).toBe(false);
+    session.setPaused(true);
+    session.setPaused(false);
+    expect(events).toMatchObject([
+      { type: "match-started" },
+      { type: "hand-settled", reason: "showdown", potAwarded: 20, winners: [PLAYER_ID] },
+    ]);
+  });
+
+  it("closes once, cancels the pending turn and ignores later commands", async () => {
+    const { session, events, updates } = startSession({ initialSeatCount: 4 });
+    const initial = session.getSnapshot();
+    session.dispose();
+    session.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+    session.setPaused(true);
+    expect(session.newMatch(2)).toBe(false);
+    expect(session.nextHand()).toBe(false);
+    expect(session.submitAction({ type: "call" })).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(session.getSnapshot()).toEqual(initial);
+    expect(updates).toEqual([initial]);
+    expect(events.slice(1)).toEqual([{ type: "session-closed", scope: "solo", timestamp: 100 }]);
+  });
+
+  it("excludes private fields from every event through showdown and closure", async () => {
+    const { session, events } = startSession();
+    expect(session.submitAction({ type: "check" })).toBe(false);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    await vi.advanceTimersByTimeAsync(350);
+
+    for (const street of ["flop", "turn", "river"]) {
+      await vi.advanceTimersByTimeAsync(350);
+      expect(session.getSnapshot().view.street).toBe(street);
+      expect(session.submitAction({ type: "call" })).toBe(true);
+    }
+
+    expect(session.getSnapshot().view.result?.reason).toBe("showdown");
+    expect(events.at(-1)).toMatchObject({ type: "hand-settled", reason: "showdown" });
+    session.dispose();
+
+    for (const event of events) {
+      const json = JSON.stringify(event);
+      expect(json).not.toContain('"deck"');
+      expect(json).not.toContain('"holeCards"');
+    }
+  });
+});
