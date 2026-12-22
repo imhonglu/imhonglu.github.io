@@ -1,0 +1,83 @@
+---
+import type { Locale } from "../../i18n/consts";
+import { DEFAULT_LOCALE } from "../../i18n/consts";
+import AppBar from "../components/app-bar.astro";
+import BaseHead from "../components/base-head.astro";
+
+import "../styles/tokens.css";
+
+interface Props {
+  title: string;
+  description: string;
+  appTitle: string;
+  hubHref?: string;
+  hubLabel?: string;
+  image?: string;
+  noIndex?: boolean;
+  omitCanonical?: boolean;
+  canonicalPath?: string;
+  alternateLocales?: readonly Locale[];
+  showLanguageSelect?: boolean;
+}
+
+const {
+  title,
+  description,
+  appTitle,
+  hubHref,
+  hubLabel,
+  image,
+  noIndex,
+  omitCanonical,
+  canonicalPath,
+  alternateLocales,
+  showLanguageSelect,
+} = Astro.props;
+const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <BaseHead
+      title={title}
+      description={description}
+      image={image}
+      noIndex={noIndex}
+      omitCanonical={omitCanonical}
+      canonicalPath={canonicalPath}
+      alternateLocales={alternateLocales}
+      enableTransitions={false}
+      includeRss={false}
+    />
+    <slot name="head" />
+  </head>
+  <body>
+    <AppBar
+      appTitle={appTitle}
+      hubHref={hubHref}
+      hubLabel={hubLabel}
+      alternateLocales={alternateLocales}
+      showLanguageSelect={showLanguageSelect}
+    />
+    <main class="app-stage">
+      <slot />
+    </main>
+  </body>
+</html>
+
+<style>
+  body {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--app-bar-height));
+    width: 100%;
+  }
+</style>
