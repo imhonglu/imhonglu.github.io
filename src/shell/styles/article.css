@@ -1,0 +1,57 @@
+@import "./custom-media.css";
+
+.article-main {
+  width: var(--content-width);
+  max-width: calc(100% - 2rem);
+  padding: 3rem 1rem;
+}
+
+.article-main--centered {
+  margin: 0 auto;
+}
+
+.article-main img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.article-main h1 {
+  font-size: var(--h1-font-size);
+}
+.article-main h2 {
+  font-size: var(--h2-font-size);
+}
+.article-main h3 {
+  font-size: var(--h3-font-size);
+}
+.article-main h4 {
+  font-size: var(--h4-font-size);
+}
+.article-main h5 {
+  font-size: var(--h5-font-size);
+}
+.article-main h6 {
+  font-size: var(--h6-font-size);
+}
+
+.article-main h1,
+.article-main h2,
+.article-main h3,
+.article-main h4,
+.article-main h5,
+.article-main h6 {
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.article-main hr {
+  border: none;
+  border-top: 1px solid hsl(var(--color-gray-3));
+}
+
+@media (--viewport-mobile) {
+  .article-main {
+    padding: 2rem 1rem;
+  }
+}
