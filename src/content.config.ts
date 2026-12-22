@@ -1,5 +1,6 @@
-import { defineCollection, z } from "astro:content";
+import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
+import { z } from "astro/zod";
 
 const emptyToUndefined = (value: unknown) =>
   value === null || value === "" ? undefined : value;
@@ -14,12 +15,12 @@ export const blogSchema = z.object({
 });
 
 const blog = defineCollection({
-  loader: glob({ base: "./src/content/blog", pattern: "**/*.{md,mdx}" }),
+  loader: glob({ base: "./src/content/blog", pattern: "**/*.md" }),
   schema: blogSchema,
 });
 
 const about = defineCollection({
-  loader: glob({ base: "./src/content/about", pattern: "**/*.{md,mdx}" }),
+  loader: glob({ base: "./src/content/about", pattern: "**/*.md" }),
 });
 
 export const collections = { blog, about };

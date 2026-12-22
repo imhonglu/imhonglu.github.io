@@ -1,4 +1,4 @@
-import mdx from "@astrojs/mdx";
+import { satteri } from "@astrojs/markdown-satteri";
 import sitemap from "@astrojs/sitemap";
 // @ts-check
 import { defineConfig } from "astro/config";
@@ -8,7 +8,11 @@ export default defineConfig({
   site: "https://imhonglu.github.io",
   trailingSlash: "always",
 
-  markdown: { smartypants: false },
+  markdown: {
+    processor: satteri({
+      features: { smartPunctuation: false },
+    }),
+  },
 
   i18n: {
     locales: ["ko", "en"],
@@ -20,7 +24,6 @@ export default defineConfig({
   },
 
   integrations: [
-    mdx(),
     sitemap({
       filter: (page) => page !== "https://imhonglu.github.io/",
       i18n: {

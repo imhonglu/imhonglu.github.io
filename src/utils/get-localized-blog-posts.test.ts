@@ -8,10 +8,9 @@ import {
   isSupportedBlogPost,
 } from "./get-localized-blog-posts";
 
-vi.mock("astro:content", async () => ({
+vi.mock("astro:content", () => ({
   defineCollection: vi.fn(),
   getCollection: vi.fn(),
-  z: (await import("astro/zod")).z,
 }));
 
 const now = new Date("2024-03-25");
