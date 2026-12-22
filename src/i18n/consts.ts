@@ -53,7 +53,7 @@ export const UI = {
     "blog.overview": "개요",
 
     "play.title": "Play",
-    "play.description": "브라우저에서 바로 실행하는 웹게임과 인터랙티브 실험",
+    "play.description": "브라우저에서 바로 열어 볼 수 있는 웹게임과 작은 실험",
     "play.empty": "아직 공개된 프로젝트가 없습니다.",
 
     "appBar.backToHub": "목록",

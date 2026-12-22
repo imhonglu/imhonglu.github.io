@@ -1,9 +1,11 @@
 import type { MarkdownHeading } from "astro";
 
+/** 본문 제목과 하위 항목을 담는 목차 항목입니다. */
 export interface TocItem extends MarkdownHeading {
   children: TocItem[];
 }
 
+/** 본문 제목의 단계에 따라 계층형 목차를 만듭니다. */
 export function createTocItems(
   headings: MarkdownHeading[],
   options?: {
@@ -20,7 +22,6 @@ export function createTocItems(
   for (const heading of headings) {
     const tocItem = { ...heading, children: [] };
 
-    // if the current item is deeper than the last item in the stack, pop the stack
     while (stack.length > 0 && stack[stack.length - 1].depth >= tocItem.depth) {
       stack.pop();
     }

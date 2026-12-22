@@ -1,9 +1,9 @@
 ---
 import { DEFAULT_LOCALE } from "../../../i18n/consts";
 import { useTranslations } from "../../../i18n/utils/use-translations";
+import FormattedDate from "../../../shell/components/formatted-date.astro";
 import InternalLink from "../../../shell/components/internal-link.astro";
 import ArticleShell from "../../../shell/layouts/article-shell.astro";
-import FormattedDate from "../components/formatted-date.astro";
 import { getLocalizedBlogPosts } from "../utils/get-localized-blog-posts";
 
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;

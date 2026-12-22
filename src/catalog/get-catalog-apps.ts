@@ -18,7 +18,15 @@ export interface CatalogApp {
 /** 사이트에 공개한 앱 목록입니다. */
 const CATALOG_APPS: readonly CatalogApp[] = [];
 
-/** 유형을 생략하면 모든 앱을, 지정하면 해당 유형의 앱을 반환합니다. */
-export function getCatalogApps(kind?: AppKind): readonly CatalogApp[] {
-  return kind === undefined ? CATALOG_APPS : CATALOG_APPS.filter((app) => app.kind === kind);
+/**
+ * 카탈로그에서 조건에 맞는 앱을 등록 순서대로 반환합니다.
+ *
+ * @param kind - 조회할 앱 유형입니다. 생략하면 모든 앱을 반환합니다.
+ * @param catalog - 조회할 목록입니다. 생략하면 사이트에 공개한 앱 목록을 사용합니다.
+ */
+export function getCatalogApps(
+  kind?: AppKind,
+  catalog: readonly CatalogApp[] = CATALOG_APPS,
+): readonly CatalogApp[] {
+  return kind === undefined ? catalog : catalog.filter((app) => app.kind === kind);
 }

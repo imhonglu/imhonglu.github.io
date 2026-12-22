@@ -1,13 +1,14 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 
-import { LANGUAGES } from "../../../i18n/consts";
+import { LANGUAGES, type Locale } from "../../../i18n/consts";
+import { isValidLocale } from "../../../i18n/utils/is-valid-locale";
 
-type Locale = keyof typeof LANGUAGES;
-
+/** 글 ID의 첫 경로가 지원 언어 코드인지 확인합니다. */
 export function isSupportedBlogPost(entry: Pick<CollectionEntry<"blog">, "id">) {
   return Object.hasOwn(LANGUAGES, entry.id.split("/")[0]);
 }
 
+/** 기준 시각까지 글이 발행되었는지 확인합니다. */
 export function isPublishedBlogPost(
   post: Pick<CollectionEntry<"blog">, "data">,
   now: Date = new Date(),
@@ -20,17 +21,22 @@ export function isPublishedBlogPost(
   );
 }
 
+/** 지정한 슬러그의 글이 발행된 언어 목록을 반환합니다. */
 export async function getPublishedBlogPostLocales(
   slug: string,
   options?: { now?: Date },
 ): Promise<Locale[]> {
   const { now = new Date() } = options ?? {};
   const posts = await getCollection("blog");
-  return (Object.keys(LANGUAGES) as Locale[]).filter((locale) =>
-    posts.some((entry) => entry.id === `${locale}/${slug}` && isPublishedBlogPost(entry, now)),
-  );
+
+  return Object.keys(LANGUAGES)
+    .filter(isValidLocale)
+    .filter((locale) =>
+      posts.some((entry) => entry.id === `${locale}/${slug}` && isPublishedBlogPost(entry, now)),
+    );
 }
 
+/** 지정한 언어의 글을 최신순으로 반환합니다. 기본적으로 발행한 글만 포함합니다. */
 export async function getLocalizedBlogPosts(
   locale: string,
   options?: { includeUnpublished?: boolean; now?: Date },

@@ -1,17 +1,26 @@
 ---
-import { getCatalogApps } from "../../catalog/apps";
-import FormattedDate from "../../domains/blog/components/formatted-date.astro";
-import { getLocalizedBlogPosts } from "../../domains/blog/utils/get-localized-blog-posts";
+import { getCatalogApps } from "../../catalog/get-catalog-apps";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
 import { isValidLocale } from "../../i18n/utils/is-valid-locale";
 import { useTranslations } from "../../i18n/utils/use-translations";
+import FormattedDate from "../components/formatted-date.astro";
 import InternalLink from "../components/internal-link.astro";
 import ArticleShell from "./article-shell.astro";
 
+interface HomeWritingItem {
+  readonly href: string;
+  readonly title: string;
+  readonly date: Date;
+}
+
+interface Props {
+  readonly writingItems: readonly HomeWritingItem[];
+}
+
+const { writingItems } = Astro.props;
 const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const locale = isValidLocale(currentLocale) ? currentLocale : DEFAULT_LOCALE;
 const t = useTranslations(locale);
-const posts = (await getLocalizedBlogPosts(locale)).slice(0, 5);
 const games = getCatalogApps("game");
 ---
 
@@ -27,12 +36,12 @@ const games = getCatalogApps("game");
       <InternalLink href="/blog/">{t("home.viewAll")}</InternalLink>
     </header>
     <ul>
-      {posts.map((post) => (
+      {writingItems.map((item) => (
         <li>
-          <InternalLink class="row" href={`/${post.id}/`}>
-            <span>{post.data.title}</span>
+          <InternalLink class="row" href={item.href}>
+            <span>{item.title}</span>
             <span class="date">
-              <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
+              <FormattedDate date={item.date} />
             </span>
           </InternalLink>
         </li>
