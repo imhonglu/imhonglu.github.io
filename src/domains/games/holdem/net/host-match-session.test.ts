@@ -1,0 +1,573 @@
+// cspell:words holdem
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
+import type { PlayerAction } from "../types/game.ts";
+import type { HoldemEvent } from "../types/observability.ts";
+import type { ClientToHostMessage } from "../types/p2p-protocol.ts";
+import { HostMatchSession } from "./host-match-session.ts";
+import type { HostSessionOptions, HostSessionSnapshot } from "./host-match-session.ts";
+import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
+import { serializeP2pMessage } from "./serialize-p2p-message.ts";
+import type { P2pTransport } from "./trystero-transport.ts";
+
+/** Checks the raw wire too, since the decoder discards unexpected fields. */
+function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {
+  expect(hub.broadcasts.filter((raw) => /"type"\s*:\s*"table-state"/.test(raw))).toEqual([]);
+  expect(hub.broadcasts.filter((raw) => /"deck"\s*:/.test(raw))).toEqual([]);
+  for (const { from, to, payload } of hub.packets) {
+    expect(payload).not.toMatch(/"deck"\s*:/);
+    if (from !== "host") {
+      continue;
+    }
+    const raw: unknown = JSON.parse(payload);
+    const message = parseHostToClientMessage(payload);
+    expect(message).not.toBeNull();
+    expect(raw).toEqual(message);
+    if (message?.type !== "table-state") {
+      continue;
+    }
+    const { view } = message;
+    expect(view.viewerSeatId).toBe(to);
+    expect(view.seats.find(({ id }) => id === to)?.kind).toBe("human");
+    expect(message.legalActions.canCheck || message.legalActions.canFold).toBe(
+      view.actingSeatId === to,
+    );
+    for (const seat of view.seats) {
+      if (seat.id === to || (view.result?.reason === "showdown" && seat.hasFolded === false)) {
+        continue;
+      }
+      expect(seat.holeCards).toBeNull();
+    }
+  }
+  for (const event of events) {
+    expect(event).toMatchObject({ scope: "host", roomCode: hub.roomCode, timestamp: 42 });
+    const json = JSON.stringify(event);
+    expect(json).not.toContain('"deck"');
+    expect(json).not.toContain('"holeCards"');
+  }
+}
+
+/** Uses the real wire protocol with synchronous peers and a rank-ordered deck. */
+function openRoom(options: Pick<HostSessionOptions, "config" | "botDelayMs"> = {}) {
+  const hub = new MockP2pHub("TEST");
+  const transport = hub.connect("host");
+  const guests: P2pTransport[] = [];
+  onTestFinished(async () => {
+    await Promise.all(guests.map((guest) => guest.leave()));
+  });
+  const events: HoldemEvent[] = [];
+  const updates: HostSessionSnapshot[] = [];
+  const session = new HostMatchSession({
+    transport,
+    hostName: "  Host  ",
+    now: () => 42,
+    rng: () => 0.99,
+    onEvent: (event) => events.push(event),
+    onUpdate: (snapshot) => updates.push(snapshot),
+    ...options,
+  });
+  onTestFinished(async () => {
+    await session.close();
+    expectPrivateTraffic(hub, events);
+  });
+
+  function join(id: string) {
+    const guest = hub.connect(id);
+    guests.push(guest);
+    guest.onPeerJoin(() => undefined);
+    return guest;
+  }
+
+  function send(id: string, message: ClientToHostMessage) {
+    hub.send(id, "host", serializeP2pMessage(message));
+  }
+
+  function received(id: string) {
+    return hub.packets
+      .filter(({ from, to }) => from === "host" && to === id)
+      .map(({ payload }) => parseHostToClientMessage(payload));
+  }
+
+  return { session, hub, transport, events, updates, join, send, received };
+}
+
+describe("HostMatchSession", () => {
+  it("renames guests and deals private views through showdown and the next hand", async () => {
+    const { session, join, send, received, updates, events } = openRoom();
+    expect(updates).toEqual([session.getSnapshot()]);
+    expect(session.startMatch()).toBe(false);
+    join("a");
+    join("b");
+    expect(session.getSnapshot()).toMatchObject({
+      roomCode: "TEST",
+      selfPeerId: "host",
+      lobby: {
+        status: "waiting",
+        hostPeerId: "host",
+        seats: [
+          { id: "host", name: "Host", isHost: true },
+          { id: "a", name: "Guest", isHost: false },
+          { id: "b", name: "Guest", isHost: false },
+        ],
+      },
+      view: null,
+      legalActions: null,
+      error: null,
+    });
+
+    session.setHostName("  New   Host ");
+    send("a", { type: "hello", name: "  Alice   Smith " });
+    send("b", { type: "hello", name: "Bob" });
+    const { lobby } = session.getSnapshot();
+    expect(lobby.seats.map(({ name }) => name)).toEqual(["New Host", "Alice Smith", "Bob"]);
+    for (const id of ["a", "b"]) {
+      expect(received(id).at(-1)).toEqual({ type: "lobby", lobby });
+    }
+    expect(events).toMatchObject([
+      { type: "peer-joined", peerId: "a" },
+      { type: "peer-joined", peerId: "b" },
+    ]);
+
+    expect(session.startMatch()).toBe(true);
+    expect(session.startMatch()).toBe(false);
+    expect(session.nextHand()).toBe(false);
+    expect(session.getSnapshot()).toMatchObject({
+      lobby: { status: "playing" },
+      view: { viewerSeatId: "host", actingSeatId: "host", handNumber: 1 },
+      legalActions: { callAmount: 20 },
+    });
+    expect(events.at(-1)).toMatchObject({ type: "match-started", handNumber: 1, seatCount: 3 });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    expect(received("a").at(-1)).toMatchObject({
+      type: "table-state",
+      legalActions: { callAmount: 10 },
+      view: {
+        seats: [
+          { holeCards: null },
+          { holeCards: [{ rank: 2 }, { rank: 5 }] },
+          { holeCards: null },
+        ],
+      },
+    });
+    send("a", { type: "action", handNumber: 1, action: { type: "call" } });
+    const check: ClientToHostMessage = { type: "action", handNumber: 1, action: { type: "check" } };
+    send("b", check);
+    for (const street of ["flop", "turn", "river"]) {
+      expect(session.getSnapshot().view?.street).toBe(street);
+      send("a", check);
+      send("b", check);
+      expect(session.submitAction({ type: "check" })).toBe(true);
+    }
+
+    const result = session.getSnapshot().view?.result;
+    expect(result).toMatchObject({ reason: "showdown", potAwarded: 60 });
+    for (const id of ["a", "b"]) {
+      expect(received(id).at(-1)).toMatchObject({ type: "table-state", view: { result } });
+    }
+    const actions = events.filter(({ type }) => type === "action-applied");
+    expect(actions).toHaveLength(12);
+    expect(actions.slice(0, 3)).toMatchObject([
+      { seatId: "host", handNumber: 1, actionType: "call" },
+      { seatId: "a", handNumber: 1, actionType: "call" },
+      { seatId: "b", handNumber: 1, actionType: "check" },
+    ]);
+    expect(events.filter(({ type }) => type === "hand-settled")).toMatchObject([
+      { handNumber: 1, reason: "showdown", potAwarded: 60, winners: ["a", "b", "host"] },
+    ]);
+    expect(session.nextHand()).toBe(true);
+    expect(updates.at(-1)).toEqual(session.getSnapshot());
+    for (const id of ["a", "b"]) {
+      const tables = received(id).filter((message) => message?.type === "table-state");
+      expect(tables).toHaveLength(14);
+      expect(tables.at(-1)).toMatchObject({
+        view: { handNumber: 2, viewerSeatId: id, result: null, log: [] },
+      });
+    }
+    await session.close();
+  });
+
+  it("delivers the same main pot and side pot after three unequal all-ins", () => {
+    const { session, join, send, received } = openRoom();
+    join("a");
+    join("b");
+    session.startMatch();
+    session.submitAction({ type: "fold" });
+    send("a", { type: "action", handNumber: 1, action: { type: "fold" } });
+    expect(session.getSnapshot().view?.seats.map(({ stack }) => stack)).toEqual([1000, 990, 1010]);
+
+    expect(session.nextHand()).toBe(true);
+    send("a", { type: "action", handNumber: 2, action: { type: "all-in" } });
+    send("b", { type: "action", handNumber: 2, action: { type: "all-in" } });
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
+    const result = session.getSnapshot().view?.result;
+    expect(result).toMatchObject({
+      reason: "showdown",
+      potAwarded: 2990,
+      potBreakdown: [
+        { potIndex: 0, amount: 2970, shares: { host: 990, a: 990, b: 990 } },
+        { potIndex: 1, amount: 20, shares: { host: 10, b: 10 } },
+      ],
+    });
+    for (const id of ["a", "b"]) {
+      const message = received(id).at(-1);
+      expect(message?.type === "table-state" && message.view.result?.potBreakdown).toEqual(
+        result?.potBreakdown,
+      );
+    }
+  });
+
+  it("drops malformed input and rejects wrong turns, unknown peers and stale hands", () => {
+    const { session, join, hub, events, updates, send, received } = openRoom();
+    join("a");
+    session.startMatch();
+    const initial = session.getSnapshot();
+    hub.send("a", "host", "{");
+    expect(events.at(-1)).toMatchObject({
+      type: "message-dropped",
+      peerId: "a",
+      reason: "Malformed client message.",
+    });
+    for (const id of ["a", "unknown"]) {
+      send(id, { type: "action", handNumber: 1, action: { type: "call" } });
+      expect(received(id).at(-1)).toMatchObject({ type: "notice", code: "not-your-turn" });
+      expect(events.at(-1)).toMatchObject({
+        type: "action-rejected",
+        handNumber: 1,
+        seatId: id,
+        code: "not-your-turn",
+        reason: "It is not your turn in this hand.",
+      });
+    }
+    expect(session.getSnapshot()).toEqual(initial);
+    expect(session.submitAction({ type: "fold" })).toBe(true);
+    expect(session.nextHand()).toBe(true);
+    const pending = session.getSnapshot();
+    expect(pending.view?.actingSeatId).toBe("a");
+    const count = updates.length;
+    send("a", { type: "action", handNumber: 1, action: { type: "call" } });
+    expect(received("a").at(-1)).toMatchObject({ type: "notice", code: "not-your-turn" });
+    expect(events.at(-1)).toMatchObject({
+      type: "action-rejected",
+      handNumber: 1,
+      seatId: "a",
+      code: "not-your-turn",
+    });
+    expect(session.getSnapshot()).toEqual(pending);
+    expect(updates).toHaveLength(count);
+  });
+
+  it("preserves the engine error and the pending decision for illegal raises", () => {
+    const { session, join, events, send, received, updates } = openRoom();
+    join("a");
+    session.startMatch();
+    const action = { type: "raise", amount: 21 } satisfies PlayerAction;
+    const reason = "Illegal action or target amount.";
+    const initial = session.getSnapshot();
+    expect(session.submitAction(action)).toBe(false);
+    expect(session.getSnapshot()).toEqual(initial);
+    expect(events.at(-1)).toMatchObject({
+      type: "action-rejected",
+      seatId: "host",
+      handNumber: 1,
+      code: "illegal-action",
+      reason,
+    });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    const pending = session.getSnapshot();
+    const count = updates.length;
+    send("a", { type: "action", handNumber: 1, action });
+    expect(received("a").at(-1)).toEqual({
+      type: "notice",
+      code: "illegal-action",
+      message: reason,
+    });
+    expect(events.at(-1)).toMatchObject({
+      type: "action-rejected",
+      seatId: "a",
+      handNumber: 1,
+      code: "illegal-action",
+      reason,
+    });
+    expect(session.getSnapshot()).toEqual(pending);
+    expect(updates).toHaveLength(count);
+  });
+
+  it("rejects a seventh seat and late arrivals and resyncs only the returning guest", () => {
+    const { session, join, events, hub, send, received } = openRoom();
+    for (const id of ["a", "b", "c", "d", "e", "extra"]) {
+      join(id);
+    }
+    expect(session.getSnapshot().lobby.seats).toHaveLength(6);
+    expect(session.addBot()).toBe(false);
+    expect(received("extra")).toMatchObject([{ type: "notice", code: "room-full" }]);
+    hub.disconnect("e");
+    expect(session.startMatch()).toBe(true);
+    join("late");
+    expect(received("late")).toMatchObject([{ type: "notice", code: "match-in-progress" }]);
+    expect(events.filter(({ type }) => type === "peer-rejected")).toMatchObject([
+      { peerId: "extra", code: "room-full", reason: "The room is full." },
+      { peerId: "late", code: "match-in-progress", reason: "A match is already in progress." },
+    ]);
+
+    const before = session.getSnapshot();
+    const start = hub.packets.length;
+    send("a", { type: "hello", name: "Changed" });
+    expect(session.getSnapshot()).toEqual(before);
+    expect(hub.packets.slice(start).filter(({ from }) => from === "host")).toMatchObject([
+      { to: "a" },
+    ]);
+    expect(received("a").at(-1)).toMatchObject({
+      type: "table-state",
+      view: { viewerSeatId: "a", handNumber: 1 },
+    });
+  });
+
+  it("forfeits a departing player, advances the turn and settles only once", () => {
+    const { session, join, hub, events, received } = openRoom();
+    join("a");
+    join("b");
+    session.startMatch();
+    session.submitAction({ type: "call" });
+    const count = received("a").length;
+    hub.disconnect("a");
+    expect(events.slice(-2)).toMatchObject([
+      { type: "peer-left", peerId: "a" },
+      { type: "seat-forfeited", seatId: "a", handNumber: 1 },
+    ]);
+    expect(received("a")).toHaveLength(count);
+    expect(received("b").at(-1)).toMatchObject({
+      type: "table-state",
+      view: {
+        actingSeatId: "b",
+        seats: [{ id: "host" }, { id: "a", hasFolded: true, isSittingOut: true }, { id: "b" }],
+        log: [{ actorId: "host" }, { actorId: "a", action: { type: "fold" } }],
+      },
+      legalActions: { canCheck: true },
+    });
+    hub.disconnect("b");
+    expect(session.getSnapshot().view?.matchWinnerId).toBe("host");
+    expect(events.filter(({ type }) => type === "hand-settled")).toMatchObject([
+      { handNumber: 1, reason: "fold", potAwarded: 50, winners: ["host"] },
+    ]);
+    expect(session.nextHand()).toBe(false);
+    expect(session.returnToLobby()).toBe(true);
+    expect(session.getSnapshot().lobby.seats).toMatchObject([{ id: "host" }]);
+  });
+
+  it("reports a blind-only showdown once even if a guest subsequently leaves", () => {
+    const { session, join, hub, events } = openRoom({ config: { startingStack: 10 } });
+    join("a");
+    session.startMatch();
+    expect(session.getSnapshot().view?.result?.reason).toBe("showdown");
+    hub.disconnect("a");
+    expect(events.map(({ type }) => type)).toEqual([
+      "peer-joined",
+      "match-started",
+      "hand-settled",
+      "peer-left",
+    ]);
+    expect(session.nextHand()).toBe(false);
+  });
+
+  it("runs one bot after the delay and cancels its next turn on return to the lobby", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { session, events, send, received } = openRoom();
+    expect(session.addBot()).toBe(true);
+    expect(session.addBot()).toBe(true);
+    expect(session.removeBot("host")).toBe(false);
+    expect(session.removeBot("bot-1")).toBe(true);
+    expect(session.getSnapshot().lobby.seats).toMatchObject([{ id: "host" }, { id: "bot-2" }]);
+    expect(session.removeBot()).toBe(true);
+    expect(session.removeBot()).toBe(false);
+    session.addBot();
+    session.startMatch();
+    expect(session.removeBot()).toBe(false);
+    expect(session.addBot()).toBe(false);
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
+    send("bot-1", { type: "action", handNumber: 1, action: { type: "call" } });
+    expect(received("bot-1")).toMatchObject([{ type: "notice", code: "not-your-turn" }]);
+    await vi.advanceTimersByTimeAsync(349);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("bot-1");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events.slice(-2)).toMatchObject([
+      { type: "bot-acted", handNumber: 1, seatId: "bot-1", actionType: "fold" },
+      { type: "hand-settled", handNumber: 1, reason: "fold", winners: ["host"] },
+    ]);
+    expect(session.nextHand()).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(session.returnToLobby()).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(events.filter(({ type }) => type === "bot-acted")).toHaveLength(1);
+    expect(session.getSnapshot()).toMatchObject({
+      lobby: { status: "waiting" },
+      view: null,
+      legalActions: null,
+    });
+  });
+
+  it("retains the transport error locally and publishes only its public fields", () => {
+    const { session, hub, updates, events } = openRoom();
+    const error = {
+      code: "timeout",
+      message: "No response",
+      peerId: "a",
+      cause: { deck: [], holeCards: [] },
+    };
+    hub.fail("host", error);
+    expect(session.getSnapshot().error).toBe(error);
+    expect(updates.at(-1)?.error).toBe(error);
+    expect(events.at(-1)).toEqual({
+      type: "transport-error",
+      scope: "host",
+      timestamp: 42,
+      roomCode: "TEST",
+      peerId: "a",
+      code: "timeout",
+      message: "No response",
+    });
+    hub.fail("host");
+    expect(events.at(-1)).toMatchObject({ type: "transport-error", code: "offline" });
+    expect(events.at(-1)).not.toHaveProperty("peerId");
+  });
+
+  it("unsubscribes, cancels bot play and sends final notices before leaving once", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { session, hub, join, events, received, send } = openRoom({ botDelayMs: 10 });
+    join("a");
+    join("b");
+    session.addBot();
+    session.startMatch();
+    expect(vi.getTimerCount()).toBe(1);
+    const before = session.getSnapshot();
+    const closing = session.close();
+    expect(session.close()).toBe(closing);
+    expect(vi.getTimerCount()).toBe(0);
+    send("a", { type: "hello", name: "Late" });
+    hub.fail("host");
+    expect(session.returnToLobby()).toBe(false);
+    await closing;
+    await session.close();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(session.getSnapshot()).toEqual(before);
+    expect(events.map(({ type }) => type)).toEqual([
+      "peer-joined",
+      "peer-joined",
+      "match-started",
+      "session-closed",
+    ]);
+    for (const id of ["a", "b"]) {
+      const notices = received(id).filter((message) => message?.type === "notice");
+      expect(notices).toMatchObject([{ code: "host-closed" }]);
+    }
+    expect(hub.departures).toEqual(["host"]);
+  });
+
+  it("preserves both the leave failure and the failure to report closure", async () => {
+    const hub = new MockP2pHub();
+    const transport = hub.connect("host");
+    onTestFinished(transport.leave);
+    const leaveError = new Error("Cannot leave");
+    const observerError = new Error("Cannot report closure");
+    const session = new HostMatchSession({
+      transport: {
+        ...transport,
+        leave: async () => {
+          throw leaveError;
+        },
+      },
+      hostName: "Host",
+      onUpdate: () => undefined,
+      onEvent: (event) => {
+        if (event.type === "session-closed") {
+          throw observerError;
+        }
+      },
+    });
+
+    const closing = session.close();
+    await expect(closing).rejects.toBeInstanceOf(AggregateError);
+    await expect(closing).rejects.toHaveProperty("errors", [leaveError, observerError]);
+    expect(session.close()).toBe(closing);
+  });
+
+  it("waits for the remaining guest when one close notice fails", async () => {
+    const { session, hub, transport, join, events, received } = openRoom();
+    join("a");
+    const guest = join("b");
+    const send = vi.spyOn(transport, "sendTo");
+    onTestFinished(() => {
+      send.mockRestore();
+    });
+    const pending = Promise.withResolvers<void>();
+    const delivered = Promise.withResolvers<void>();
+    guest.onMessage(() => delivered.resolve());
+    send.mockRejectedValueOnce(new Error("Lost peer")).mockImplementationOnce((id, payload) => {
+      hub.send("host", id, payload);
+      return pending.promise;
+    });
+    const closing = session.close();
+    try {
+      await delivered.promise;
+      expect(hub.departures).toEqual([]);
+    } finally {
+      pending.resolve();
+      await closing;
+    }
+    expect(hub.departures).toEqual(["host"]);
+    expect(received("b").at(-1)).toMatchObject({ type: "notice", code: "host-closed" });
+    expect(events.slice(-2)).toMatchObject([
+      { type: "transport-error", code: "send-failed", message: "Lost peer", peerId: "a" },
+      { type: "session-closed" },
+    ]);
+  });
+
+  it("stops stale lobby and table deliveries after a synchronous guest reply", () => {
+    const { session, join, send, received } = openRoom();
+    const first = join("a");
+    first.onMessage((raw) => {
+      const message = parseHostToClientMessage(raw);
+      if (message?.type === "lobby" && message.lobby.seats[1]?.name === "Guest") {
+        send("a", { type: "hello", name: "Alice" });
+      }
+      if (message?.type === "table-state" && message.legalActions.callAmount === 10) {
+        send("a", { type: "action", handNumber: 1, action: { type: "call" } });
+      }
+    });
+    join("b");
+    expect(received("b")).toMatchObject([
+      { type: "lobby", lobby: { seats: [{ id: "host" }, { name: "Alice" }, { id: "b" }] } },
+    ]);
+    session.startMatch();
+    const count = received("b").length;
+    session.submitAction({ type: "call" });
+    expect(received("b").slice(count)).toMatchObject([
+      {
+        type: "table-state",
+        view: { actingSeatId: "b", log: [{ actorId: "host" }, { actorId: "a" }] },
+      },
+    ]);
+  });
+
+  it("stops a table publication when a synchronous recipient closes the room", async () => {
+    const { session, join, received } = openRoom();
+    const first = join("a");
+    join("b");
+    first.onMessage((raw) => {
+      if (parseHostToClientMessage(raw)?.type === "table-state") {
+        void session.close();
+      }
+    });
+    session.startMatch();
+    await session.close();
+    expect(received("a").some((message) => message?.type === "table-state")).toBe(true);
+    expect(received("b").map((message) => message?.type)).toEqual(["lobby", "notice"]);
+  });
+});
