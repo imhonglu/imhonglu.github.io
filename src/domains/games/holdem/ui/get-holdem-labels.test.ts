@@ -12,12 +12,12 @@ describe("getHoldemLabels", () => {
   });
 
   it.each(["ko", "en"])("uses nonempty keyboard text throughout %s labels", (locale) => {
-    const labels = getHoldemLabels(locale);
-    const strings = Object.values({ ...labels }).flatMap((value) =>
+    const { p2p, ...table } = getHoldemLabels(locale);
+    const strings = Object.values(table).flatMap((value) =>
       typeof value === "string" ? [value] : Object.values(value),
     );
 
-    for (const text of strings) {
+    for (const text of [...strings, ...Object.values({ ...p2p })]) {
       expect(text.trim()).not.toBe("");
       expect(text).toMatch(/^[\x20-\x7E가-힣ㄱ-ㅎㅏ-ㅣ]+$/u);
     }

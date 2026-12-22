@@ -1,0 +1,399 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
+import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
+import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
+import type { P2pTransport } from "../net/trystero-transport.ts";
+import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
+import type { HoldemObserver } from "../types/observability.ts";
+import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { HoldemP2pController, type HoldemP2pControllerOptions } from "./holdem-p2p-controller.ts";
+import { HoldemTableUi } from "./holdem-table-ui.ts";
+
+type Connect = NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
+
+const labels = getHoldemLabels("en");
+const invitation = "https://example.com/holdem?lang=en&room=PLAY23";
+
+/** Attaches a real table so that focus, selection and live diagnostics are observable. */
+function mountPeer(hub: MockP2pHub, peerId: string, search = "") {
+  const container = document.createElement("div");
+  document.body.append(container);
+  onTestFinished(() => container.remove());
+
+  let controller: HoldemP2pController;
+  const ui = new HoldemTableUi(container, {
+    callbacks: {
+      onAction: (action) => controller.submitAction(action),
+      onNextHand: () => controller.nextHand(),
+      onNewMatch: vi.fn<() => void>(),
+    },
+  });
+  onTestFinished(() => ui.dispose());
+
+  const diagnostics = new HoldemDiagnostics();
+  const onEvent = vi.fn<HoldemObserver>();
+  const onModeChange = vi.fn<HoldemP2pControllerOptions["onModeChange"]>();
+  const copyText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  const connectTransport = vi.fn<Connect>((roomCode, { onEvent, now }) => {
+    const transport = hub.connect(peerId);
+    onEvent?.({
+      scope: "transport",
+      type: "transport-connected",
+      roomCode,
+      selfPeerId: peerId,
+      timestamp: now?.() ?? 0,
+    });
+    return Promise.resolve(transport);
+  });
+  controller = new HoldemP2pController({
+    ui,
+    labels,
+    initialRoomCode: parseRoomCodeFromSearch(search),
+    onModeChange,
+    diagnostics,
+    onEvent,
+    now: () => 42,
+    botDelayMs: 100,
+    rng: () => 0.99,
+    generateCode: () => hub.roomCode,
+    getLocationUrl: () => "https://example.com/holdem?lang=en#local",
+    copyText,
+    connectTransport,
+  });
+  onTestFinished(() => controller.dispose());
+
+  function find(name: string) {
+    return container.querySelector(`[data-testid="holdem-${name}"]`);
+  }
+
+  function click(name: string) {
+    const button = find(name);
+    if (button instanceof HTMLButtonElement && button.disabled === false) {
+      button.click();
+      return;
+    }
+    throw new Error(`Expected an enabled button for ${name}`);
+  }
+
+  function input(name: string) {
+    const control = find(name);
+    if (control instanceof HTMLInputElement) {
+      return control;
+    }
+    throw new Error(`Missing input for ${name}`);
+  }
+
+  async function enter() {
+    click("mode-p2p");
+    click(peerId === "host" ? "create-room" : "join-room");
+    await vi.waitFor(() => expect(find("p2p-room")).not.toBeNull());
+  }
+
+  return {
+    container,
+    controller,
+    connectTransport,
+    copyText,
+    diagnostics,
+    onEvent,
+    onModeChange,
+    click,
+    input,
+    find,
+    enter,
+  };
+}
+
+describe("HoldemP2pController", () => {
+  it("prefills an invitation without joining and rejects invalid codes locally", () => {
+    const peer = mountPeer(new MockP2pHub(), "guest", "?room=PLAY23");
+    expect(peer.controller.getMode()).toBe("p2p");
+    expect(peer.find("mode-p2p")?.getAttribute("aria-pressed")).toBe("true");
+    expect(peer.find("p2p-diagnostics")?.hasAttribute("open")).toBe(false);
+    expect(peer.find("p2p-diagnostics")?.textContent).toContain(labels.p2p.diagnosticsEmpty);
+    const code = peer.input("room-code-input");
+    expect(code.value).toBe("PLAY23");
+    expect(peer.connectTransport).not.toHaveBeenCalled();
+
+    code.value = "12";
+    peer.click("join-room");
+    expect(peer.container.querySelector('[role="alert"]')?.textContent).toBe(
+      labels.p2p.invalidRoomCode,
+    );
+    expect(peer.connectTransport).not.toHaveBeenCalled();
+  });
+
+  it("copies the invite for 1500 ms and selects the link on clipboard failure", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const peer = mountPeer(new MockP2pHub(), "host");
+    await peer.enter();
+    expect(peer.find("lobby-room-code")?.textContent).toBe("PLAY23");
+    const url = peer.input("invite-url");
+    expect(url.readOnly).toBe(true);
+    expect(url.value).toBe(invitation);
+    peer.click("lobby-copy");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(peer.copyText).toHaveBeenCalledWith(invitation);
+    expect(peer.find("lobby-copy")?.textContent).toBe("Copied");
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(peer.find("lobby-copy")?.textContent).toBe("Copied");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(peer.find("lobby-copy")?.textContent).toBe("Copy Link");
+
+    peer.copyText.mockRejectedValueOnce(new Error("Permission denied"));
+    peer.click("copy-invite");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.activeElement).toBe(url);
+    expect(url.selectionStart).toBe(0);
+    expect(url.selectionEnd).toBe(invitation.length);
+    expect(peer.diagnostics.getRecent().at(-1)).toMatchObject({
+      type: "ui-notice",
+      scope: "ui",
+      timestamp: 42,
+      code: "clipboard-fallback",
+      message: "Permission denied",
+    });
+    expect(peer.find("p2p-diagnostics")?.textContent).toContain(
+      "[ui] ui-notice (clipboard-fallback)",
+    );
+  });
+
+  it.each(["mode-solo", "leave-room", "dispose"])(
+    "leaves a transport that resolves after %s without creating a session",
+    async (cancel) => {
+      const hub = new MockP2pHub();
+      const peer = mountPeer(hub, "host");
+      const pending = Promise.withResolvers<P2pTransport>();
+      peer.connectTransport.mockReturnValueOnce(pending.promise);
+      peer.click("mode-p2p");
+      peer.click("create-room");
+      expect(peer.connectTransport).toHaveBeenCalledOnce();
+      if (cancel === "dispose") {
+        peer.controller.dispose();
+      } else {
+        peer.click(cancel);
+      }
+
+      pending.resolve(hub.connect("late"));
+      await pending.promise;
+      expect(hub.departures).toEqual(["late"]);
+      expect(peer.find("p2p-room")).toBeNull();
+      expect(peer.find("room-badge")).toBeNull();
+      expect(peer.find("p2p-lobby") !== null).toBe(cancel === "leave-room");
+      expect(peer.diagnostics.getRecent()).toEqual([]);
+    },
+  );
+
+  it("reports failed connections and failed cleanup of a cancelled attempt", async () => {
+    const hub = new MockP2pHub();
+    const peer = mountPeer(hub, "host");
+    peer.connectTransport.mockRejectedValueOnce(new Error("Offline"));
+    peer.click("mode-p2p");
+    peer.click("create-room");
+    await vi.waitFor(() => {
+      expect(peer.container.querySelector('[role="alert"]')?.textContent).toBe(
+        labels.p2p.connectFailed,
+      );
+    });
+    expect(peer.diagnostics.getRecent()).toMatchObject([
+      { scope: "ui", type: "ui-notice", code: "connect-failed", message: "Offline" },
+    ]);
+
+    const transport = hub.connect("late");
+    const leave = vi.fn<() => Promise<void>>(async () => {
+      await transport.leave();
+      throw new Error("Leave failed");
+    });
+    peer.connectTransport.mockResolvedValueOnce({ ...transport, leave });
+    peer.click("create-room");
+    peer.click("leave-room");
+    await vi.waitFor(() => {
+      expect(peer.diagnostics.getRecent().at(-1)).toMatchObject({
+        type: "ui-notice",
+        code: "close-failed",
+        message: "Leave failed",
+      });
+    });
+    expect(leave).toHaveBeenCalledOnce();
+    expect(peer.find("p2p-room")).toBeNull();
+  });
+
+  it("reports a session close failure once after repeated disposal", async () => {
+    const hub = new MockP2pHub();
+    const peer = mountPeer(hub, "host");
+    const transport = hub.connect("host");
+    peer.connectTransport.mockResolvedValueOnce({
+      ...transport,
+      leave: async () => {
+        await transport.leave();
+        throw new Error("Close failed");
+      },
+    });
+    await peer.enter();
+    peer.controller.dispose();
+    peer.controller.dispose();
+    await vi.waitFor(() => {
+      expect(peer.onEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "close-failed", message: "Close failed" }),
+      );
+    });
+    expect(hub.departures).toEqual(["host"]);
+    expect(peer.diagnostics.getRecent().map(({ type }) => type)).toEqual([
+      "session-closed",
+      "ui-notice",
+    ]);
+  });
+
+  it("distinguishes transport warnings and keeps the latest eight lines newest first", async () => {
+    const hub = new MockP2pHub();
+    const peer = mountPeer(hub, "host");
+    await peer.enter();
+    const details = peer.find("p2p-diagnostics");
+    details?.setAttribute("open", "");
+    for (let index = 0; index < 8; index++) {
+      hub.fail("host", { code: "relay-failed", message: "Timeout", peerId: String(index) });
+    }
+    const alert = peer.container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe(labels.p2p.relayWarning);
+    hub.fail("host", { code: "send-failed", message: "Delivery error" });
+    expect(alert?.textContent).toBe(labels.p2p.sendWarning);
+    hub.fail("host");
+    expect(alert?.textContent).toBe(labels.p2p.connectFailed);
+    const lines = details?.querySelectorAll("li");
+    expect(details?.hasAttribute("open")).toBe(true);
+    expect(lines).toHaveLength(8);
+    expect(lines?.[0]?.textContent).toBe("[host] transport-error (offline)");
+    expect(lines?.[7]?.textContent).toBe("[host] transport-error (relay-failed/2)");
+    expect(details?.textContent).not.toContain("Delivery error");
+  });
+
+  it("lets the host manage bots and stops pending bot turns on return to the lobby", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const peer = mountPeer(new MockP2pHub(), "host");
+    await peer.enter();
+    expect(peer.find("start-match")?.hasAttribute("disabled")).toBe(true);
+    peer.click("add-bot");
+    expect(peer.find("lobby-seats")?.children).toHaveLength(2);
+    peer.click("remove-bot");
+    expect(peer.find("lobby-seats")?.children).toHaveLength(1);
+    peer.click("add-bot");
+    peer.click("start-match");
+    peer.click("action-call");
+    await vi.advanceTimersByTimeAsync(99);
+    expect(peer.diagnostics.getRecent().at(-1)?.type).toBe("action-applied");
+    peer.click("return-lobby");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(peer.diagnostics.getRecent().some(({ type }) => type === "bot-acted")).toBe(false);
+    expect(peer.find("lobby-seats")?.children).toHaveLength(2);
+    peer.click("lobby-leave");
+    expect(peer.find("p2p-lobby")).not.toBeNull();
+  });
+
+  it("synchronizes two private tables, live notices and host departure", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    await host.enter();
+    guest.input("p2p-nickname").value = "Alice";
+    await guest.enter();
+    const peers = [host, guest];
+    for (const peer of peers) {
+      expect(peer.find("lobby-seats")?.children).toHaveLength(2);
+      expect(peer.find("lobby-seats")?.textContent).toContain("Alice");
+    }
+
+    host.click("start-match");
+    for (const peer of peers) {
+      expect(peer.find("overlay")?.childElementCount).toBe(0);
+      expect(
+        peer.container.querySelectorAll(".holdem-player .holdem-card:not(.holdem-card--back)"),
+      ).toHaveLength(2);
+      expect(peer.container.querySelectorAll(".holdem-opponents .holdem-card--back")).toHaveLength(
+        2,
+      );
+      expect(peer.container.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(4);
+      expect(peer.find("pot")?.textContent).toBe("Pot 30");
+      expect(peer.container.querySelector(".holdem-seat--active .holdem-name")?.textContent).toBe(
+        "Host",
+      );
+    }
+    expect(host.container.querySelector(".holdem-player .holdem-hole")?.textContent).toBe("35");
+    expect(guest.container.querySelector(".holdem-player .holdem-hole")?.textContent).toBe("24");
+
+    hub.send(
+      "guest",
+      "host",
+      serializeP2pMessage({ type: "action", handNumber: 1, action: { type: "check" } }),
+    );
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.notYourTurnNotice);
+    host.click("action-call");
+    expect(guest.find("p2p-live-banner")?.textContent).toBe("");
+    for (const peer of peers) {
+      expect(peer.find("pot")?.textContent).toBe("Pot 40");
+      expect(peer.container.querySelector(".holdem-seat--active .holdem-name")?.textContent).toBe(
+        "Alice",
+      );
+    }
+    hub.send(
+      "guest",
+      "host",
+      serializeP2pMessage({ type: "action", handNumber: 1, action: { type: "call" } }),
+    );
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.actionRejectedNotice);
+    guest.click("action-bet");
+    for (const peer of peers) {
+      expect(peer.find("pot")?.textContent).toBe("Pot 60");
+      expect(peer.container.querySelector(".holdem-seat--active .holdem-name")?.textContent).toBe(
+        "Host",
+      );
+    }
+    host.click("action-call");
+    for (const peer of peers) {
+      expect(peer.find("street")?.textContent).toBe("Flop");
+      expect(peer.find("pot")?.textContent).toBe("Pot 80");
+    }
+
+    hub.fail("guest", { code: "peer-connect-failed", message: "ICE failed" });
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.peerConnectWarning);
+    expect(guest.find("p2p-diagnostics")?.querySelector("li")?.textContent).toBe(
+      "[guest] transport-error (peer-connect-failed)",
+    );
+    expect(guest.find("overlay")?.childElementCount).toBe(0);
+    guest.click("action-check");
+    expect(host.find("action-check")).not.toBeNull();
+
+    host.controller.dispose();
+    await vi.waitFor(() =>
+      expect(guest.find("p2p-ended")?.textContent).toContain(labels.p2p.hostDisconnected),
+    );
+    guest.click("back-solo");
+    expect(guest.controller.getMode()).toBe("solo");
+    expect(guest.onModeChange).toHaveBeenLastCalledWith("solo");
+    expect(guest.find("overlay")?.childElementCount).toBe(0);
+
+    for (const peer of peers) {
+      await vi.waitFor(() =>
+        expect(peer.diagnostics.getRecent().at(-1)?.type).toBe("session-closed"),
+      );
+      const events = peer.diagnostics.getRecent();
+      expect(events[0]).toMatchObject({
+        scope: "transport",
+        type: "transport-connected",
+        roomCode: "PLAY23",
+      });
+      expect(events).toEqual(peer.onEvent.mock.calls.map(([event]) => event));
+      for (const event of events) {
+        expect(event.timestamp).toBe(42);
+        expect(JSON.stringify(event)).not.toMatch(/"deck"|"holeCards"/);
+      }
+    }
+  });
+});
