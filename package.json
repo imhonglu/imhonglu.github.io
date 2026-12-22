@@ -13,11 +13,11 @@
     "check": "bun run lint && bun x astro check && bun run test && bun run build"
   },
   "dependencies": {
-    "@astrojs/mdx": "^4.3.14",
+    "@astrojs/markdown-satteri": "^0.5.1",
     "@astrojs/rss": "^4.0.20",
     "@astrojs/sitemap": "^3.7.8",
     "@imhonglu/toolkit": "^1.0.5",
-    "astro": "^5.18.2"
+    "astro": "^7.5.3"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
@@ -28,8 +28,8 @@
     "cssnano-preset-advanced": "^7.0.16",
     "postcss-custom-media": "^11.0.6",
     "postcss-reporter": "^7.1.0",
-    "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "browserslist": ["last 2 version", "> 1%", "not dead"]
 }
