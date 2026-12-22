@@ -1,6 +1,6 @@
 ---
-title: 'About'
-description: 'Jung Beom-Ku has been building software since 2016.'
+title: "About"
+description: "Jung Beom-Ku has been building software since 2016."
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
 updatedAt: 2026-12-21

@@ -1,6 +1,6 @@
 ---
-title: '소개'
-description: '2016년부터 소프트웨어를 개발해 온 정범구입니다.'
+title: "소개"
+description: "2016년부터 소프트웨어를 개발해 온 정범구입니다."
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
 updatedAt: 2026-12-21

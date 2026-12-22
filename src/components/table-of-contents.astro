@@ -1,6 +1,7 @@
 ---
 import type { MarkdownHeading } from "astro";
 import type { HTMLAttributes } from "astro/types";
+
 import { useTranslations } from "../i18n/utils/use-translations";
 import { createTocItems } from "../utils/create-toc-items";
 import Icon from "./icon.astro";
@@ -24,9 +25,7 @@ const { headings, class: className, ...props } = Astro.props;
             {t("blog.tableOfContents")}
             <Icon name="right-caret" class="icon" />
           </h2>
-          <span class="mobile-label">
-            {t("blog.overview")}
-          </span>
+          <span class="mobile-label">{t("blog.overview")}</span>
         </summary>
         <TableOfContentList items={createTocItems(headings)} />
       </details>
@@ -49,9 +48,7 @@ const { headings, class: className, ...props } = Astro.props;
       details: unwrap(this.querySelector("details")),
       mobileLabel: unwrap(this.querySelector(".mobile-label")),
       anchors: Array.from(this.querySelectorAll("a")),
-      headings: Array.from(
-        document.querySelectorAll("article :is(h1, h2, h3, h4, h5, h6)"),
-      ),
+      headings: Array.from(document.querySelectorAll("article :is(h1, h2, h3, h4, h5, h6)")),
     };
 
     connectedCallback() {
@@ -80,10 +77,9 @@ const { headings, class: className, ...props } = Astro.props;
         return;
       }
 
-      this.observer = new IntersectionObserver(
-        this.handleIntersection.bind(this),
-        { rootMargin: this.rootMargin },
-      );
+      this.observer = new IntersectionObserver(this.handleIntersection.bind(this), {
+        rootMargin: this.rootMargin,
+      });
 
       for (const heading of this.el.headings) {
         this.observer.observe(heading);
@@ -186,8 +182,7 @@ const { headings, class: className, ...props } = Astro.props;
         anchor.removeAttribute("aria-current");
       }
       link.setAttribute("aria-current", "true");
-      this.el.mobileLabel.textContent =
-        target.tagName === "H1" ? target.id : target.textContent;
+      this.el.mobileLabel.textContent = target.tagName === "H1" ? target.id : target.textContent;
     }
 
     private get isTablet(): boolean {
@@ -195,9 +190,7 @@ const { headings, class: className, ...props } = Astro.props;
     }
 
     private get rootMargin(): `-${number}px 0% ${number}%` {
-      const top = this.isTablet
-        ? this.el.summary.getBoundingClientRect().height
-        : 0;
+      const top = this.isTablet ? this.el.summary.getBoundingClientRect().height : 0;
 
       return `-${top}px 0% -85%`;
     }
@@ -205,7 +198,6 @@ const { headings, class: className, ...props } = Astro.props;
 
   customElements.define("table-of-contents", TableOfContents);
 </script>
-
 
 <style>
   @import url("../styles/custom-media.css");

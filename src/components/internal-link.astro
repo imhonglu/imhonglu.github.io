@@ -1,6 +1,7 @@
 ---
-import { getRelativeLocaleUrl } from "astro:i18n";
 import type { HTMLAttributes } from "astro/types";
+import { getRelativeLocaleUrl } from "astro:i18n";
+
 import { DEFAULT_LOCALE } from "../i18n/consts";
 
 export type Props = HTMLAttributes<"a"> & {
@@ -22,11 +23,7 @@ const isActiveRoute = isActive
   : normalizePath(pathname) === normalizePath(localeHref);
 ---
 
-<a
-  href={localeHref}
-  class:list={[className, isActiveRoute ? activeClass : undefined]}
-  {...props}
->
+<a href={localeHref} class:list={[className, isActiveRoute ? activeClass : undefined]} {...props}>
   <slot />
 </a>
 

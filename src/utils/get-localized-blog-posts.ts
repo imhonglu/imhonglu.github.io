@@ -1,11 +1,10 @@
 import { type CollectionEntry, getCollection } from "astro:content";
+
 import { LANGUAGES } from "../i18n/consts";
 
 type Locale = keyof typeof LANGUAGES;
 
-export function isSupportedBlogPost(
-  entry: Pick<CollectionEntry<"blog">, "id">,
-) {
+export function isSupportedBlogPost(entry: Pick<CollectionEntry<"blog">, "id">) {
   return Object.hasOwn(LANGUAGES, entry.id.split("/")[0]);
 }
 
@@ -28,10 +27,7 @@ export async function getPublishedBlogPostLocales(
   const { now = new Date() } = options ?? {};
   const posts = await getCollection("blog");
   return (Object.keys(LANGUAGES) as Locale[]).filter((locale) =>
-    posts.some(
-      (entry) =>
-        entry.id === `${locale}/${slug}` && isPublishedBlogPost(entry, now),
-    ),
+    posts.some((entry) => entry.id === `${locale}/${slug}` && isPublishedBlogPost(entry, now)),
   );
 }
 
@@ -43,8 +39,7 @@ export async function getLocalizedBlogPosts(
   const posts = await getCollection(
     "blog",
     (entry) =>
-      entry.id.startsWith(`${locale}/`) &&
-      (includeUnpublished || isPublishedBlogPost(entry, now)),
+      entry.id.startsWith(`${locale}/`) && (includeUnpublished || isPublishedBlogPost(entry, now)),
   );
 
   return posts
