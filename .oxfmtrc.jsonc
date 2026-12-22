@@ -1,0 +1,22 @@
+// 기본 포맷 규칙에 import 정렬과 Astro 파일 포맷을 추가합니다.
+//
+// 참고: https://oxc.rs/docs/guide/usage/formatter/config
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "sortImports": true,
+
+  // .astro 파일(frontmatter, 템플릿, style)을 네이티브 포맷합니다.
+  // 런타임 의존성으로 @astrojs/compiler-rs를 devDependencies에 선언합니다.
+  //
+  // 참고: https://oxc.rs/docs/guide/usage/formatter/config
+  "astro": true,
+
+  // skills CLI가 생성·관리하는 잠금 파일과 스킬 디렉터리, Astro 생성물은 포맷 대상에서 제외합니다.
+  "ignorePatterns": [
+    ".agents/skills/**",
+    ".claude/skills/**",
+    ".astro/**",
+    "dist/**",
+    "skills-lock.json",
+  ],
+}

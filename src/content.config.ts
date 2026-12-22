@@ -1,9 +1,8 @@
-import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { defineCollection } from "astro:content";
 
-const emptyToUndefined = (value: unknown) =>
-  value === null || value === "" ? undefined : value;
+const emptyToUndefined = (value: unknown) => (value === null || value === "" ? undefined : value);
 
 export const blogSchema = z.object({
   title: z.string(),

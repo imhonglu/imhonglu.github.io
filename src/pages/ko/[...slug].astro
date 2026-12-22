@@ -1,5 +1,6 @@
 ---
 import { type CollectionEntry, render } from "astro:content";
+
 import type { Locale } from "../../i18n/consts";
 import BlogPost from "../../layouts/blog-post.astro";
 import {
@@ -31,11 +32,6 @@ const { post, alternateLocales } = Astro.props;
 const { Content, headings } = await render(post);
 ---
 
-<BlogPost
-  {...post.data}
-  id={post.id}
-  headings={headings}
-  alternateLocales={alternateLocales}
->
+<BlogPost {...post.data} id={post.id} headings={headings} alternateLocales={alternateLocales}>
   <Content />
 </BlogPost>

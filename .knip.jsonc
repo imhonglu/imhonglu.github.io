@@ -1,0 +1,22 @@
+// 미사용 파일·의존성·내보내기를 검사합니다.
+//
+// 참고: https://knip.dev/overview/configuration
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+
+  // Astro가 postcss를 내부 의존성으로 포함하므로 postcss.config.cjs를 진입점으로 명시합니다.
+  //
+  // 참고: https://knip.dev/reference/configuration#entry
+  "entry": ["postcss.config.cjs"],
+
+  // cssnano가 문자열 프리셋("advanced")으로 동적 로드하므로 정적 분석 예외로 둡니다.
+  //
+  // 참고: https://knip.dev/reference/configuration#ignoredependencies
+  "ignoreDependencies": ["cssnano-preset-advanced"],
+
+  // @lintignore 태그가 붙은 내보내기는 보고에서 제외합니다.
+  // 정적 분석으로 인식하지 못하는 사용처를 JSDoc에 표시할 때 사용합니다.
+  //
+  // 참고: https://knip.dev/reference/jsdoc-tsdoc-tags
+  "tags": ["-lintignore"],
+}

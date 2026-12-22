@@ -2,7 +2,6 @@ name: Deploy
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -17,11 +16,22 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # CI runs the full check, so skip local Git hook installation.
+    # https://typicode.github.io/husky/how-to.html#ci-server-and-docker
+    env:
+      HUSKY: "0"
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-      - run: bun run check
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v4
+        # Fail if the lockfile lacks installation URLs for the runner.
+        # https://mise.jdx.dev/dev-tools/mise-lock.html#strict-lockfile-mode
+        env:
+          MISE_LOCKED: "1"
+      - run: mise run setup
+      # Stop if setup changes a tracked file, including a lockfile.
+      # https://git-scm.com/docs/git-diff#Documentation/git-diff.txt---exit-code
+      - run: git diff --exit-code
+      - run: pnpm check
 
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

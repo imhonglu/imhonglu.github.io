@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+
 import { createTocItems } from "./create-toc-items";
 
 test("should exclude depth 4 headings by default", () => {

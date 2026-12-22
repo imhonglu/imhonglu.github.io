@@ -1,0 +1,33 @@
+# 에이전트 작업 지침
+
+이 블로그는 Astro 기반의 단일 패키지입니다. 모든 명령은 저장소 루트에서 실행합니다. 최초 설치는 [README의 Local development](README.md#local-development)를 따릅니다.
+
+## 작업 원칙
+
+- 현재 브랜치에서 요청받은 범위만 수정하고 기존 사용자 변경은 보존합니다.
+- 커밋, 푸시, 풀 리퀘스트 생성은 사용자가 요청한 경우에만 수행합니다. 풀 리퀘스트 본문은 [템플릿](.github/pull_request_template.md)에 맞춰 작성합니다.
+- `main`에 직접 푸시하거나 Git 훅과 서명을 우회하지 않습니다. 비밀 정보와 로컬 환경 파일은 커밋하지 않습니다.
+- 잠금 파일(`mise.lock`, `pnpm-lock.yaml`, `skills-lock.json`)과 `.astro/`, `dist/`의 생성물은 직접 편집하지 않습니다. 원본을 수정한 뒤 해당 도구로 다시 생성합니다.
+
+## 작성 규칙
+
+- 파일과 디렉터리 이름은 `kebab-case`로 씁니다. 도구가 지정한 이름과 Astro 라우트 `[...slug].astro`, `404.astro`는 예외입니다.
+- 기본값과 최신 안정 버전을 우선합니다. 기본값을 바꾸거나 버전을 고정하면 주석에 목적, 이유, 공식 문서 링크를 적습니다. 버전 번호는 `mise.toml`, `package.json`, 잠금 파일에서만 관리합니다.
+
+## Astro 예외
+
+- `@astrojs/check`가 TypeScript 7을 아직 지원하지 않아 `typescript`는 6.x로 유지합니다. `pnpm check`에서 `astro sync`로 타입을 생성한 뒤 `oxlint --type-check`로 `.ts`와 설정 파일을, `astro check`로 `.astro` 템플릿을 검사합니다.
+- `.oxfmtrc.jsonc`의 `"astro": true`로 `.astro` 파일을 포맷하려면 `@astrojs/compiler-rs`가 필요합니다.
+- Astro가 PostCSS를 내부 의존성으로 사용하므로 `.knip.jsonc`의 `entry`에 `postcss.config.cjs`를 등록합니다. cssnano가 동적으로 불러오는 `cssnano-preset-advanced`는 `ignoreDependencies`에 둡니다.
+- `src/content/**`에는 키보드로 직접 입력할 수 있는 문자만 씁니다. 렌더링한 HTML에 스마트 따옴표가 다시 생기지 않도록 `astro.config.js`의 `satteri({ features: { smartPunctuation: false } })` 설정을 유지합니다.
+
+## 도구, 의존성, 스킬 갱신
+
+- 도구, 의존성, 외부 스킬을 함께 갱신하려면 `mise run update` 다음에 `mise run setup`을 실행합니다.
+- `mise.toml`을 직접 변경하면 `mise lock --platform macos-arm64 --platform linux-x64`, `mise install --locked`, `mise run setup` 순으로 실행합니다.
+- 스킬의 정본은 `.agents/skills/`에 둡니다. `.claude/skills/<이름>`은 `../../.agents/skills/<이름>`을 가리키는 상대 심볼릭 링크로 유지합니다. 두 디렉터리는 `oxlint`, `oxfmt`, `cspell`에서 제외되고 `skills-lock.json`은 `oxfmt`, `cspell`에서 제외되므로 갱신 후 링크, 형식, 철자와 `skills-lock.json`의 출처, 고정 커밋을 직접 대조합니다.
+
+## 완료 조건
+
+1. `pnpm fix`로 변경을 정리한 뒤 `pnpm check`가 통과하는지 확인합니다.
+2. 변경 내용, 검사 결과와 남은 제약을 보고합니다. 실패하거나 실행하지 못한 검사는 이유를 밝힙니다.

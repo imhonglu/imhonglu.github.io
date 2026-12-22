@@ -41,8 +41,7 @@ export const UI = {
   },
   en: {
     title: "imhonglu's blog",
-    description:
-      "Writing about TypeScript, Type Systems, and Developer Experience",
+    description: "Writing about TypeScript, Type Systems, and Developer Experience",
 
     "nav.home": "Blog",
     "nav.about": "About",
@@ -63,8 +62,7 @@ export const UI = {
 
     "notFound.title": "Page Not Found",
     "notFound.heading": "404",
-    "notFound.description":
-      "The page you are looking for does not exist or has been moved.",
+    "notFound.description": "The page you are looking for does not exist or has been moved.",
     "notFound.backHome": "Back to blog home",
   },
 } as const;

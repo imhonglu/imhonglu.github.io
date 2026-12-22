@@ -28,6 +28,7 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 
 <script>
   import { unwrap } from "@imhonglu/toolkit";
+
   import { LANGUAGES } from "../i18n/consts";
 
   function updateLocaleInPathname(pathname: string, newLocale: string) {
@@ -60,17 +61,12 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
       const newLocale = this.select.value;
       const isNotFound = document.documentElement.dataset.notFound === "true";
       const alternateLocales = this.dataset.alternateLocales?.split(",");
-      if (
-        isNotFound ||
-        (alternateLocales && !alternateLocales.includes(newLocale))
-      ) {
+      if (isNotFound || (alternateLocales && !alternateLocales.includes(newLocale))) {
         window.location.assign(`/${newLocale}/`);
         return;
       }
 
-      window.location.assign(
-        updateLocaleInPathname(window.location.pathname, newLocale),
-      );
+      window.location.assign(updateLocaleInPathname(window.location.pathname, newLocale));
     };
 
     private handlePageShow = (event: PageTransitionEvent) => {

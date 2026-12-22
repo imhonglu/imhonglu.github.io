@@ -16,10 +16,7 @@ const posts = await getLocalizedBlogPosts(locale);
 <!doctype html>
 <html lang={locale}>
   <head>
-    <BaseHead
-      title={`${t("nav.home")} | ${t("title")}`}
-      description={t("description")}
-    />
+    <BaseHead title={`${t("nav.home")} | ${t("title")}`} description={t("description")} />
     <style>
       @import url("../styles/custom-media.css");
 
@@ -77,18 +74,16 @@ const posts = await getLocalizedBlogPosts(locale);
     <main>
       <section>
         <ul>
-          {
-            posts.map((post) => (
-              <li>
-                <InternalLink class="link" href={`/${post.id}/`}>
-                  <span class="title">{post.data.title}</span>
-                  <span class="date">
-                    <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
-                  </span>
-                </InternalLink>
-              </li>
-            ))
-          }
+          {posts.map((post) => (
+            <li>
+              <InternalLink class="link" href={`/${post.id}/`}>
+                <span class="title">{post.data.title}</span>
+                <span class="date">
+                  <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
+                </span>
+              </InternalLink>
+            </li>
+          ))}
         </ul>
       </section>
     </main>

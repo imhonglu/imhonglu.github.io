@@ -1,16 +1,18 @@
 {
   "name": "imhonglu.github.io",
-  "type": "module",
   "version": "0.0.1",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "bun x --bun astro dev",
-    "build": "bun x --bun astro build",
-    "preview": "bun x --bun astro preview",
-    "astro": "bun x --bun astro",
-    "test": "bun x vitest run",
-    "lint": "bun x biome check .",
-    "format": "bun x biome check --write .",
-    "check": "bun run lint && bun x astro check && bun run test && bun run build"
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "fix": "oxlint --fix && oxfmt",
+    "knip": "knip",
+    "prepare": "husky",
+    "test": "vitest run",
+    "check": "astro sync && oxfmt --check && oxlint --type-check && astro check && cspell --no-progress . && pnpm run knip && pnpm test && pnpm run build"
   },
   "dependencies": {
     "@astrojs/markdown-satteri": "^0.5.1",
@@ -21,15 +23,29 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@biomejs/biome": "^1.9.4",
-    "@types/bun": "^1.5.0",
+    "@astrojs/compiler-rs": "^0.6.0",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "@commitlint/types": "^21.2.3",
+    "@types/node": "^26.6.10",
     "autoprefixer": "^10.7.1",
+    "cspell": "^10.5.2",
     "cssnano": "^7.1.9",
     "cssnano-preset-advanced": "^7.0.16",
+    "husky": "^9.1.7",
+    "knip": "^6.57.0",
+    "lint-staged": "^17.6.2",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "postcss-custom-media": "^11.0.6",
     "postcss-reporter": "^7.1.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
-  "browserslist": ["last 2 version", "> 1%", "not dead"]
+  "browserslist": [
+    "last 2 version",
+    "> 1%",
+    "not dead"
+  ]
 }

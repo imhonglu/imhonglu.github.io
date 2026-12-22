@@ -1,7 +1,5 @@
 ---
-import InternalLink, {
-  type Props as InternalLinkProps,
-} from "./internal-link.astro";
+import InternalLink, { type Props as InternalLinkProps } from "./internal-link.astro";
 
 type Props = InternalLinkProps;
 
@@ -17,7 +15,9 @@ const { class: className, href, ...props } = Astro.props;
     position: relative;
     transition: font-weight 0.2s;
   }
-  a:hover, a:active, a.active {
+  a:hover,
+  a:active,
+  a.active {
     font-weight: bolder;
     color: hsl(var(--color-accent));
   }
@@ -33,7 +33,9 @@ const { class: className, href, ...props } = Astro.props;
     transition: width 0.2s ease;
   }
 
-  a:hover::after, a:active::after, a.active::after {
+  a:hover::after,
+  a:active::after,
+  a.active::after {
     width: 100%;
   }
 </style>
