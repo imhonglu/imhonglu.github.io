@@ -10,7 +10,8 @@ import { type P2pTransport, TrysteroTransport } from "../net/trystero-transport.
 import type { PlayerAction } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { HoldemLabels, HoldemP2pLabels } from "./get-holdem-labels.ts";
-import { holdemButtons, type HoldemTableUi } from "./holdem-table-ui.ts";
+import { HoldemRoomUi } from "./holdem-room-ui.ts";
+import type { HoldemTableUi } from "./holdem-table-ui.ts";
 
 /** Supplies the shared table, room services and public event observers. */
 export interface HoldemP2pControllerOptions {
@@ -81,48 +82,11 @@ export interface HoldemP2pControllerOptions {
 
 type RoomSnapshot = HostSessionSnapshot | GuestSessionSnapshot;
 
-const roomCard = [
-  "holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 rounded-lg border border-line-strong",
-  "bg-elevated p-[clamp(1rem,3vw,1.75rem)] text-ink shadow-modal",
-  "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-3.5",
-].join(" ");
-const roomTitle = "holdem-p2p-title text-[1.375rem] leading-[1.2]";
-const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
-const roomInput =
-  "holdem-p2p-input min-h-[44px] w-full rounded-md border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";
-const badge = "rounded-pill bg-panel px-2.5 font-bold text-ink";
-const seatTag = `holdem-p2p-tag ${badge} border border-line-strong py-1 text-xs/[1.4]`;
-const primaryButton = `holdem-p2p-primary ${holdemButtons.primary}`;
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  text = "",
-  id?: string,
-) {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.textContent = text;
-  if (id) {
-    node.dataset.testid = `holdem-${id}`;
-  }
-  return node;
-}
-
-function field(title: string, input: HTMLInputElement) {
-  const label = element(
-    "label",
-    "holdem-p2p-field grid flex-[1_1_9rem] gap-1.5 font-semibold",
-    title,
-  );
-  label.append(input);
-  return label;
-}
-
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Maps transport failures to localized warnings without exposing their payloads. */
 function warning(labels: HoldemP2pLabels, code: unknown) {
   switch (code) {
     case "peer-connect-failed":
@@ -151,6 +115,7 @@ function eventLine(event: HoldemEvent) {
   return `[${event.scope}] ${event.type}${detail ? ` (${detail})` : ""}`;
 }
 
+/** Rejects when the clipboard cannot accept the invitation so it can be selected manually. */
 async function copyInvitation(text: string) {
   if (navigator.clipboard === undefined) {
     throw new Error("Clipboard unavailable.");
@@ -158,9 +123,10 @@ async function copyInvitation(text: string) {
   await navigator.clipboard.writeText(text);
 }
 
-/** Owns room setup, one pending connection or session, and the table's multiplayer controls. */
+/** Coordinates the room and table UIs with one pending connection or active session. */
 export class HoldemP2pController {
-  readonly #ui: HoldemTableUi;
+  readonly #table: HoldemTableUi;
+  readonly #room: HoldemRoomUi;
   readonly #labels: HoldemP2pLabels;
   readonly #onModeChange: HoldemP2pControllerOptions["onModeChange"];
   readonly #diagnostics: HoldemDiagnostics;
@@ -174,68 +140,7 @@ export class HoldemP2pController {
   readonly #generateCode: () => string;
   readonly #getLocationUrl: () => string;
   readonly #copyText: (text: string) => Promise<void>;
-  readonly #lifetime = new AbortController();
-  readonly #solo: HTMLButtonElement;
-  readonly #p2p: HTMLButtonElement;
-  readonly #bar = element(
-    "div",
-    [
-      "holdem-p2p-bar flex flex-auto flex-wrap items-center justify-end gap-2",
-      "[@media(max-width:640px)]:w-full [@media(max-width:640px)]:justify-start",
-      "[@media(max-width:640px)]:gap-1.5 [@media(max-width:640px)]:[&>button]:flex-auto",
-    ].join(" "),
-  );
-  readonly #badge = element(
-    "span",
-    `holdem-p2p-badge ${badge} py-2 tracking-[0.075em]`,
-    "",
-    "room-badge",
-  );
-  readonly #banner = element(
-    "p",
-    "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-sm border-s-[3px] border-ink bg-panel px-3 py-2 wrap-anywhere text-ink empty:hidden",
-    "",
-    "p2p-live-banner",
-  );
-  readonly #details = element(
-    "details",
-    "holdem-p2p-diagnostics max-w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-[0.8125rem]",
-    "",
-    "p2p-diagnostics",
-  );
-  readonly #events = element(
-    "ol",
-    "holdem-p2p-events mt-2 grid max-h-32 grid-cols-1 gap-1 overflow-auto font-mono text-xs/[1.4]",
-  );
-  readonly #setup = element("section", roomCard, "", "p2p-lobby");
-  readonly #nickname = element("input", roomInput, "", "p2p-nickname");
-  readonly #code = element("input", roomInput, "", "room-code-input");
-  readonly #room = element("section", roomCard, "", "p2p-room");
-  readonly #roomCode = element(
-    "strong",
-    "holdem-p2p-code text-[clamp(1.5rem,6vw,2rem)] leading-[1.1] tracking-[0.1em]",
-    "",
-    "lobby-room-code",
-  );
-  readonly #invite = element("input", roomInput, "", "invite-url");
-  readonly #inviteField: HTMLLabelElement;
-  readonly #inviteRow = element("div", roomRow);
-  readonly #seats = element("ol", "holdem-p2p-seats mt-2 grid gap-1.5", "", "lobby-seats");
-  readonly #status = element("p", "holdem-p2p-status text-ink-muted empty:hidden");
-  readonly #alert = element(
-    "p",
-    "holdem-p2p-alert rounded-sm border-s-[3px] border-ink bg-panel p-3 leading-[1.5] font-semibold empty:hidden",
-  );
-  readonly #create: HTMLButtonElement;
-  readonly #join: HTMLButtonElement;
-  readonly #add: HTMLButtonElement;
-  readonly #remove: HTMLButtonElement;
-  readonly #start: HTMLButtonElement;
-  readonly #copy: HTMLButtonElement;
-  readonly #lobbyCopy: HTMLButtonElement;
-  readonly #leave: HTMLButtonElement;
-  readonly #return: HTMLButtonElement;
-  readonly #ended = element("section", roomCard, "", "p2p-ended");
+  #isDisposed = false;
   #mode: "solo" | "p2p" = "solo";
   #session: HostMatchSession | GuestMatchSession | undefined;
   #generation = 0;
@@ -243,7 +148,7 @@ export class HoldemP2pController {
 
   /** Installs the mode switch and opens setup for an invitation. */
   constructor(options: HoldemP2pControllerOptions) {
-    this.#ui = options.ui;
+    this.#table = options.ui;
     this.#labels = options.labels.p2p;
     this.#onModeChange = options.onModeChange;
     this.#diagnostics = options.diagnostics ?? new HoldemDiagnostics();
@@ -258,122 +163,28 @@ export class HoldemP2pController {
     this.#getLocationUrl = options.getLocationUrl ?? (() => window.location.href);
     this.#copyText = options.copyText ?? copyInvitation;
 
-    const labels = this.#labels;
-    const modes = element(
-      "div",
-      `holdem-mode-switch ${holdemButtons.track} [@media(max-width:640px)]:w-full`,
-      "",
-      "mode-switch",
-    );
-    modes.setAttribute("role", "group");
-    modes.setAttribute("aria-label", labels.modeSwitch);
-    this.#solo = this.#button(
-      "mode-solo",
-      labels.soloMode,
-      () => this.#switchMode("solo"),
-      holdemButtons.segment,
-    );
-    this.#p2p = this.#button(
-      "mode-p2p",
-      labels.p2pMode,
-      () => this.#switchMode("p2p"),
-      holdemButtons.segment,
-    );
-    modes.append(this.#solo, this.#p2p);
-    this.#banner.setAttribute("role", "status");
-    this.#alert.setAttribute("role", "alert");
-    this.#status.setAttribute("role", "status");
-    this.#details.append(
-      element(
-        "summary",
-        "holdem-p2p-summary cursor-pointer font-semibold text-ink-muted",
-        labels.diagnosticsTitle,
-      ),
-      this.#events,
-    );
-
-    this.#nickname.placeholder = labels.nicknamePlaceholder;
-    this.#nickname.maxLength = 24;
-    this.#code.placeholder = labels.roomCodePlaceholder;
-    this.#code.value = options.initialRoomCode ?? "";
-    this.#create = this.#button(
-      "create-room",
-      labels.createRoom,
-      () => void this.#connect("host"),
-      primaryButton,
-    );
-    this.#join = this.#button("join-room", labels.joinRoom, () => void this.#connect("guest"));
-    const joinRow = element("div", roomRow);
-    joinRow.append(field(labels.roomCode, this.#code), this.#join);
-    this.#code.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Enter" && event.isComposing === false) {
-          event.preventDefault();
-          this.#join.click();
-        }
+    this.#room = new HoldemRoomUi(
+      {
+        toolbarExtra: this.#table.getToolbarExtraSlot(),
+        stageOverlay: this.#table.getStageOverlaySlot(),
       },
-      { signal: this.#lifetime.signal },
-    );
-    this.#setup.append(
-      element("h2", roomTitle, labels.title),
-      element("p", "holdem-p2p-subtitle text-ink-muted", labels.subtitle),
-      field(labels.nickname, this.#nickname),
-      this.#create,
-      joinRow,
-      element(
-        "p",
-        "holdem-p2p-notice rounded-sm bg-panel p-3 text-[0.8125rem] leading-[1.5] text-ink-muted",
-        labels.trustNotice,
-      ),
-    );
-
-    this.#invite.readOnly = true;
-    this.#inviteField = field(labels.inviteUrl, this.#invite);
-    const copy = () => void this.#copyLink();
-    this.#copy = this.#button("copy-invite", labels.copyInvite, copy);
-    this.#lobbyCopy = this.#button("lobby-copy", labels.copyInvite, copy);
-    this.#inviteRow.append(this.#inviteField, this.#lobbyCopy);
-    this.#add = this.#button("add-bot", labels.addBot, () => this.#host()?.addBot());
-    this.#remove = this.#button("remove-bot", labels.removeBot, () => this.#host()?.removeBot());
-    this.#start = this.#button(
-      "start-match",
-      labels.startMatch,
-      () => this.#host()?.startMatch(),
-      primaryButton,
-    );
-    this.#return = this.#button("return-lobby", labels.returnToLobby, () =>
-      this.#host()?.returnToLobby(),
-    );
-    const leave = () => this.#leaveRoom();
-    this.#leave = this.#button("leave-room", labels.leaveRoom, leave);
-    const actions = element(
-      "div",
-      "holdem-p2p-actions flex flex-wrap items-center gap-2 *:flex-auto [@media(max-width:640px)]:gap-1.5 [@media(max-width:640px)]:*:basis-[45%] [@media(max-width:640px)]:*:px-2",
-    );
-    actions.append(
-      this.#add,
-      this.#remove,
-      this.#start,
-      this.#button("lobby-leave", labels.leaveRoom, leave),
-    );
-    this.#room.append(
-      element("h2", roomTitle, labels.roomCode),
-      this.#roomCode,
-      this.#inviteRow,
-      element("strong", "holdem-p2p-heading", labels.seatsHeading),
-      this.#seats,
-      actions,
-    );
-    this.#ended.append(
-      element("h2", roomTitle, labels.title),
-      this.#button("back-setup", labels.backToSetup, leave),
-      this.#button("back-solo", labels.backToSolo, () => this.#switchMode("solo")),
+      {
+        labels: this.#labels,
+        initialRoomCode: options.initialRoomCode,
+        callbacks: {
+          onSwitchMode: (mode) => this.#switchMode(mode),
+          onCreateRoom: () => void this.#connect("host"),
+          onJoinRoom: () => void this.#connect("guest"),
+          onAddBot: () => this.#host()?.addBot(),
+          onRemoveBot: () => this.#host()?.removeBot(),
+          onStartMatch: () => this.#host()?.startMatch(),
+          onReturnToLobby: () => this.#host()?.returnToLobby(),
+          onLeaveRoom: () => this.#leaveRoom(),
+          onCopyInvite: () => void this.#copyLink(),
+        },
+      },
     );
 
-    this.#ui.getToolbarExtraSlot().replaceChildren(modes);
-    this.#solo.setAttribute("aria-pressed", "true");
-    this.#p2p.setAttribute("aria-pressed", "false");
     if (options.initialRoomCode !== null) {
       this.#switchMode("p2p");
     }
@@ -407,25 +218,17 @@ export class HoldemP2pController {
 
   /** Cancels pending work and releases room resources without disposing the shared table. */
   dispose(): void {
-    if (this.#lifetime.signal.aborted) {
+    if (this.#isDisposed) {
       return;
     }
-    this.#lifetime.abort();
+    this.#isDisposed = true;
     this.#unsubscribe();
     this.#reset();
-    this.#ui.getToolbarExtraSlot().replaceChildren();
-    this.#ui.getStageOverlaySlot().replaceChildren();
+    this.#room.dispose();
   }
 
   #host() {
     return this.#session instanceof HostMatchSession ? this.#session : undefined;
-  }
-
-  #button(id: string, title: string, click: () => void, classes = holdemButtons.secondary) {
-    const button = element("button", `holdem-${id} ${classes}`, title, id);
-    button.type = "button";
-    button.addEventListener("click", click, { signal: this.#lifetime.signal });
-    return button;
   }
 
   readonly #emit: HoldemObserver = (event) => {
@@ -445,36 +248,30 @@ export class HoldemP2pController {
 
   #refreshEvents() {
     const recent = this.#diagnostics.getRecent().slice(-8).reverse();
-    this.#events.replaceChildren(
-      ...recent.map((event) => element("li", "holdem-p2p-event", eventLine(event))),
-    );
-    if (recent.length === 0) {
-      this.#events.append(element("li", "holdem-p2p-event", this.#labels.diagnosticsEmpty));
-    }
+    this.#room.renderDiagnostics(recent.map(eventLine));
   }
 
+  /** Ignores repeated selections and cancels pending room work before resuming solo play. */
   #switchMode(mode: "solo" | "p2p") {
     if (this.#mode === mode) {
       return;
     }
-    this.#ui.cancelPendingAudio();
+    this.#table.cancelPendingAudio();
     this.#mode = mode;
-    this.#solo.setAttribute("aria-pressed", String(mode === "solo"));
-    this.#p2p.setAttribute("aria-pressed", String(mode === "p2p"));
+    this.#room.setMode(mode);
     if (mode === "solo") {
       this.#reset();
-      this.#ui.getStageOverlaySlot().replaceChildren();
     } else {
-      this.#showSetup();
+      this.#room.showSetup();
+      this.#refreshEvents();
     }
     this.#onModeChange(mode);
   }
 
+  /** Invalidates outstanding connections and clipboard requests before closing the session. */
   #reset() {
     this.#generation++;
     clearTimeout(this.#copyTimer);
-    this.#setCopied(false);
-    this.#bar.remove();
     const session = this.#session;
     this.#session = undefined;
     if (session) {
@@ -482,6 +279,7 @@ export class HoldemP2pController {
     }
   }
 
+  /** Reports cleanup failures even when the attempt has already been cancelled. */
   async #close(resource: HostMatchSession | GuestMatchSession | P2pTransport) {
     try {
       if ("close" in resource) {
@@ -498,51 +296,27 @@ export class HoldemP2pController {
     if (this.#mode !== "p2p") {
       return;
     }
-    this.#ui.cancelPendingAudio();
+    this.#table.cancelPendingAudio();
     this.#reset();
-    this.#showSetup();
+    this.#room.clearSessionUi();
+    this.#room.showSetup();
   }
 
-  #showCard(card: HTMLElement, status: string, alert: string) {
-    this.#status.textContent = status;
-    this.#alert.textContent = alert;
-    if (this.#details.parentElement !== card) {
-      card.append(this.#status, this.#alert, this.#details);
-    }
-    const overlay = this.#ui.getStageOverlaySlot();
-    if (card.parentElement !== overlay) {
-      overlay.replaceChildren(card);
-      this.#refreshEvents();
-    }
-  }
-
-  #showSetup(alert = "", isConnecting = false) {
-    this.#create.disabled = isConnecting;
-    this.#join.disabled = isConnecting;
-    this.#nickname.disabled = isConnecting;
-    this.#code.disabled = isConnecting;
-    if (isConnecting) {
-      this.#bar.replaceChildren(this.#leave);
-      this.#ui.getToolbarExtraSlot().append(this.#bar);
-    } else {
-      this.#bar.remove();
-    }
-    this.#showCard(this.#setup, isConnecting ? this.#labels.connecting : "", alert);
-  }
-
-  /** A late transport belongs to the attempt that opened it, even after a new room starts. */
+  /** Opens a session, closing stale connections and showing only the current attempt's errors. */
   async #connect(role: "host" | "guest") {
     const generation = ++this.#generation;
     let transport: P2pTransport | undefined;
     try {
-      const code = normalizeRoomCode(role === "host" ? this.#generateCode() : this.#code.value);
+      const code = normalizeRoomCode(
+        role === "host" ? this.#generateCode() : this.#room.getRoomCodeInput(),
+      );
       if (code === null) {
-        this.#showSetup(this.#labels.invalidRoomCode);
+        this.#room.showSetup({ alert: this.#labels.invalidRoomCode });
         return;
       }
 
-      this.#showSetup("", true);
-      this.#invite.value = buildRoomInviteUrl(this.#getLocationUrl(), code);
+      this.#room.showSetup({ isConnecting: true });
+      this.#room.setInviteUrl(buildRoomInviteUrl(this.#getLocationUrl(), code));
       const observers = { now: this.#now, onEvent: this.#emit };
       transport = await this.#connectTransport(code, observers);
       if (generation !== this.#generation) {
@@ -555,7 +329,7 @@ export class HoldemP2pController {
           this.#render(snapshot);
         }
       };
-      const name = this.#nickname.value;
+      const name = this.#room.getNickname();
       const session =
         role === "host"
           ? new HostMatchSession({
@@ -581,40 +355,31 @@ export class HoldemP2pController {
       if (generation === this.#generation) {
         const code =
           typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
-        this.#showSetup(warning(this.#labels, code));
+        this.#room.showSetup({ alert: warning(this.#labels, code) });
       }
     }
   }
 
-  #setCopied(isCopied: boolean) {
-    const text = isCopied ? this.#labels.copied : this.#labels.copyInvite;
-    this.#copy.textContent = text;
-    this.#lobbyCopy.textContent = text;
-  }
-
+  /** Confirms a copy or selects the link on failure while the request's room is current. */
   async #copyLink() {
     const generation = this.#generation;
     try {
-      await this.#copyText(this.#invite.value);
+      await this.#copyText(this.#room.getInviteUrl());
       if (generation === this.#generation) {
         clearTimeout(this.#copyTimer);
-        this.#setCopied(true);
-        this.#copyTimer = setTimeout(() => this.#setCopied(false), 1500);
+        this.#room.setCopied(true);
+        this.#copyTimer = setTimeout(() => this.#room.setCopied(false), 1500);
       }
     } catch (error) {
       this.#notice("clipboard-fallback", error);
       if (generation === this.#generation) {
-        this.#setCopied(false);
-        if (this.#ui.getStageOverlaySlot().childElementCount === 0) {
-          this.#bar.append(this.#inviteField);
-        }
-        this.#invite.focus();
-        this.#invite.select();
+        this.#room.setCopied(false);
+        this.#room.selectInviteInput();
       }
     }
   }
 
-  /** A guest can retain its last table view after the host leaves. End play first. */
+  /** Updates the lobby or table unless rejection or host loss invalidates the last view. */
   #render(snapshot: RoomSnapshot) {
     const labels = this.#labels;
     const { view, legalActions, error, roomCode } = snapshot;
@@ -622,44 +387,27 @@ export class HoldemP2pController {
     const isHost = guest === null;
     const notice = guest?.notice?.code;
     if (guest?.connectionState === "host-disconnected" || guest?.connectionState === "rejected") {
-      this.#ui.cancelPendingAudio();
-      this.#bar.remove();
+      this.#table.cancelPendingAudio();
       const message =
         notice === "room-full"
           ? labels.roomFull
           : notice === "match-in-progress"
             ? labels.matchInProgress
             : labels.hostDisconnected;
-      this.#showCard(this.#ended, "", message);
+      this.#room.showEnded("", message);
       return;
     }
 
     const alert = error ? warning(labels, error.code) : "";
-    this.#badge.textContent = `${isHost ? labels.roleHost : labels.roleGuest} / ${roomCode}`;
-    if (this.#bar.parentElement === null) {
-      this.#ui.getToolbarExtraSlot().append(this.#bar);
-    }
-    const isPlaying = this.#details.parentElement === this.#bar;
+    const wasOverlayOpen = this.#room.isOverlayOpen();
     if (view === null || legalActions === null) {
-      if (isPlaying) {
-        this.#ui.cancelPendingAudio();
+      if (!wasOverlayOpen) {
+        this.#table.cancelPendingAudio();
       }
       this.#renderLobby(snapshot, isHost, alert);
       return;
     }
 
-    if (isPlaying === false) {
-      this.#ui.getStageOverlaySlot().replaceChildren();
-      this.#return.hidden = isHost === false;
-      this.#bar.replaceChildren(
-        this.#badge,
-        this.#copy,
-        this.#return,
-        this.#leave,
-        this.#details,
-        this.#banner,
-      );
-    }
     const rejection =
       notice === "not-your-turn"
         ? labels.notYourTurnNotice
@@ -667,61 +415,43 @@ export class HoldemP2pController {
           ? labels.actionRejectedNotice
           : "";
     const isWaiting = isHost === false && view.result !== null && view.matchWinnerId === null;
-    this.#banner.textContent = [rejection, alert, isWaiting ? labels.waitingForNextHand : ""]
+    const liveNotice = [rejection, alert, isWaiting ? labels.waitingForNextHand : ""]
       .filter(Boolean)
       .join(" ");
-    this.#ui.render(view, legalActions, {
+    this.#room.showLiveBar({ roomCode, isHost, notice: liveNotice });
+    this.#table.render(view, legalActions, {
       showSoloControls: false,
-      forceNewHand: isPlaying === false,
+      forceNewHand: wasOverlayOpen,
       canAdvanceHand: isHost,
       canStartNewMatch: false,
       statusMessage: snapshot.statusMessage,
     });
   }
 
+  /** Derives lobby actions and status even before a guest finds the host. */
   #renderLobby(snapshot: RoomSnapshot, isHost: boolean, alert: string) {
     const labels = this.#labels;
     const { lobby, roomCode, selfPeerId } = snapshot;
-    if (this.#details.parentElement !== this.#room) {
-      this.#bar.replaceChildren(this.#badge, this.#copy, this.#leave);
-    }
-    if (this.#inviteField.parentElement !== this.#inviteRow) {
-      this.#inviteRow.prepend(this.#inviteField);
-    }
-    this.#roomCode.textContent = roomCode;
     const seats = lobby?.seats ?? [];
-    this.#seats.replaceChildren();
-    for (const seat of seats) {
-      const item = element(
-        "li",
-        "holdem-p2p-seat flex flex-wrap items-center gap-2 rounded-sm bg-panel px-2.5 py-1.5",
-      );
-      item.append(element("strong", "holdem-p2p-name flex-[1_1_6rem]", seat.name));
-      if (seat.isHost) {
-        item.append(element("span", seatTag, labels.roleHost));
-      }
-      if (seat.kind === "bot") {
-        item.append(element("span", seatTag, labels.botBadge));
-      }
-      if (seat.id === selfPeerId) {
-        item.append(element("span", seatTag, labels.youBadge));
-      }
-      this.#seats.append(item);
-    }
-
-    for (const control of [this.#add, this.#remove, this.#start]) {
-      control.hidden = isHost === false;
-    }
-    this.#add.disabled = seats.length === lobby?.maxSeats;
-    this.#remove.disabled = seats.every(({ kind }) => kind !== "bot");
-    this.#start.disabled = seats.length < MIN_SEATS;
+    const canStartMatch = seats.length >= MIN_SEATS;
     const status = isHost
-      ? this.#start.disabled
-        ? labels.needMorePlayers
-        : ""
+      ? canStartMatch
+        ? ""
+        : labels.needMorePlayers
       : lobby === null
         ? labels.searchingHost
         : labels.waitingForHost;
-    this.#showCard(this.#room, status, alert);
+    this.#room.showRoom({
+      roomCode,
+      inviteUrl: this.#room.getInviteUrl(),
+      isHost,
+      seats,
+      selfPeerId,
+      canAddBot: seats.length !== lobby?.maxSeats,
+      canRemoveBot: seats.some(({ kind }) => kind === "bot"),
+      canStartMatch,
+      status,
+      alert,
+    });
   }
 }
