@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+// cspell:words allin
+import { describe, expect, it } from "vitest";
+
+import { HOLDEM_PACING_PROFILES } from "../constants/pacing.ts";
+import { applyAction } from "../engine/apply-action.ts";
+import { createMatch } from "../engine/create-match.ts";
+import { projectTableView } from "../engine/project-table-view.ts";
+import type { PlayerAction } from "../types/game.ts";
+import { describeTableTransition } from "./describe-table-transition.ts";
+import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { renderSeat } from "./render-seat.ts";
+
+const labels = getHoldemLabels("en");
+const { normal } = HOLDEM_PACING_PROFILES;
+const match = createMatch(
+  [
+    { id: "A", name: "Alice", kind: "human" },
+    { id: "B", name: "Bob", kind: "human" },
+  ],
+  { startingStack: 1000, smallBlind: 10, bigBlind: 20 },
+  () => 0.5,
+);
+const opening = projectTableView(match, "B");
+
+describe("renderSeat", () => {
+  it("staggers three thinking dots and deals two opaque cards to the active opponent", () => {
+    const transition = describeTableTransition(null, opening, normal);
+    const root = renderSeat(opening.seats[0], opening, labels, new Set(), transition);
+
+    expect(root.classList).toContain("holdem-seat--active");
+    expect(root.classList).toContain("holdem-seat--thinking");
+    expect(root.classList).toContain(
+      "motion-safe:animate-[holdem-think-ring_1.5s_ease-in-out_infinite]",
+    );
+    const dots = root.querySelectorAll('.holdem-thinking span[aria-hidden="true"]');
+    expect(dots).toHaveLength(3);
+    for (const dot of dots) {
+      expect(dot.classList).toContain(
+        "motion-safe:animate-[holdem-think-dot_1.2s_ease-in-out_infinite]",
+      );
+    }
+    expect(dots[0].className).not.toContain("animation-delay");
+    expect(dots[1].classList).toContain("[animation-delay:160ms]");
+    expect(dots[2].classList).toContain("[animation-delay:320ms]");
+    expect(root.querySelector(".holdem-thinking .holdem-sr-only")?.textContent).toBe("Thinking");
+
+    const backs = root.querySelectorAll<HTMLElement>(".holdem-hole .holdem-card--back");
+    expect(backs).toHaveLength(2);
+    expect(Array.from(backs, (card) => card.style.getPropertyValue("--deal-delay"))).toEqual([
+      "0ms",
+      "80ms",
+    ]);
+    for (const back of backs) {
+      expect(back.classList).toContain("holdem-card--compact");
+      expect(back.classList).toContain("holdem-card--dealt");
+      expect(back.getAttribute("aria-label")).toBe("Face down");
+      expect(back.childNodes).toHaveLength(0);
+    }
+
+    const stack = root.querySelector(".holdem-stack");
+    expect(stack?.getAttribute("aria-label")).toBe("Stack 990");
+    expect(stack?.classList).toContain("before:border-dashed");
+    expect(stack?.classList).toContain("before:outline-current");
+    expect(stack?.classList).not.toContain("holdem-stack--changed");
+    expect(root.querySelector(".holdem-commitment")?.textContent).toBe("Bet 10");
+  });
+
+  it("delays the winner, payout and winning cards together without dealing again", () => {
+    const allIn = applyAction(match, { type: "all-in" });
+    const view = projectTableView(applyAction(allIn, { type: "call" }), "B");
+    const transition = describeTableTransition(opening, view, normal);
+    const root = renderSeat(view.seats[1], view, labels, new Set(["2s", "3s"]), transition);
+
+    expect(root.classList).toContain("holdem-seat--winner");
+    expect(root.classList).toContain(
+      "motion-safe:animate-[holdem-seat-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+    expect(transition.settlementDelayMs).toBeGreaterThan(0);
+    const delay = `${transition.settlementDelayMs}ms`;
+    expect(root.style.getPropertyValue("--settle-delay")).toBe(delay);
+    const winnings = root.querySelector(".holdem-winnings");
+    expect(winnings?.textContent).toBe("Winner +2000");
+    expect(winnings?.classList).toContain(
+      "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+    expect(
+      root.querySelector(".holdem-thinking, .holdem-commitment, .holdem-seat-state"),
+    ).toBeNull();
+    const cards = root.querySelectorAll<HTMLElement>(".holdem-card--winner");
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.style.getPropertyValue("--settle-delay")).toBe(delay);
+      expect(card.classList).not.toContain("holdem-card--compact");
+      expect(card.classList).not.toContain("holdem-card--dealt");
+      expect(card.className).toContain("motion-safe:animate-[holdem-winner-lift");
+    }
+  });
+
+  it.each([
+    [{ type: "raise", amount: 80 }, "Raise 80", false],
+    [{ type: "all-in" }, "All-in 990", true],
+  ] satisfies [PlayerAction, string, boolean][])(
+    "shows %j only on the acting seat",
+    (action, text, isAllIn) => {
+      const view = projectTableView(applyAction(match, action), "B");
+      const transition = describeTableTransition(opening, view, normal);
+      const actor = renderSeat(view.seats[0], view, labels, new Set(), transition);
+      const viewer = renderSeat(view.seats[1], view, labels, new Set(), transition);
+
+      expect(actor.classList).toContain("holdem-seat--acted");
+      const callout = actor.querySelector('.holdem-callout[data-testid="holdem-action-callout"]');
+      expect(callout?.textContent).toBe(text);
+      expect(callout?.classList.contains("holdem-callout--allin")).toBe(isAllIn);
+      expect(callout?.classList).toContain(
+        "motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both]",
+      );
+      expect(actor.querySelector(".holdem-stack--changed")?.classList).toContain(
+        "motion-safe:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]",
+      );
+      expect(
+        viewer.querySelector(".holdem-callout, .holdem-thinking, .holdem-stack--changed"),
+      ).toBeNull();
+    },
+  );
+});
