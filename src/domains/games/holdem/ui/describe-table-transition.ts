@@ -2,7 +2,7 @@ import type { HoldemPacingProfile } from "../constants/pacing.ts";
 import type { ActionLogEntry, SeatId, SeatTableView } from "../types/game.ts";
 
 /** Reveal time for one newly visible community card. */
-export interface DealtCardTiming {
+interface DealtCardTiming {
   /** Zero-based position on the board. */
   readonly index: number;
   /** Milliseconds from the start of this transition. */
