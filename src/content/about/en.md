@@ -3,7 +3,7 @@ title: "About"
 description: "Jung Beom-Ku has been building software since 2016."
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
-updatedAt: 2026-12-21
+updatedAt: 2026-12-23
 ---
 
 Hi, I'm Jung Beom-Ku. I've been building software since 2016. At [QPLACE](https://www.qplace.kr/), a commercial interior design platform, I work across the frontend and backend and build shared TypeScript libraries.
@@ -18,13 +18,13 @@ After leaving the military, I completed a government-funded Java course and got 
 
 I started this project because I wanted to build type-safe libraries I'd use myself. I aim to use TypeScript's type system to make the APIs intuitive, keep dependencies to a minimum, and maintain high test coverage.
 
-- [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema): JSON Schema Draft 2020-12 validator with static type inference, verified against the official test suite
+- [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema): Validator targeting JSON Schema Draft 2020-12 with static type inference, verified against the official test suite
 - [@imhonglu/json-schema-typed](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema-typed): TypeScript library for defining type-safe JSON schemas and inferring instance types
 - [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format): Strongly typed library for RFC-compliant string formatting with an API similar to the built-in `JSON` object
 - [@imhonglu/pattern-builder](https://github.com/imhonglu/new-wheels/tree/main/libs/pattern-builder): Builder for complex regular expressions that are easy to read and edit
 - [@imhonglu/toolkit](https://github.com/imhonglu/new-wheels/tree/main/libs/toolkit): TypeScript utility functions and types that cut down on repetitive code
-- [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard): Type guard library with a chainable API inspired by Jest matchers and implemented with `Proxy`
-- [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object): TypeScript wrapper with types that reflect the behavior of `Object.keys`, `Object.entries`, `Object.fromEntries`, and `Object.hasOwn`
+- [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard): Type guard library inspired by Jest matchers, using `Proxy` to negate guards through a `not` property
+- [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object): TypeScript wrapper with stronger type inference for `Object.keys`, `Object.entries`, `Object.fromEntries`, and `Object.hasOwn`
 
 ### Recent Public Projects
 

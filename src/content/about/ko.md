@@ -3,7 +3,7 @@ title: "소개"
 description: "2016년부터 소프트웨어를 개발해 온 정범구입니다."
 createdAt: 2025-02-04
 publishedAt: 2025-02-04
-updatedAt: 2026-12-21
+updatedAt: 2026-12-23
 ---
 
 안녕하세요, 정범구입니다. 2016년부터 소프트웨어를 만들어 왔습니다. 지금은 상업 공간 인테리어 플랫폼 [큐플레이스(QPLACE)](https://www.qplace.kr/)에서 프론트엔드와 백엔드를 함께 다루며, 여러 서비스가 공통으로 쓰는 TypeScript 라이브러리도 만들고 있습니다.
@@ -18,13 +18,13 @@ updatedAt: 2026-12-21
 
 직접 쓸 라이브러리를 만들면서 타입 안전성도 챙기고 싶어 시작했습니다. TypeScript의 타입 시스템을 활용해 직관적인 API를 설계하고, 불필요한 의존성을 줄이면서 테스트 커버리지를 높게 유지하는 게 목표입니다.
 
-- [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema): JSON Schema Draft 2020-12에 따라 런타임 검증과 정적 타입 추론을 지원하고 공식 테스트 모음으로 검증한 라이브러리
+- [@imhonglu/json-schema](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema): JSON Schema Draft 2020-12를 목표로 런타임 검증과 정적 타입 추론을 지원하고 공식 테스트 모음으로 검증한 라이브러리
 - [@imhonglu/json-schema-typed](https://github.com/imhonglu/new-wheels/tree/main/libs/json-schema-typed): TypeScript에서 JSON Schema를 타입 안전하게 정의하고 인스턴스 타입을 추론하는 라이브러리
 - [@imhonglu/format](https://github.com/imhonglu/new-wheels/tree/main/libs/format): 내장 `JSON`과 비슷한 API로 RFC 표준에 맞게 문자열을 포매팅하는 강타입 라이브러리
 - [@imhonglu/pattern-builder](https://github.com/imhonglu/new-wheels/tree/main/libs/pattern-builder): 복잡한 정규 표현식도 읽고 고치기 쉽게 만들어 주는 빌더
 - [@imhonglu/toolkit](https://github.com/imhonglu/new-wheels/tree/main/libs/toolkit): TypeScript에서 반복되는 코드를 줄여 주는 유틸리티 함수와 타입 모음
-- [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard): Jest 매처에서 영감을 받아 `Proxy`로 메서드 체이닝을 구현한 타입 가드 라이브러리
-- [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object): `Object.keys`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`의 실제 동작을 타입에 반영한 TypeScript 래퍼
+- [@imhonglu/type-guard](https://github.com/imhonglu/new-wheels/tree/main/libs/type-guard): Jest 매처를 참고해 `Proxy`로 `not` 부정 조건을 지원하는 타입 가드 라이브러리
+- [@imhonglu/type-object](https://github.com/imhonglu/new-wheels/tree/main/libs/type-object): `Object.keys`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn`의 타입 추론을 보강한 TypeScript 래퍼
 
 ### 최근 공개 프로젝트
 
