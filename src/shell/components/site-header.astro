@@ -23,21 +23,33 @@ const {
   alternateLocales,
 } = Astro.props;
 const isApp = variant === "app";
+const linkClasses = [
+  "inline-flex h-full items-center px-4 focus-visible:-outline-offset-[3px] mobile:min-h-[44px]",
+  isApp
+    ? "mobile:box-border mobile:min-w-[44px] mobile:justify-center mobile:px-[clamp(0.25rem,3vw-0.35rem,0.875rem)]"
+    : "mobile:px-3",
+];
 const reload = isApp ? true : undefined;
 const t = useTranslations(Astro.currentLocale);
 const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathname);
 ---
 
-<header class:list={{ "app-header": isApp }}>
-  <nav>
-    <h2>
-      <InternalLink href="/" data-astro-reload={reload}>
+<header class="relative z-1 box-border h-nav border-b border-line mobile:h-auto mobile:min-h-nav mobile:content-center">
+  <nav class="flex h-full items-center justify-between mobile:flex-wrap mobile:gap-y-1">
+    <h2 class="flex h-full flex-1 items-center text-h5 font-bold tracking-[-0.02em] mobile:flex-none">
+      <InternalLink class:list={linkClasses} href="/" data-astro-reload={reload}>
         {t("title")}
       </InternalLink>
     </h2>
-    <div class="nav-links">
+    <div
+      class:list={[
+        "nav-links flex h-full flex-1 items-center justify-center",
+        !isApp && "mobile:justify-end",
+      ]}
+    >
       {SITE_SECTIONS.map((section) => (
         <HeaderLink
+          class:list={linkClasses}
           href={section.href}
           isActive={() => activeSection === section.id}
           data-astro-reload={reload}
@@ -46,128 +58,17 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
         </HeaderLink>
       ))}
     </div>
-    <div class="controls">
-      <ThemeSelect />
-      {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} />}
-      <SocialLinks class="social-links" reload={isApp} />
+    <div
+      class:list={[
+        "controls flex h-full flex-1 items-center justify-end gap-x-2",
+        isApp ? "mobile:flex-none mobile:gap-0" : "mobile:hidden",
+      ]}
+    >
+      <ThemeSelect compactMobile={isApp} />
+      {showLanguageSelect && (
+        <LanguageSelect alternateLocales={alternateLocales} compactMobile={isApp} />
+      )}
+      <SocialLinks class:list={[isApp && "mobile:hidden"]} reload={isApp} />
     </div>
   </nav>
 </header>
-<style>
-  @import url("../styles/custom-media.css");
-
-  header {
-    box-sizing: border-box;
-    height: var(--nav-height);
-    position: relative;
-    z-index: 1;
-    border-bottom: 1px solid hsl(var(--color-border));
-  }
-
-  nav,
-  nav > * {
-    display: flex;
-    height: 100%;
-    align-items: center;
-  }
-
-  nav > * {
-    flex: 1;
-  }
-
-  h2 {
-    font-size: var(--text-h5);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-
-  a {
-    display: inline-flex;
-    align-items: center;
-    height: 100%;
-    padding: 0 1rem;
-  }
-
-  header a:focus-visible {
-    outline-offset: -3px;
-  }
-
-  nav {
-    justify-content: space-between;
-  }
-
-  .nav-links {
-    justify-content: center;
-  }
-
-  .controls {
-    justify-content: flex-end;
-    gap: 0 0.5rem;
-  }
-
-  @media (--viewport-mobile) {
-    .nav-links {
-      justify-content: flex-end;
-    }
-
-    header:not(.app-header) .controls {
-      display: none;
-    }
-
-    header.app-header {
-      min-height: var(--nav-height);
-      height: auto;
-      align-content: center;
-
-      nav {
-        flex-wrap: wrap;
-        row-gap: 0.25rem;
-      }
-
-      h2,
-      .controls {
-        flex: none;
-      }
-
-      .nav-links {
-        justify-content: center;
-      }
-
-      a {
-        box-sizing: border-box;
-        justify-content: center;
-        min-width: 44px;
-        min-height: 44px;
-        padding-inline: clamp(0.25rem, 3vw - 0.35rem, 0.875rem);
-      }
-
-      .controls {
-        gap: 0;
-      }
-
-      .social-links,
-      .controls :global(.caret) {
-        display: none;
-      }
-
-      .controls :global(select) {
-        width: 2.75rem;
-        min-width: 0;
-        height: 2.75rem;
-        margin: 0;
-        padding: 0;
-        opacity: 0;
-      }
-
-      .controls :global(label:focus-within) {
-        outline: 2px solid hsl(var(--color-text));
-        outline-offset: -2px;
-      }
-
-      .controls :global(.label-icon) {
-        inset-inline-start: 50%;
-        transform: translate(-50%, -50%);
-      }
-    }
-  }
-</style>

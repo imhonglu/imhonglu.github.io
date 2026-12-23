@@ -1,4 +1,5 @@
 ---
+import Icon from "../../../shell/components/icon.astro";
 import type { TocItem } from "../utils/create-toc-items";
 
 interface Props {
@@ -9,80 +10,26 @@ interface Props {
 const { items, depth = 0 } = Astro.props;
 ---
 
-<ul>
-  {items.map((heading) => (
+<ul class="list-none p-0">
+  {items.map((heading, index) => (
     <li>
-      <a href={"#" + heading.slug}>{heading.text}</a>
+      <a
+        href={"#" + heading.slug}
+        style={`--depth: ${depth}`}
+        class:list={[
+          "group block border-s-2 border-transparent py-1 ps-[calc(1rem*var(--depth)+0.5rem)] pe-2 text-sm leading-normal tracking-normal text-ink-muted no-underline hover:text-ink aria-[current=true]:border-ink aria-[current=true]:font-semibold aria-[current=true]:text-ink",
+          "tablet:box-border tablet:flex tablet:min-h-[44px] tablet:items-center tablet:justify-between tablet:gap-8 tablet:border-s-0 tablet:border-t tablet:border-line tablet:py-2 tablet:ps-[calc(1rem*var(--depth)+2rem)] tablet:pe-8 tablet:focus-visible:-outline-offset-2 tablet:aria-[current=true]:border-s-0 tablet:aria-[current=true]:border-line",
+          depth === 0 && index === 0 && "tablet:border-t-0",
+        ]}
+      >
+        {heading.text}
+        <Icon
+          name="approve-check"
+          size="1rem"
+          class="pointer-events-none hidden size-4 shrink-0 text-ink tablet:group-aria-[current=true]:inline-block"
+        />
+      </a>
       {heading.children.length > 0 && <Astro.self items={heading.children} depth={depth + 1} />}
     </li>
   ))}
 </ul>
-
-<style define:vars={{ depth }}>
-  @import url("../../../shell/styles/custom-media.css");
-
-  ul {
-    padding: 0;
-    list-style: none;
-  }
-
-  a {
-    --pad-inline: 0.5rem;
-    display: block;
-    padding-block: 0.25rem;
-    padding-inline: calc(1rem * var(--depth) + var(--pad-inline)) var(--pad-inline);
-    border-inline-start: 2px solid transparent;
-    line-height: 1.5;
-    letter-spacing: 0;
-    color: hsl(var(--color-text-muted));
-    font-size: var(--text-sm);
-    text-decoration: none;
-  }
-
-  a:hover {
-    color: hsl(var(--color-text));
-  }
-
-  a[aria-current="true"] {
-    color: hsl(var(--color-text));
-    font-weight: 600;
-    border-inline-start: 2px solid hsl(var(--color-text));
-  }
-
-  @media (--viewport-tablet) {
-    a {
-      --pad-inline: 2rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      box-sizing: border-box;
-      min-height: 44px;
-      gap: var(--pad-inline);
-      border-top: 1px solid hsl(var(--color-border));
-      padding-block: 0.5rem;
-      border-inline-start: 0;
-    }
-
-    a:focus-visible {
-      outline-offset: -2px;
-    }
-
-    :first-child > li:first-child > a {
-      border-top: 0;
-    }
-
-    a[aria-current="true"] {
-      border-inline-start: 0;
-    }
-
-    a[aria-current="true"]::after {
-      content: "";
-      width: 1rem;
-      height: 1rem;
-      background-color: hsl(var(--color-text));
-      mask-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAxNCAxNCc+PHBhdGggZD0nTTEwLjkxNCA0LjIwNmEuNTgzLjU4MyAwIDAgMC0uODI4IDBMNS43NCA4LjU1NyAzLjkxNCA2LjcyNmEuNTk2LjU5NiAwIDAgMC0uODI4Ljg1N2wyLjI0IDIuMjRhLjU4My41ODMgMCAwIDAgLjgyOCAwbDQuNzYtNC43NmEuNTgzLjU4MyAwIDAgMCAwLS44NTdaJy8+PC9zdmc+Cg==");
-      mask-repeat: no-repeat;
-      flex-shrink: 0;
-    }
-  }
-</style>

@@ -10,7 +10,7 @@ import { type P2pTransport, TrysteroTransport } from "../net/trystero-transport.
 import type { PlayerAction } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { HoldemLabels, HoldemP2pLabels } from "./get-holdem-labels.ts";
-import type { HoldemTableUi } from "./holdem-table-ui.ts";
+import { holdemButtons, type HoldemTableUi } from "./holdem-table-ui.ts";
 
 /** Supplies the shared table, room services and public event observers. */
 export interface HoldemP2pControllerOptions {
@@ -81,14 +81,27 @@ export interface HoldemP2pControllerOptions {
 
 type RoomSnapshot = HostSessionSnapshot | GuestSessionSnapshot;
 
+const roomCard = [
+  "holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 rounded-lg border border-line-strong",
+  "bg-elevated p-[clamp(1rem,3vw,1.75rem)] text-ink shadow-modal",
+  "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-3.5",
+].join(" ");
+const roomTitle = "holdem-p2p-title text-[1.375rem] leading-[1.2]";
+const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
+const roomInput =
+  "holdem-p2p-input min-h-[44px] w-full rounded-md border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";
+const badge = "rounded-pill bg-panel px-2.5 font-bold text-ink";
+const seatTag = `holdem-p2p-tag ${badge} border border-line-strong py-1 text-xs/[1.4]`;
+const primaryButton = `holdem-p2p-primary ${holdemButtons.primary}`;
+
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  name: string,
+  className: string,
   text = "",
   id?: string,
 ) {
   const node = document.createElement(tag);
-  node.className = `holdem-${name}`;
+  node.className = className;
   node.textContent = text;
   if (id) {
     node.dataset.testid = `holdem-${id}`;
@@ -97,7 +110,11 @@ function element<K extends keyof HTMLElementTagNameMap>(
 }
 
 function field(title: string, input: HTMLInputElement) {
-  const label = element("label", "p2p-field", title);
+  const label = element(
+    "label",
+    "holdem-p2p-field grid flex-[1_1_9rem] gap-1.5 font-semibold",
+    title,
+  );
   label.append(input);
   return label;
 }
@@ -160,22 +177,55 @@ export class HoldemP2pController {
   readonly #lifetime = new AbortController();
   readonly #solo: HTMLButtonElement;
   readonly #p2p: HTMLButtonElement;
-  readonly #bar = element("div", "p2p-bar");
-  readonly #badge = element("span", "p2p-badge", "", "room-badge");
-  readonly #banner = element("p", "p2p-live-banner", "", "p2p-live-banner");
-  readonly #details = element("details", "p2p-diagnostics", "", "p2p-diagnostics");
-  readonly #events = element("ol", "p2p-events");
-  readonly #setup = element("section", "p2p-card", "", "p2p-lobby");
-  readonly #nickname = element("input", "p2p-input", "", "p2p-nickname");
-  readonly #code = element("input", "p2p-input", "", "room-code-input");
-  readonly #room = element("section", "p2p-card", "", "p2p-room");
-  readonly #roomCode = element("strong", "p2p-code", "", "lobby-room-code");
-  readonly #invite = element("input", "p2p-input", "", "invite-url");
+  readonly #bar = element(
+    "div",
+    [
+      "holdem-p2p-bar flex flex-auto flex-wrap items-center justify-end gap-2",
+      "[@media(max-width:640px)]:w-full [@media(max-width:640px)]:justify-start",
+      "[@media(max-width:640px)]:gap-1.5 [@media(max-width:640px)]:[&>button]:flex-auto",
+    ].join(" "),
+  );
+  readonly #badge = element(
+    "span",
+    `holdem-p2p-badge ${badge} py-2 tracking-[0.075em]`,
+    "",
+    "room-badge",
+  );
+  readonly #banner = element(
+    "p",
+    "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-sm border-s-[3px] border-ink bg-panel px-3 py-2 wrap-anywhere text-ink empty:hidden",
+    "",
+    "p2p-live-banner",
+  );
+  readonly #details = element(
+    "details",
+    "holdem-p2p-diagnostics max-w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-[0.8125rem]",
+    "",
+    "p2p-diagnostics",
+  );
+  readonly #events = element(
+    "ol",
+    "holdem-p2p-events mt-2 grid max-h-32 grid-cols-1 gap-1 overflow-auto font-mono text-xs/[1.4]",
+  );
+  readonly #setup = element("section", roomCard, "", "p2p-lobby");
+  readonly #nickname = element("input", roomInput, "", "p2p-nickname");
+  readonly #code = element("input", roomInput, "", "room-code-input");
+  readonly #room = element("section", roomCard, "", "p2p-room");
+  readonly #roomCode = element(
+    "strong",
+    "holdem-p2p-code text-[clamp(1.5rem,6vw,2rem)] leading-[1.1] tracking-[0.1em]",
+    "",
+    "lobby-room-code",
+  );
+  readonly #invite = element("input", roomInput, "", "invite-url");
   readonly #inviteField: HTMLLabelElement;
-  readonly #inviteRow = element("div", "p2p-row");
-  readonly #seats = element("ol", "p2p-seats", "", "lobby-seats");
-  readonly #status = element("p", "p2p-status");
-  readonly #alert = element("p", "p2p-alert");
+  readonly #inviteRow = element("div", roomRow);
+  readonly #seats = element("ol", "holdem-p2p-seats mt-2 grid gap-1.5", "", "lobby-seats");
+  readonly #status = element("p", "holdem-p2p-status text-ink-muted empty:hidden");
+  readonly #alert = element(
+    "p",
+    "holdem-p2p-alert rounded-sm border-s-[3px] border-ink bg-panel p-3 leading-[1.5] font-semibold empty:hidden",
+  );
   readonly #create: HTMLButtonElement;
   readonly #join: HTMLButtonElement;
   readonly #add: HTMLButtonElement;
@@ -185,7 +235,7 @@ export class HoldemP2pController {
   readonly #lobbyCopy: HTMLButtonElement;
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
-  readonly #ended = element("section", "p2p-card", "", "p2p-ended");
+  readonly #ended = element("section", roomCard, "", "p2p-ended");
   #mode: "solo" | "p2p" = "solo";
   #session: HostMatchSession | GuestMatchSession | undefined;
   #generation = 0;
@@ -209,25 +259,51 @@ export class HoldemP2pController {
     this.#copyText = options.copyText ?? copyInvitation;
 
     const labels = this.#labels;
-    const modes = element("div", "mode-switch", "", "mode-switch");
+    const modes = element(
+      "div",
+      `holdem-mode-switch ${holdemButtons.track} [@media(max-width:640px)]:w-full`,
+      "",
+      "mode-switch",
+    );
     modes.setAttribute("role", "group");
     modes.setAttribute("aria-label", labels.modeSwitch);
-    this.#solo = this.#button("mode-solo", labels.soloMode, () => this.#switchMode("solo"));
-    this.#p2p = this.#button("mode-p2p", labels.p2pMode, () => this.#switchMode("p2p"));
+    this.#solo = this.#button(
+      "mode-solo",
+      labels.soloMode,
+      () => this.#switchMode("solo"),
+      holdemButtons.segment,
+    );
+    this.#p2p = this.#button(
+      "mode-p2p",
+      labels.p2pMode,
+      () => this.#switchMode("p2p"),
+      holdemButtons.segment,
+    );
     modes.append(this.#solo, this.#p2p);
     this.#banner.setAttribute("role", "status");
     this.#alert.setAttribute("role", "alert");
     this.#status.setAttribute("role", "status");
-    this.#details.append(element("summary", "p2p-summary", labels.diagnosticsTitle), this.#events);
+    this.#details.append(
+      element(
+        "summary",
+        "holdem-p2p-summary cursor-pointer font-semibold text-ink-muted",
+        labels.diagnosticsTitle,
+      ),
+      this.#events,
+    );
 
     this.#nickname.placeholder = labels.nicknamePlaceholder;
     this.#nickname.maxLength = 24;
     this.#code.placeholder = labels.roomCodePlaceholder;
     this.#code.value = options.initialRoomCode ?? "";
-    this.#create = this.#button("create-room", labels.createRoom, () => void this.#connect("host"));
-    this.#create.classList.add("holdem-p2p-primary");
+    this.#create = this.#button(
+      "create-room",
+      labels.createRoom,
+      () => void this.#connect("host"),
+      primaryButton,
+    );
     this.#join = this.#button("join-room", labels.joinRoom, () => void this.#connect("guest"));
-    const joinRow = element("div", "p2p-row");
+    const joinRow = element("div", roomRow);
     joinRow.append(field(labels.roomCode, this.#code), this.#join);
     this.#code.addEventListener(
       "keydown",
@@ -240,12 +316,16 @@ export class HoldemP2pController {
       { signal: this.#lifetime.signal },
     );
     this.#setup.append(
-      element("h2", "p2p-title", labels.title),
-      element("p", "p2p-subtitle", labels.subtitle),
+      element("h2", roomTitle, labels.title),
+      element("p", "holdem-p2p-subtitle text-ink-muted", labels.subtitle),
       field(labels.nickname, this.#nickname),
       this.#create,
       joinRow,
-      element("p", "p2p-notice", labels.trustNotice),
+      element(
+        "p",
+        "holdem-p2p-notice rounded-sm bg-panel p-3 text-[0.8125rem] leading-[1.5] text-ink-muted",
+        labels.trustNotice,
+      ),
     );
 
     this.#invite.readOnly = true;
@@ -256,14 +336,21 @@ export class HoldemP2pController {
     this.#inviteRow.append(this.#inviteField, this.#lobbyCopy);
     this.#add = this.#button("add-bot", labels.addBot, () => this.#host()?.addBot());
     this.#remove = this.#button("remove-bot", labels.removeBot, () => this.#host()?.removeBot());
-    this.#start = this.#button("start-match", labels.startMatch, () => this.#host()?.startMatch());
-    this.#start.classList.add("holdem-p2p-primary");
+    this.#start = this.#button(
+      "start-match",
+      labels.startMatch,
+      () => this.#host()?.startMatch(),
+      primaryButton,
+    );
     this.#return = this.#button("return-lobby", labels.returnToLobby, () =>
       this.#host()?.returnToLobby(),
     );
     const leave = () => this.#leaveRoom();
     this.#leave = this.#button("leave-room", labels.leaveRoom, leave);
-    const actions = element("div", "p2p-actions");
+    const actions = element(
+      "div",
+      "holdem-p2p-actions flex flex-wrap items-center gap-2 *:flex-auto [@media(max-width:640px)]:gap-1.5 [@media(max-width:640px)]:*:basis-[45%] [@media(max-width:640px)]:*:px-2",
+    );
     actions.append(
       this.#add,
       this.#remove,
@@ -271,15 +358,15 @@ export class HoldemP2pController {
       this.#button("lobby-leave", labels.leaveRoom, leave),
     );
     this.#room.append(
-      element("h2", "p2p-title", labels.roomCode),
+      element("h2", roomTitle, labels.roomCode),
       this.#roomCode,
       this.#inviteRow,
-      element("strong", "p2p-heading", labels.seatsHeading),
+      element("strong", "holdem-p2p-heading", labels.seatsHeading),
       this.#seats,
       actions,
     );
     this.#ended.append(
-      element("h2", "p2p-title", labels.title),
+      element("h2", roomTitle, labels.title),
       this.#button("back-setup", labels.backToSetup, leave),
       this.#button("back-solo", labels.backToSolo, () => this.#switchMode("solo")),
     );
@@ -334,8 +421,8 @@ export class HoldemP2pController {
     return this.#session instanceof HostMatchSession ? this.#session : undefined;
   }
 
-  #button(id: string, title: string, click: () => void) {
-    const button = element("button", id, title, id);
+  #button(id: string, title: string, click: () => void, classes = holdemButtons.secondary) {
+    const button = element("button", `holdem-${id} ${classes}`, title, id);
     button.type = "button";
     button.addEventListener("click", click, { signal: this.#lifetime.signal });
     return button;
@@ -359,10 +446,10 @@ export class HoldemP2pController {
   #refreshEvents() {
     const recent = this.#diagnostics.getRecent().slice(-8).reverse();
     this.#events.replaceChildren(
-      ...recent.map((event) => element("li", "p2p-event", eventLine(event))),
+      ...recent.map((event) => element("li", "holdem-p2p-event", eventLine(event))),
     );
     if (recent.length === 0) {
-      this.#events.append(element("li", "p2p-event", this.#labels.diagnosticsEmpty));
+      this.#events.append(element("li", "holdem-p2p-event", this.#labels.diagnosticsEmpty));
     }
   }
 
@@ -605,16 +692,19 @@ export class HoldemP2pController {
     const seats = lobby?.seats ?? [];
     this.#seats.replaceChildren();
     for (const seat of seats) {
-      const item = element("li", "p2p-seat");
-      item.append(element("strong", "p2p-name", seat.name));
+      const item = element(
+        "li",
+        "holdem-p2p-seat flex flex-wrap items-center gap-2 rounded-sm bg-panel px-2.5 py-1.5",
+      );
+      item.append(element("strong", "holdem-p2p-name flex-[1_1_6rem]", seat.name));
       if (seat.isHost) {
-        item.append(element("span", "p2p-tag", labels.roleHost));
+        item.append(element("span", seatTag, labels.roleHost));
       }
       if (seat.kind === "bot") {
-        item.append(element("span", "p2p-tag", labels.botBadge));
+        item.append(element("span", seatTag, labels.botBadge));
       }
       if (seat.id === selfPeerId) {
-        item.append(element("span", "p2p-tag", labels.youBadge));
+        item.append(element("span", seatTag, labels.youBadge));
       }
       this.#seats.append(item);
     }

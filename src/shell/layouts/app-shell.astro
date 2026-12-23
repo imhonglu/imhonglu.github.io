@@ -48,31 +48,15 @@ const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
     />
     <slot name="head" />
   </head>
-  <body>
+  <body class="flex min-h-dvh flex-col">
     <SiteHeader
       variant="app"
       alternateLocales={alternateLocales}
       showLanguageSelect={showLanguageSelect}
     />
-    <main class="app-stage">
+    <main class="app-stage flex min-h-[calc(100dvh-var(--nav-height))] w-full flex-1 flex-col">
       <h1 class="sr-only">{appTitle ?? title}</h1>
       <slot />
     </main>
   </body>
 </html>
-
-<style>
-  body {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .app-stage {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100dvh - var(--nav-height));
-    width: 100%;
-  }
-</style>

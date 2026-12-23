@@ -86,23 +86,75 @@ const neutralTransition: TableTransition = {
 
 const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
 
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string, text = "") {
+const buttonBase = [
+  "cursor-pointer py-[0.45rem] wrap-anywhere",
+  "transition-[transform,color,background-color,border-color,box-shadow] duration-(--duration-normal) ease-[ease]",
+  "enabled:hover:border-ink enabled:hover:shadow-[inset_0_0_0_1px_currentColor]",
+  "enabled:active:translate-y-px enabled:active:scale-[0.975]",
+  "disabled:cursor-default disabled:border-line disabled:bg-panel disabled:text-ink-muted",
+].join(" ");
+const standardButton = `${buttonBase} min-h-[44px] min-w-0 rounded-md border px-3.5 font-semibold`;
+const segmentButton = [
+  buttonBase,
+  "min-h-[38px] min-w-[42px] rounded-sm border border-transparent bg-transparent px-2 font-semibold text-ink-muted",
+  "aria-pressed:bg-ink aria-pressed:text-canvas",
+  "mobile:min-h-[44px] mobile:min-w-[44px] [@media(max-width:640px)]:flex-auto",
+].join(" ");
+
+/** Button variants shared by the table and its multiplayer controls. */
+export const holdemButtons = {
+  secondary: `${standardButton} border-control bg-elevated text-ink`,
+  primary: `${standardButton} border-ink bg-ink text-canvas`,
+  segment: segmentButton,
+  track: "flex flex-wrap items-center gap-0.5 rounded-md bg-panel p-[3px]",
+};
+
+const actionButton = `${buttonBase} min-h-[48px] min-w-0 flex-auto rounded-md px-2.5 [@media(max-width:640px)]:px-1.5 [@media(max-width:640px)]:text-[0.8125rem]`;
+const checkOrCall = `${actionButton} border border-control bg-elevated font-semibold text-ink`;
+const compactRow = "flex flex-wrap items-center gap-2 [@media(max-width:640px)]:gap-1.5";
+const badge = "rounded-pill px-3 py-[0.35rem]";
+const toolbarBadge = `${badge} bg-panel [@media(max-width:640px)]:px-2`;
+const marker =
+  "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold [@media(max-width:640px)]:size-4.5 [@media(max-width:640px)]:text-[0.625rem]";
+const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
+const opponentSeat = [
+  "max-w-48 flex-[1_1_6.5rem] flex-col gap-2.5 px-1.5 py-3",
+  "[@media(max-width:640px)]:max-w-36 [@media(max-width:640px)]:basis-[28%] [@media(max-width:640px)]:gap-2",
+  "[@media(max-width:640px)]:px-1 [@media(max-width:640px)]:py-2 [@media(max-width:640px)]:text-xs/[1.4]",
+].join(" ");
+const seatRow =
+  "flex max-w-full items-center justify-center gap-1.5 [@media(max-width:640px)]:gap-1";
+const seatDetails = `${seatRow} flex-wrap gap-y-1`;
+const chipAmount = "inline-flex items-center gap-[0.4em]";
+const panelFrame = "rounded-lg border border-line-strong";
+const hideInLobby = "group-has-[.holdem-p2p-card]/app:hidden";
+
+function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = "") {
   const node = document.createElement(tag);
-  node.className = `holdem-${name}`;
+  node.className = className;
   node.textContent = text;
   return node;
 }
 
-function button(name: string, label: string, onClick: () => void, signal: AbortSignal) {
-  const control = element("button", name, label);
+function button(
+  name: string,
+  label: string,
+  onClick: () => void,
+  signal: AbortSignal,
+  classes: string,
+) {
+  const control = element("button", `holdem-${name} ${classes}`, label);
   control.type = "button";
-  control.dataset.testid = control.className;
+  control.dataset.testid = `holdem-${name}`;
   control.addEventListener("click", onClick, { signal });
   return control;
 }
 
 function soundIcon(muted: boolean) {
-  const icon = element("span", "sound-icon");
+  const icon = element(
+    "span",
+    "holdem-sound-icon inline-flex size-4 flex-none items-center justify-center",
+  );
   icon.setAttribute("aria-hidden", "true");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -166,63 +218,96 @@ function renderSeat(
 ) {
   const isOpponent = seat.id !== view.viewerSeatId;
   const isWinner = view.result?.winners.includes(seat.id) ?? false;
-  const root = element("div", "seat");
-  root.classList.toggle("holdem-seat--active", seat.id === view.actingSeatId);
+  const seatLayout = isOpponent
+    ? opponentSeat
+    : "min-h-32 gap-2.5 p-3 [@media(max-width:640px)]:min-h-0 [@media(max-width:640px)]:gap-5 [@media(max-width:640px)]:p-2.5";
+  const isActive = seat.id === view.actingSeatId;
+  const emphasis =
+    isActive || isWinner ? "border-ink [box-shadow:0_0_0_1px_var(--ink)]" : "border-line";
+  const root = element(
+    "div",
+    `holdem-seat flex items-center justify-center rounded-lg border bg-elevated ${seatLayout} ${emphasis}`,
+  );
+  root.classList.toggle("holdem-seat--active", isActive);
   root.classList.toggle("holdem-seat--folded", seat.hasFolded);
   root.classList.toggle("holdem-seat--winner", isWinner);
   if (isWinner && transition.settlementDelayMs > 0) {
     root.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
   }
 
-  const heading = element("div", "seat-heading");
-  heading.append(element("strong", "name", seat.name));
+  const heading = element("div", `holdem-seat-heading ${seatDetails} w-full`);
+  heading.append(element("strong", "holdem-name truncate", seat.name));
   if (view.seats[view.buttonIndex]?.id === seat.id) {
-    heading.append(element("span", "dealer", labels.dealer));
+    heading.append(element("span", `holdem-dealer ${marker} bg-ink text-canvas`, labels.dealer));
   }
   if (seat.id === view.smallBlindSeatId) {
-    heading.append(element("span", "blind", labels.smallBlind));
+    heading.append(element("span", blind, labels.smallBlind));
   }
   if (seat.id === view.bigBlindSeatId) {
-    heading.append(element("span", "blind", labels.bigBlind));
+    heading.append(element("span", blind, labels.bigBlind));
   }
 
-  const cards = element("div", "hole");
+  const cards = element("div", `holdem-hole ${seatRow}`);
+  cards.classList.toggle("flex-none", !isOpponent);
+  cards.classList.toggle("opacity-40", seat.hasFolded);
   for (let index = 0; index < seat.holeCardCount; index++) {
     const card = seat.holeCards?.[index] ?? null;
     const delayMs = transition.isNewHand ? index * 80 : undefined;
     cards.append(renderCard(card, winningCards, delayMs, transition.settlementDelayMs, isOpponent));
   }
 
-  const stack = element("strong", "stack", String(seat.stack));
+  const stack = element("strong", `holdem-stack ${chipAmount}`, String(seat.stack));
   stack.classList.toggle("holdem-stack--changed", transition.changedStackSeatIds.includes(seat.id));
   stack.setAttribute("aria-label", `${labels.stack} ${seat.stack}`);
-  const info = element("div", "seat-info");
+  const info = element("div", `holdem-seat-info ${seatDetails}`);
+  info.classList.toggle("flex-col", !isOpponent);
   info.append(heading, stack);
-  if (seat.id === view.actingSeatId && isOpponent && view.result === null) {
+  if (isActive && isOpponent && view.result === null) {
     root.classList.add("holdem-seat--thinking");
-    const thinking = element("span", "thinking");
+    const thinking = element(
+      "span",
+      "holdem-thinking inline-flex items-center gap-[3px] p-1 text-ink-muted",
+    );
     for (let index = 0; index < 3; index++) {
       const dot = document.createElement("span");
+      dot.className = "size-1 rounded-full bg-current";
       dot.setAttribute("aria-hidden", "true");
       thinking.append(dot);
     }
-    thinking.append(element("span", "sr-only", labels.thinking));
+    thinking.append(element("span", "holdem-sr-only sr-only", labels.thinking));
     info.append(thinking);
   }
   const { latestAction } = transition;
   if (latestAction?.actorId === seat.id) {
     root.classList.add("holdem-seat--acted");
-    const callout = element("span", "callout", decisionText(latestAction, labels));
+    const calloutStyle =
+      latestAction.action.type === "all-in"
+        ? "holdem-callout--allin scale-[1.06] border border-canvas font-extrabold ring-1 ring-ink"
+        : "font-bold";
+    const callout = element(
+      "span",
+      `holdem-callout inline-block max-w-full rounded-pill bg-ink px-[0.55rem] py-[0.15rem] text-[0.72rem] text-canvas ${calloutStyle}`,
+      decisionText(latestAction, labels),
+    );
     callout.dataset.testid = "holdem-action-callout";
-    callout.classList.toggle("holdem-callout--allin", latestAction.action.type === "all-in");
     info.append(callout);
   }
   if (seat.streetBet > 0 && view.result === null) {
-    info.append(element("span", "commitment", `${labels.actions.bet} ${seat.streetBet}`));
+    info.append(
+      element(
+        "span",
+        "holdem-commitment text-xs/[1.4] text-ink-muted",
+        `${labels.actions.bet} ${seat.streetBet}`,
+      ),
+    );
   }
   if (isWinner) {
     info.append(
-      element("strong", "winnings", `${labels.winner} +${view.result?.payouts[seat.id]}`),
+      element(
+        "strong",
+        "holdem-winnings text-xs/[1.4]",
+        `${labels.winner} +${view.result?.payouts[seat.id]}`,
+      ),
     );
   } else if (seat.isSittingOut || seat.hasFolded || seat.isAllIn) {
     const state = seat.isSittingOut
@@ -230,7 +315,7 @@ function renderSeat(
       : seat.hasFolded
         ? labels.folded
         : labels.actions["all-in"];
-    info.append(element("span", "seat-state", state));
+    info.append(element("span", "holdem-seat-state text-xs/[1.4] text-ink-muted", state));
   }
 
   root.append(info, cards);
@@ -269,17 +354,32 @@ function renderActions(
   onPreset: () => void,
   signal: AbortSignal,
 ) {
-  const actions = element("div", "actions");
-  const row = element("div", "buttons");
+  const actions = element(
+    "div",
+    "holdem-actions grid grid-cols-1 gap-3 [@media(max-width:640px)]:gap-1.5",
+  );
+  const row = element("div", `holdem-buttons ${compactRow}`);
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
   if (canFold) {
     row.append(
-      button("action-fold", labels.actions.fold, () => onAction({ type: "fold" }), signal),
+      button(
+        "action-fold",
+        labels.actions.fold,
+        () => onAction({ type: "fold" }),
+        signal,
+        `${actionButton} border border-control bg-transparent font-semibold text-ink-muted`,
+      ),
     );
   }
   if (canCheck) {
     row.append(
-      button("action-check", labels.actions.check, () => onAction({ type: "check" }), signal),
+      button(
+        "action-check",
+        labels.actions.check,
+        () => onAction({ type: "check" }),
+        signal,
+        checkOrCall,
+      ),
     );
   } else if (callAmount > 0) {
     row.append(
@@ -288,6 +388,7 @@ function renderActions(
         `${labels.actions.call} ${callAmount}`,
         () => onAction({ type: "call" }),
         signal,
+        checkOrCall,
       ),
     );
   }
@@ -295,7 +396,10 @@ function renderActions(
   if (canBet || canRaise) {
     const type = canBet ? "bet" : "raise";
     const title = canBet ? labels.actions.bet : labels.raiseTo;
-    const slider = element("input", "slider");
+    const slider = element(
+      "input",
+      "holdem-slider h-[44px] flex-[1_1_5rem] cursor-pointer accent-ink",
+    );
     slider.type = "range";
     slider.min = String(minBetTo);
     slider.max = String(maxBetTo);
@@ -306,6 +410,7 @@ function renderActions(
       "",
       () => onAction({ type, amount: slider.valueAsNumber }),
       signal,
+      `${actionButton} border border-ink bg-ink font-semibold text-canvas`,
     );
     const update = () => {
       submit.textContent = `${title} ${slider.value}`;
@@ -313,7 +418,7 @@ function renderActions(
     slider.addEventListener("input", update, { signal });
     update();
 
-    const sizing = element("div", "sizing");
+    const sizing = element("div", `holdem-sizing ${compactRow}`);
     sizing.append(slider);
     const potAfterCall = view.pot + callAmount;
     const presets: readonly [string, string, number][] = [
@@ -332,6 +437,7 @@ function renderActions(
             update();
           },
           signal,
+          `${buttonBase} min-h-[44px] min-w-[44px] rounded-md border border-transparent bg-panel px-2.5 font-semibold text-ink`,
         ),
       );
     }
@@ -341,7 +447,13 @@ function renderActions(
 
   if (canAllIn) {
     row.append(
-      button("action-allin", labels.actions["all-in"], () => onAction({ type: "all-in" }), signal),
+      button(
+        "action-allin",
+        labels.actions["all-in"],
+        () => onAction({ type: "all-in" }),
+        signal,
+        `${actionButton} border-2 border-ink bg-panel font-extrabold text-ink shadow-[inset_0_0_0_2px_var(--panel),inset_0_0_0_3px_var(--ink)]`,
+      ),
     );
   }
   actions.append(row);
@@ -413,27 +525,77 @@ export class HoldemTableUi {
   readonly #ownsSound: boolean;
   #speed: HoldemSpeed;
   #previousView: SeatTableView | null = null;
-  readonly #root = element("div", "app");
-  readonly #picker = element("div", "seat-count");
+  readonly #root = element(
+    "div",
+    [
+      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--nav-height))] w-full max-w-app min-w-0 flex-col gap-3.5",
+      "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-[clamp(0.625rem,1.5vw,1rem)]",
+      "text-sm/[1.4] wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
+      "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-2.5",
+    ].join(" "),
+  );
+  readonly #picker = element(
+    "div",
+    `holdem-seat-count ${holdemButtons.track} [@media(max-width:640px)]:flex-auto`,
+  );
   readonly #choices;
   readonly #restart: HTMLButtonElement;
-  readonly #prefs = element("div", "prefs");
-  readonly #speedPicker = element("div", "speed");
+  readonly #prefs = element(
+    "div",
+    "holdem-prefs flex flex-wrap items-center gap-2 [@media(max-width:640px)]:w-full",
+  );
+  readonly #speedPicker = element(
+    "div",
+    `holdem-speed ${holdemButtons.track} [@media(max-width:640px)]:flex-auto`,
+  );
   readonly #speedChoices;
   readonly #soundToggle: HTMLButtonElement;
-  readonly #badges = element("div", "badges");
-  readonly #extra = element("div", "toolbar-extra");
-  readonly #table = element("div", "table");
-  readonly #opponents = element("div", "opponents");
-  readonly #street = element("strong", "street");
-  readonly #pot = element("strong", "pot");
-  readonly #pots = element("div", "pots");
-  readonly #board = element("div", "board");
-  readonly #status = element("div", "status");
-  readonly #player = element("div", "player");
-  readonly #controls = element("div", "controls");
-  readonly #history = element("ol", "history");
-  readonly #overlay = element("div", "overlay");
+  readonly #badges = element(
+    "div",
+    `holdem-badges ${hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted [@media(max-width:640px)]:mx-auto [@media(max-width:640px)]:text-xs/[1.4]`,
+  );
+  readonly #extra = element(
+    "div",
+    `holdem-toolbar-extra ${compactRow} max-w-full justify-between empty:hidden has-[.holdem-p2p-bar]:flex-auto [@media(max-width:640px)]:flex-auto`,
+  );
+  readonly #table = element(
+    "div",
+    `holdem-table ${panelFrame} flex flex-1 flex-col justify-evenly gap-4 bg-panel p-[clamp(0.875rem,2vw,1.5rem)] text-center [@media(max-width:640px)]:gap-3.5 [@media(max-width:640px)]:px-2 [@media(max-width:640px)]:py-3.5`,
+  );
+  readonly #opponents = element(
+    "div",
+    "holdem-opponents flex flex-wrap justify-center gap-3 [@media(max-width:640px)]:gap-1.5",
+  );
+  readonly #street = element(
+    "strong",
+    "holdem-street text-xs/[1.4] tracking-[0.1em] text-ink-muted uppercase",
+  );
+  readonly #pot = element(
+    "strong",
+    `holdem-pot ${chipAmount} text-[clamp(1.5rem,3vw,2rem)] leading-[1.2] tabular-nums`,
+  );
+  readonly #pots = element(
+    "div",
+    "holdem-pots flex flex-wrap items-center justify-center gap-2 empty:hidden",
+  );
+  readonly #board = element(
+    "div",
+    "holdem-board my-2.5 grid w-full max-w-100 grid-cols-5 gap-[clamp(0.375rem,1vw,0.75rem)] [@media(max-width:640px)]:my-1.5",
+  );
+  readonly #status = element(
+    "div",
+    "holdem-status rounded-lg border border-line bg-elevated px-5 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:bg-ink [&.holdem-status--settled]:text-canvas",
+  );
+  readonly #player = element("div", "holdem-player empty:hidden");
+  readonly #controls = element(
+    "div",
+    "holdem-controls [@media(max-width:640px)]:empty:hidden [.holdem-player:empty+&]:empty:hidden",
+  );
+  readonly #history = element("ol", "holdem-history mt-2 grid gap-1");
+  readonly #overlay = element(
+    "div",
+    "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-lg bg-ink/35 p-3 backdrop-blur-[4px] empty:hidden *:max-w-full",
+  );
 
   /** Mounts the table and registers shortcuts until disposal. */
   constructor(container: HTMLElement, options: HoldemTableUiOptions) {
@@ -450,7 +612,10 @@ export class HoldemTableUi {
     const unlock = () => this.#trySound(() => this.#sound.unlock());
     this.#root.addEventListener("pointerdown", unlock, { signal, passive: true });
     this.#root.addEventListener("keydown", unlock, { signal, passive: true });
-    const toolbar = element("div", "toolbar");
+    const toolbar = element(
+      "div",
+      `holdem-toolbar ${compactRow} border-b border-line pb-3.5 [@media(max-width:640px)]:justify-between [@media(max-width:640px)]:pb-2.5`,
+    );
     this.#picker.setAttribute("role", "group");
     this.#picker.setAttribute("aria-label", labels.seatCount);
     this.#choices = seatCounts.map((count) => {
@@ -462,6 +627,7 @@ export class HoldemTableUi {
           callbacks.onSeatCountChange?.(count);
         },
         signal,
+        segmentButton,
       );
       choice.setAttribute("aria-pressed", String(count === (options.initialSeatCount ?? 2)));
       choice.disabled = callbacks.onSeatCountChange === undefined;
@@ -476,6 +642,7 @@ export class HoldemTableUi {
         callbacks.onNewMatch();
       },
       signal,
+      holdemButtons.secondary,
     );
     this.#speedPicker.setAttribute("role", "group");
     this.#speedPicker.setAttribute("aria-label", labels.speed);
@@ -489,6 +656,7 @@ export class HoldemTableUi {
           callbacks.onSpeedChange?.(speed);
         },
         signal,
+        segmentButton,
       );
       this.#speedPicker.append(choice);
       return { speed, choice };
@@ -509,32 +677,66 @@ export class HoldemTableUi {
         callbacks.onMuteChange?.(muted);
       },
       signal,
+      `${buttonBase} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2.5 font-semibold text-ink-muted aria-pressed:text-ink`,
     );
     this.setMuted(initialMuted);
     this.#prefs.append(this.#speedPicker, this.#soundToggle);
     toolbar.append(this.#picker, this.#restart, this.#prefs, this.#badges, this.#extra);
 
-    const stage = element("div", "stage");
-    const center = element("div", "center");
+    // The room card sets the stage height while the table stays behind it.
+    const stage = element(
+      "div",
+      [
+        "holdem-stage relative flex flex-1 flex-col gap-4 [@media(max-width:640px)]:gap-2.5",
+        "has-[.holdem-p2p-card]:grid has-[.holdem-p2p-card]:grid-cols-1",
+        "has-[.holdem-p2p-card]:*:relative has-[.holdem-p2p-card]:*:[grid-area:1/1]",
+      ].join(" "),
+    );
+    const center = element("div", "holdem-center grid grid-cols-1 justify-items-center gap-1.5");
     this.#status.setAttribute("role", "status");
     center.append(this.#street, this.#pot, this.#pots, this.#board, this.#status);
     this.#table.append(this.#opponents, center);
 
-    const panel = element("div", "player-panel");
-    const log = element("div", "log");
-    log.append(element("strong", "log-title", labels.log), this.#history);
+    // Tailwind max-* excludes the breakpoint itself. Keep the original inclusive grid changes.
+    const panel = element(
+      "div",
+      [
+        `holdem-player-panel ${panelFrame} ${hideInLobby} grid items-center gap-4 bg-elevated p-4`,
+        "grid-cols-[minmax(13rem,1fr)_minmax(20rem,1.7fr)_minmax(14rem,1fr)] has-[.holdem-player:empty]:grid-cols-1",
+        "max-[960px]:grid-cols-[13rem_minmax(0,1fr)] [@media(width:960px)]:grid-cols-[13rem_minmax(0,1fr)]",
+        "max-[640px]:grid-cols-1 [@media(width:640px)]:grid-cols-1",
+        "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-2.5",
+      ].join(" "),
+    );
+    const log = element(
+      "div",
+      [
+        "holdem-log self-stretch border-s border-line ps-4",
+        "[@media(max-width:960px)]:col-span-full [@media(max-width:960px)]:border-s-0 [@media(max-width:960px)]:border-t",
+        "[@media(max-width:960px)]:ps-0 [@media(max-width:960px)]:pt-2.5",
+      ].join(" "),
+    );
+    log.append(element("strong", "holdem-log-title", labels.log), this.#history);
     panel.append(this.#player, this.#controls, log);
     stage.append(this.#table, panel, this.#overlay);
-    this.#root.append(toolbar, stage, element("p", "shortcuts", labels.shortcuts));
-    for (const node of [
-      this.#root,
-      this.#speedPicker,
-      this.#extra,
-      this.#street,
-      this.#pot,
-      this.#overlay,
-    ]) {
-      node.dataset.testid = node.className;
+    this.#root.append(
+      toolbar,
+      stage,
+      element(
+        "p",
+        `holdem-shortcuts ${hideInLobby} text-center text-xs/[1.4] text-ink-muted`,
+        labels.shortcuts,
+      ),
+    );
+    for (const [node, testId] of [
+      [this.#root, "holdem-app"],
+      [this.#speedPicker, "holdem-speed"],
+      [this.#extra, "holdem-toolbar-extra"],
+      [this.#street, "holdem-street"],
+      [this.#pot, "holdem-pot"],
+      [this.#overlay, "holdem-overlay"],
+    ] satisfies [HTMLElement, string][]) {
+      node.dataset.testid = testId;
     }
 
     container.append(this.#root);
@@ -558,7 +760,10 @@ export class HoldemTableUi {
     this.#trySound(() => this.#sound.setMuted(muted));
     const label = muted ? this.#labels.soundOff : this.#labels.soundOn;
     this.#soundToggle.setAttribute("aria-pressed", String(muted === false));
-    this.#soundToggle.replaceChildren(soundIcon(muted), element("span", "sound-label", label));
+    this.#soundToggle.replaceChildren(
+      soundIcon(muted),
+      element("span", "holdem-sound-label", label),
+    );
   }
 
   /** Silences scheduled audio cues without mutating the mute setting. */
@@ -613,8 +818,12 @@ export class HoldemTableUi {
       choice.disabled = this.#callbacks.onSeatCountChange === undefined || this.#restart.disabled;
     }
     this.#badges.replaceChildren(
-      element("span", "hand", `${labels.hand} #${view.handNumber}`),
-      element("span", "blinds", `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`),
+      element("span", `holdem-hand ${toolbarBadge}`, `${labels.hand} #${view.handNumber}`),
+      element(
+        "span",
+        `holdem-blinds ${toolbarBadge}`,
+        `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`,
+      ),
     );
 
     const winningCards = new Set(
@@ -643,7 +852,13 @@ export class HoldemTableUi {
     if (breakdown.length > 1) {
       for (const [index, { amount }] of breakdown.entries()) {
         const name = index === 0 ? labels.mainPot : `${labels.sidePot} ${index}`;
-        this.#pots.append(element("span", "pot-share", `${name} ${amount}`));
+        this.#pots.append(
+          element(
+            "span",
+            `holdem-pot-share ${badge} bg-elevated text-ink-muted`,
+            `${name} ${amount}`,
+          ),
+        );
       }
     }
 
@@ -653,7 +868,10 @@ export class HoldemTableUi {
       this.#board.append(
         card
           ? renderCard(card, winningCards, dealtByIndex.get(index), transition.settlementDelayMs)
-          : element("span", "empty-card"),
+          : element(
+              "span",
+              "holdem-empty-card flex aspect-5/7 w-full rounded-sm border border-dashed border-line-strong bg-canvas/40",
+            ),
       );
     }
     this.#status.textContent = options.statusMessage ?? tableStatus(view, labels);
@@ -685,6 +903,7 @@ export class HoldemTableUi {
             this.#callbacks.onNextHand();
           },
           signal,
+          `${holdemButtons.primary} w-full`,
         ),
       );
     } else if (result === null && view.viewerSeatId && view.viewerSeatId === view.actingSeatId) {
@@ -761,16 +980,22 @@ export class HoldemTableUi {
     const labels = this.#labels;
     this.#history.replaceChildren();
     if (log.length === 0) {
-      this.#history.append(element("li", "empty-log", labels.emptyLog));
+      this.#history.append(element("li", "holdem-empty-log text-ink-muted", labels.emptyLog));
     }
 
     for (const [index, entry] of log.slice(-5).reverse().entries()) {
-      const line = element("li", "entry");
-      line.classList.toggle("holdem-entry--latest", index === 0 && latestAction !== null);
+      const entryStyle =
+        index === 0 && latestAction !== null
+          ? "holdem-entry--latest font-semibold text-ink"
+          : "text-ink-muted";
+      const line = element(
+        "li",
+        `holdem-entry grid grid-cols-[4.5rem_1fr_auto] gap-1 ${entryStyle}`,
+      );
       line.append(
-        element("span", "log-street", labels.streets[entry.street]),
-        element("span", "name", entry.actorName),
-        element("span", "decision", decisionText(entry, labels)),
+        element("span", "holdem-log-street", labels.streets[entry.street]),
+        element("span", "holdem-name truncate", entry.actorName),
+        element("span", "holdem-decision", decisionText(entry, labels)),
       );
       this.#history.append(line);
     }

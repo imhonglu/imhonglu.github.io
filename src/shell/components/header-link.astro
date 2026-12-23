@@ -6,43 +6,17 @@ type Props = InternalLinkProps;
 const { class: className, href, ...props } = Astro.props;
 ---
 
-<InternalLink class={className} href={href} activeClass="active" {...props}>
+<InternalLink
+  class:list={[
+    "relative font-medium text-ink-muted hover:text-ink active:text-ink [&.active]:text-ink",
+    "after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-0 after:bg-ink",
+    "after:transition-[width] after:duration-(--duration-normal) after:ease-out motion-reduce:after:transition-none",
+    "hover:after:w-full active:after:w-full [&.active]:after:w-full",
+    className,
+  ]}
+  href={href}
+  activeClass="active"
+  {...props}
+>
   <slot />
 </InternalLink>
-
-<style>
-  a {
-    position: relative;
-    font-weight: 500;
-    color: hsl(var(--color-text-muted));
-  }
-
-  a:hover,
-  a:active,
-  a.active {
-    color: hsl(var(--color-text));
-  }
-
-  a::after {
-    content: "";
-    position: absolute;
-    width: 0;
-    height: 2px;
-    bottom: 0;
-    left: 0;
-    background-color: hsl(var(--color-text));
-    transition: width var(--duration-normal) var(--ease-out);
-  }
-
-  a:hover::after,
-  a:active::after,
-  a.active::after {
-    width: 100%;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    a::after {
-      transition: none;
-    }
-  }
-</style>

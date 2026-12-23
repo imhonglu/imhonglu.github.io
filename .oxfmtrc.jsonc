@@ -1,9 +1,13 @@
-// 기본 포맷 규칙에 import 정렬과 Astro 파일 포맷을 추가합니다.
+// 기본 포맷 규칙에 import·Tailwind CSS 클래스 정렬과 Astro 파일 포맷을 추가합니다.
 //
 // 참고: https://oxc.rs/docs/guide/usage/formatter/config
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "sortImports": true,
+
+  // 프로젝트 테마에 맞춰 Tailwind CSS v4 클래스를 정렬합니다.
+  // 참고: https://oxc.rs/docs/guide/usage/formatter/config
+  "sortTailwindcss": { "stylesheet": "./src/shell/styles/tokens.css" },
 
   // .astro 파일(frontmatter, 템플릿, style)을 네이티브 포맷합니다.
   // 런타임 의존성으로 @astrojs/compiler-rs를 devDependencies에 선언합니다.

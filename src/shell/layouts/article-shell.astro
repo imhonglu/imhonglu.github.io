@@ -1,5 +1,4 @@
 ---
-import "../styles/article.css";
 import type { Locale } from "../../i18n/consts";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
 import BaseHead from "../components/base-head.astro";
@@ -22,6 +21,8 @@ interface Props {
 const { lang, isNotFound, alternateLocales, ...headProps } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const hasAside = Astro.slots.has("aside");
+const mainClasses =
+  "box-border w-[min(100%,calc(var(--content-width)+2rem))] px-4 pt-12 pb-16 mobile:pt-8 mobile:pb-12";
 ---
 
 <!doctype html>
@@ -38,46 +39,22 @@ const hasAside = Astro.slots.has("aside");
   <body>
     <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
     {hasAside ? (
-      <div class="article-frame">
-        <main class="article-main">
+      <div class="article-frame flex tablet:flex-col tablet:items-center [&>*]:min-w-0">
+        <main
+          class:list={[
+            mainClasses,
+            "order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 tablet:ms-0",
+          ]}
+        >
           <slot />
         </main>
         <slot name="aside" />
       </div>
     ) : (
-      <main class="article-main article-main--centered">
+      <main class:list={[mainClasses, "mx-auto"]}>
         <slot />
       </main>
     )}
     <SiteFooter alternateLocales={alternateLocales} />
   </body>
 </html>
-
-<style>
-  @import url("../styles/custom-media.css");
-
-  .article-frame {
-    display: flex;
-  }
-
-  .article-frame > :global(*) {
-    min-width: 0;
-  }
-
-  .article-frame > .article-main {
-    order: 1;
-    flex-shrink: 0;
-    margin-inline: max(0px, calc((100% - var(--content-width) - 2rem) / 2)) 0;
-  }
-
-  @media (--viewport-tablet) {
-    .article-frame {
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .article-frame > .article-main {
-      margin-inline: 0;
-    }
-  }
-</style>
