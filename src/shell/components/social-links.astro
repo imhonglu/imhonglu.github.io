@@ -4,9 +4,10 @@ import Icon from "./icon.astro";
 
 interface Props {
   class?: string;
+  reload?: boolean;
 }
 
-const { class: className, ...attrs } = Astro.props;
+const { class: className, reload, ...attrs } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 ---
 
@@ -19,7 +20,7 @@ const t = useTranslations(Astro.currentLocale);
     <span class="sr-only">{t("sr.social.linkedin")}</span>
     <Icon name="linkedin" />
   </a>
-  <a href="/rss.xml">
+  <a href="/rss.xml" data-astro-reload={reload ? true : undefined}>
     <span class="sr-only">{t("sr.social.rss")}</span>
     <Icon name="rss" />
   </a>

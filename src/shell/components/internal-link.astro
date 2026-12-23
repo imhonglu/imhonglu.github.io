@@ -18,9 +18,14 @@ const { class: className, href, activeClass, isActive, ...props } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const pathname = Astro.url.pathname;
 const localeHref = getRelativeLocaleUrl(locale, href.toString());
+const isExactRoute = normalizePath(pathname) === normalizePath(localeHref);
 const isActiveRoute = isActive
   ? isActive(normalizePath(pathname.replace(`/${locale}`, "")))
-  : normalizePath(pathname) === normalizePath(localeHref);
+  : isExactRoute;
+
+if (activeClass !== undefined && props["aria-current"] === undefined) {
+  props["aria-current"] = isActiveRoute ? (isExactRoute ? "page" : "location") : undefined;
+}
 ---
 
 <a href={localeHref} class:list={[className, isActiveRoute ? activeClass : undefined]} {...props}>
