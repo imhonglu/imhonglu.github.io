@@ -10,31 +10,46 @@ import SocialLinks from "./social-links.astro";
 import ThemeSelect from "./theme-select.astro";
 
 interface Props {
+  variant?: "article" | "app";
+  showLanguageSelect?: boolean;
   isNotFound?: boolean;
   alternateLocales?: readonly Locale[];
 }
 
-const { isNotFound = false, alternateLocales } = Astro.props;
+const {
+  variant = "article",
+  showLanguageSelect = true,
+  isNotFound = false,
+  alternateLocales,
+} = Astro.props;
+const isApp = variant === "app";
+const reload = isApp ? true : undefined;
 const t = useTranslations(Astro.currentLocale);
 const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathname);
 ---
 
-<header>
+<header class:list={{ "app-header": isApp }}>
   <nav>
     <h2>
-      <InternalLink href="/">{t("title")}</InternalLink>
+      <InternalLink href="/" data-astro-reload={reload}>
+        {t("title")}
+      </InternalLink>
     </h2>
     <div class="nav-links">
       {SITE_SECTIONS.map((section) => (
-        <HeaderLink href={section.href} isActive={() => activeSection === section.id}>
+        <HeaderLink
+          href={section.href}
+          isActive={() => activeSection === section.id}
+          data-astro-reload={reload}
+        >
           {t(section.labelKey)}
         </HeaderLink>
       ))}
     </div>
     <div class="controls">
       <ThemeSelect />
-      <LanguageSelect alternateLocales={alternateLocales} />
-      <SocialLinks />
+      {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} />}
+      <SocialLinks class="social-links" reload={isApp} />
     </div>
   </nav>
 </header>
@@ -48,6 +63,7 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
   }
 
   header {
+    box-sizing: border-box;
     position: relative;
     z-index: 1;
     box-shadow: var(--box-shadow);
@@ -102,8 +118,55 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
     .nav-links {
       justify-content: flex-end;
     }
-    .controls {
-      display: none !important;
+
+    header:not(.app-header) .controls {
+      display: none;
+    }
+
+    header.app-header {
+      nav {
+        white-space: nowrap;
+      }
+
+      h2,
+      .controls {
+        flex: none;
+      }
+
+      .nav-links {
+        justify-content: center;
+      }
+
+      a {
+        padding-inline: clamp(0.25rem, 5vw - 0.75rem, 1rem);
+      }
+
+      .controls {
+        gap: 0;
+      }
+
+      .social-links,
+      .controls :global(.caret) {
+        display: none;
+      }
+
+      .controls :global(select) {
+        width: 2.5rem;
+        min-width: 0;
+        height: 2.5rem;
+        margin: 0;
+        padding: 0;
+        opacity: 0;
+      }
+
+      .controls :global(label:focus-within) {
+        outline: 2px solid hsl(var(--color-accent));
+      }
+
+      .controls :global(.label-icon) {
+        inset-inline-start: 50%;
+        transform: translate(-50%, -50%);
+      }
     }
   }
 </style>

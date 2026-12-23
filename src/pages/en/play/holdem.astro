@@ -1,16 +1,11 @@
 ---
-import { useTranslations } from "../../../i18n/utils/use-translations";
 import AppShell from "../../../shell/layouts/app-shell.astro";
-
-const t = useTranslations("en");
 ---
 
 <AppShell
   title="Texas Hold'em | imhonglu"
-  description="Play 2-to-6 player No-Limit Texas Hold'em directly in your browser"
   appTitle="Texas Hold'em"
-  hubHref="/en/play/"
-  hubLabel={t("play.title")}
+  description="Play 2-to-6 player No-Limit Texas Hold'em directly in your browser"
   alternateLocales={["ko", "en"]}
 >
   <div id="holdem-root" data-locale="en"></div>
