@@ -7,7 +7,7 @@
   --surface: hsl(var(--color-surface-raised, 0, 0%, 100%));
   --line: hsl(var(--color-border, 220, 13%, 88%));
   --line-strong: hsl(var(--color-border-strong, 220, 11%, 74%));
-  --control-edge: var(--line-strong);
+  --control-edge: hsl(var(--color-control-border, 220, 10%, 50%));
   --mat: var(--wash);
   --card-face: #fff;
   --card-ink: #14171f;
@@ -16,7 +16,7 @@
   --card-edge: color-mix(in srgb, var(--card-ink) 16%, transparent);
   --card-shadow: var(--shadow-sm, 0 2px 6px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 6%));
   --modal-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 16%));
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --holdem-ease-out: var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
@@ -33,6 +33,7 @@
 }
 
 :root[data-theme="dark"] .holdem-app {
+  --control-edge: hsl(var(--color-control-border, 220, 10%, 54%));
   --card-face: #f4f5f7;
   --card-back: #2c303a;
 }
@@ -69,11 +70,11 @@
   cursor: pointer;
   overflow-wrap: anywhere;
   transition:
-    transform 80ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    color 140ms ease,
-    background-color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 140ms ease;
+    transform var(--duration-fast, 80ms) cubic-bezier(0.2, 0.8, 0.2, 1),
+    color var(--duration-normal, 160ms) ease,
+    background-color var(--duration-normal, 160ms) ease,
+    border-color var(--duration-normal, 160ms) ease,
+    box-shadow var(--duration-normal, 160ms) ease;
 }
 
 .holdem-app button:enabled:hover {
@@ -237,6 +238,7 @@
   background: color-mix(in srgb, var(--ink) 35%, transparent);
   backdrop-filter: blur(4px);
   border-radius: var(--radius-lg, 1rem);
+  animation: holdem-overlay-in var(--duration-slow, 260ms) var(--holdem-ease-out);
 }
 
 /* Let the room card set the stage height while the table stays behind it. */
@@ -416,7 +418,7 @@
 }
 
 .holdem-app .holdem-table--allin {
-  animation: holdem-table-impact 260ms var(--ease-out);
+  animation: holdem-table-impact var(--duration-slow, 260ms) var(--holdem-ease-out);
 }
 
 .holdem-app .holdem-opponents {
@@ -450,7 +452,8 @@
 }
 
 .holdem-app .holdem-seat--winner {
-  animation: holdem-seat-settle 300ms var(--ease-out) var(--settle-delay, 0ms) both;
+  animation: holdem-seat-settle var(--duration-slow, 260ms) var(--holdem-ease-out)
+    var(--settle-delay, 0ms) both;
 }
 
 .holdem-app .holdem-seat--folded .holdem-hole {
@@ -507,7 +510,7 @@
   color: var(--paper);
   font-size: 0.72rem;
   font-weight: 700;
-  animation: holdem-callout-pop 200ms var(--ease-out) both;
+  animation: holdem-callout-pop var(--duration-normal, 160ms) var(--holdem-ease-out) both;
 }
 
 .holdem-app .holdem-callout--allin {
@@ -620,7 +623,7 @@
 .holdem-app .holdem-pot--pulse,
 .holdem-app .holdem-stack--changed,
 .holdem-app .holdem-street--changed {
-  animation: holdem-value-pulse 240ms var(--ease-out);
+  animation: holdem-value-pulse var(--duration-slow, 260ms) var(--holdem-ease-out);
 }
 
 .holdem-app .holdem-pots {
@@ -650,7 +653,8 @@
 
 .holdem-app .holdem-status--settled,
 .holdem-app .holdem-winnings {
-  animation: holdem-status-settle 280ms var(--ease-out) var(--settle-delay, 0ms) both;
+  animation: holdem-status-settle var(--duration-slow, 260ms) var(--holdem-ease-out)
+    var(--settle-delay, 0ms) both;
 }
 
 .holdem-app .holdem-board {
@@ -721,12 +725,12 @@
 }
 
 .holdem-app .holdem-card--dealt {
-  --deal-timing: 260ms var(--ease-out) var(--deal-delay, 0ms) both;
+  --deal-timing: var(--duration-slow, 260ms) var(--holdem-ease-out) var(--deal-delay, 0ms) both;
   animation: holdem-card-deal var(--deal-timing);
 }
 
 .holdem-app .holdem-card--winner {
-  --lift-timing: 300ms var(--ease-out) var(--settle-delay, 0ms) both;
+  --lift-timing: var(--duration-slow, 260ms) var(--holdem-ease-out) var(--settle-delay, 0ms) both;
   translate: 0 -6px;
   border-color: var(--ink);
   box-shadow:
@@ -809,12 +813,6 @@
   background: transparent;
 }
 
-.holdem-app .holdem-action-check,
-.holdem-app .holdem-action-call {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
 .holdem-app .holdem-action-bet,
 .holdem-app .holdem-next-hand,
 .holdem-app .holdem-p2p-primary {
@@ -862,7 +860,7 @@
 .holdem-app .holdem-entry--latest {
   color: var(--ink);
   font-weight: 600;
-  animation: holdem-entry-in 180ms var(--ease-out);
+  animation: holdem-entry-in var(--duration-normal, 160ms) var(--holdem-ease-out);
 }
 
 .holdem-app .holdem-empty-log,
@@ -874,6 +872,12 @@
   margin: 0;
   text-align: center;
   font-size: var(--text-xs, 0.75rem);
+}
+
+@keyframes holdem-overlay-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes holdem-card-deal {

@@ -37,7 +37,7 @@ const { headings, class: className, ...props } = Astro.props;
   import { unwrap } from "@imhonglu/toolkit";
 
   class TableOfContents extends HTMLElement {
-    private readonly tabletMedia = matchMedia("(max-width: 1024px)");
+    private readonly tabletMedia = matchMedia("(max-width: 79em)");
 
     private observer?: IntersectionObserver;
     private isOpen = false;
@@ -205,11 +205,16 @@ const { headings, class: className, ...props } = Astro.props;
   .toc-container {
     position: sticky;
     top: 0;
+    flex: 0 0 var(--aside-width);
     height: 100%;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     order: 2;
     box-sizing: border-box;
     width: var(--aside-width);
     padding-top: 3rem;
+    padding-bottom: 2rem;
     padding-inline: 1rem;
     background-color: hsl(var(--color-bg));
   }
@@ -245,6 +250,9 @@ const { headings, class: className, ...props } = Astro.props;
 
   @media (--viewport-tablet) {
     .toc-container {
+      flex: none;
+      max-height: none;
+      overflow-y: visible;
       order: 0;
       width: 100%;
       padding: 0;
@@ -255,6 +263,10 @@ const { headings, class: className, ...props } = Astro.props;
       padding-block: 0.5rem;
     }
 
+    summary:focus-visible {
+      outline-offset: -2px;
+    }
+
     h2 {
       min-width: 7rem;
       min-height: 44px;
@@ -263,7 +275,7 @@ const { headings, class: className, ...props } = Astro.props;
       padding-inline: 0.5rem;
       padding-inline-end: 2rem;
       margin-left: 0.75rem;
-      border: 1px solid hsl(var(--color-border));
+      border: 1px solid hsl(var(--color-control-border));
       border-radius: var(--radius-md);
       font-size: inherit;
       font-weight: 500;
@@ -274,7 +286,7 @@ const { headings, class: className, ...props } = Astro.props;
 
     h2:hover {
       color: hsl(var(--color-text));
-      border-color: hsl(var(--color-border-strong));
+      border-color: currentColor;
     }
 
     .icon {

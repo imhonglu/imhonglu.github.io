@@ -88,6 +88,10 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
     padding: 0 1rem;
   }
 
+  header a:focus-visible {
+    outline-offset: -3px;
+  }
+
   nav {
     justify-content: space-between;
   }
@@ -111,8 +115,13 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
     }
 
     header.app-header {
+      min-height: var(--nav-height);
+      height: auto;
+      align-content: center;
+
       nav {
-        white-space: nowrap;
+        flex-wrap: wrap;
+        row-gap: 0.25rem;
       }
 
       h2,
@@ -125,7 +134,11 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
       }
 
       a {
-        padding-inline: clamp(0.25rem, 5vw - 0.75rem, 1rem);
+        box-sizing: border-box;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        padding-inline: clamp(0.25rem, 3vw - 0.35rem, 0.875rem);
       }
 
       .controls {
@@ -138,9 +151,9 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
       }
 
       .controls :global(select) {
-        width: 2.5rem;
+        width: 2.75rem;
         min-width: 0;
-        height: 2.5rem;
+        height: 2.75rem;
         margin: 0;
         padding: 0;
         opacity: 0;
@@ -148,6 +161,7 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
 
       .controls :global(label:focus-within) {
         outline: 2px solid hsl(var(--color-text));
+        outline-offset: -2px;
       }
 
       .controls :global(.label-icon) {

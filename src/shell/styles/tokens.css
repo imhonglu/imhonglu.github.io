@@ -12,6 +12,7 @@
   --color-text-subtle: 220, 8%, 46%;
   --color-border: 220, 13%, 88%;
   --color-border-strong: 220, 11%, 74%;
+  --color-control-border: 220, 10%, 50%;
 
   /* Typography */
   --font-sans:
@@ -23,7 +24,6 @@
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
-  --text-lg: 1.125rem;
   --text-h1: clamp(1.75rem, 3.2vw, 2.25rem);
   --text-h2: 1.5rem;
   --text-h3: 1.25rem;
@@ -32,7 +32,6 @@
   --text-h6: 0.875rem;
 
   --leading-tight: 1.25;
-  --leading-ui: 1.45;
   --leading-body: 1.7;
   --leading-code: 1.65;
 
@@ -68,6 +67,7 @@
   --color-text-subtle: 220, 9%, 58%;
   --color-border: 224, 11%, 21%;
   --color-border-strong: 224, 10%, 34%;
+  --color-control-border: 220, 10%, 54%;
 
   --shadow-sm: 0 2px 8px rgb(0 0 0 / 28%), 0 1px 2px rgb(0 0 0 / 20%);
   --shadow-lg: 0 14px 36px rgb(0 0 0 / 42%);

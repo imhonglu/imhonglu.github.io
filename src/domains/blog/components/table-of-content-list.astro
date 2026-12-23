@@ -63,6 +63,10 @@ const { items, depth = 0 } = Astro.props;
       border-inline-start: 0;
     }
 
+    a:focus-visible {
+      outline-offset: -2px;
+    }
+
     :first-child > li:first-child > a {
       border-top: 0;
     }
