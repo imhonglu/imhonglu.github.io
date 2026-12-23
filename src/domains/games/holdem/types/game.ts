@@ -58,6 +58,8 @@ export interface SeatState {
   readonly hasFolded: boolean;
   readonly isAllIn: boolean;
   readonly hasActed: boolean;
+  /** Table bet when this seat last acted on this street, or `null` if it has yet to act. */
+  readonly actedAtBet: number | null;
   readonly isSittingOut: boolean;
 }
 

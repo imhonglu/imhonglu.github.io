@@ -27,6 +27,11 @@ export type HoldemEvent = EventContext &
         readonly seatCount: number;
       })
     | (HandContext & {
+        readonly type: "action-submitted";
+        readonly seatId: SeatId;
+        readonly actionType: PlayerAction["type"];
+      })
+    | (HandContext & {
         readonly type: "action-applied";
         readonly seatId: SeatId;
         readonly actionType: PlayerAction["type"];

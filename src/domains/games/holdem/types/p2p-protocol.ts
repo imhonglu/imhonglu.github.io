@@ -31,13 +31,19 @@ export interface LobbySnapshot {
 /** Requests a client can submit to the host. */
 export type ClientToHostMessage =
   | { readonly type: "hello"; readonly name: string }
-  | { readonly type: "action"; readonly handNumber: number; readonly action: PlayerAction };
+  | {
+      readonly type: "action";
+      readonly handNumber: number;
+      readonly actionSeq: number;
+      readonly action: PlayerAction;
+    };
 
 /** Lobby updates, per-viewer table state and notices from the host. */
 export type HostToClientMessage =
   | { readonly type: "lobby"; readonly lobby: LobbySnapshot }
   | {
       readonly type: "table-state";
+      readonly actionSeq: number;
       readonly view: SeatTableView;
       readonly legalActions: LegalActions;
       readonly statusMessage: string | null;

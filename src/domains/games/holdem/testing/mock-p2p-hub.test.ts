@@ -45,6 +45,33 @@ describe("MockP2pHub", () => {
     expect(hub.broadcasts).toEqual(["update"]);
   });
 
+  it("holds direct and broadcast messages in order until flushed or resumed", async () => {
+    const hub = new MockP2pHub();
+    const host = hub.connect("host");
+    onTestFinished(host.leave);
+    const guest = hub.connect("guest");
+    onTestFinished(guest.leave);
+    const received: string[] = [];
+    guest.onMessage((payload) => {
+      received.push(payload);
+    });
+
+    hub.pauseDelivery();
+    await host.sendTo("guest", "first");
+    await host.broadcast("second");
+    expect(received).toEqual([]);
+
+    hub.flushDelivery();
+    expect(received).toEqual(["first", "second"]);
+    await host.sendTo("guest", "third");
+    expect(received).toEqual(["first", "second"]);
+
+    hub.resumeDelivery();
+    expect(received).toEqual(["first", "second", "third"]);
+    await host.broadcast("fourth");
+    expect(received).toEqual(["first", "second", "third", "fourth"]);
+  });
+
   it("distinguishes errors, disconnects and voluntary departures across reconnects", async () => {
     const hub = new MockP2pHub({ roomCode: "TEST" });
     const host = hub.connect("host");
