@@ -75,6 +75,12 @@ motion:
 
 모든 색상은 `tokens.css`의 HSL 시맨틱 토큰으로 참조합니다. 임의의 파란색(`accent`)이나 카지노 원색을 컴포넌트에 하드코딩하지 않습니다.
 
+Tailwind CSS v4의 `@theme static`은 글꼴, 글자 크기, 모서리 반경, 이징 변수를 유틸리티 사용 여부와 관계없이 출력합니다. `@theme inline`은 테마에 따라 바뀌는 HSL 토큰을 다음 색상 이름에 연결합니다.
+
+- 배경에는 `canvas`, `panel`, `elevated`를 사용합니다(예: `bg-panel`).
+- 글자에는 `ink`, `ink-muted`, `ink-subtle`을 사용합니다(예: `text-ink-muted`).
+- 경계에는 `line`, `line-strong`, `control`을 사용합니다(예: `border-control`).
+
 | 토큰                     | 라이트 (`:root`)            | 다크 (`data-theme="dark"`)  | 역할                                                     |
 | ------------------------ | --------------------------- | --------------------------- | -------------------------------------------------------- |
 | `--color-bg`             | `0, 0%, 99%` (`#fcfcfc`)    | `224, 15%, 9%` (`#14151a`)  | 기본 페이지 캔버스                                       |
@@ -182,9 +188,10 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 ## 9. Responsive Behavior, Accessibility & Agent Prompt Guide
 
-- **브레이크포인트**는 `--viewport-mobile` (`max-width: 768px`)과 `--viewport-tablet` (`max-width: 79em`)을 사용합니다.
+- **반응형 변형**은 `mobile:`(`max-width: 768px`)과 `tablet:`(`max-width: 79em`)을 사용합니다. 일반 CSS에서는 같은 조건을 `@media`에 직접 씁니다.
   - 본문 `45rem`, 좌우 패딩 합계 `2rem`, 양쪽 여백 각 `16rem`을 합치면 `79rem`입니다. 뷰포트가 `79em`을 넘으면 오른쪽 여백에 목차를 표시하고, 그 이하에서는 본문 위에 접이식 목차를 표시합니다.
   - 브라우저 기본 글꼴이 `16px`이면 기준 폭은 `1264px`입니다. `1025px`에서는 접이식 목차를, `1280px`에서는 데스크톱 목차를 표시합니다. 기본 글꼴이 `20px`이면 기준 폭이 `1580px`로 늘어나 `1280px`에서도 접이식 목차를 표시합니다.
+- **다크 모드**에서는 시맨틱 색상이 자동으로 바뀝니다. `[data-theme="dark"]` 요소와 그 하위 요소에만 적용할 추가 스타일은 `dark:` 변형으로 지정합니다.
 - **터치 타겟**: 모바일 인터랙티브 컨트롤은 최소 `44×44px` 이상을 보장합니다.
 - **전역 포커스 링 (WCAG 2.2 Focus Appearance)**: `tokens.css`에 `:focus-visible { outline: 2px solid hsl(var(--color-text)); outline-offset: 2px; border-radius: var(--radius-xs); }`를 전역 선언하고 어떤 컴포넌트도 대체 표시 없이 `outline: none`으로 숨기지 않습니다.
   - 뷰포트 경계에서 포커스 링이 잘리지 않도록 헤더 링크에는 `outline-offset: -3px`, 모바일 앱 헤더의 선택 상자 레이블에는 `outline-offset: -2px`를 적용해 링을 안쪽에 그립니다.
@@ -194,4 +201,4 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **Do**: 새 페이지·컴포넌트 작성 전 `DESIGN.md`와 `src/shell/styles/tokens.css`의 시맨틱 토큰을 먼저 재사용합니다.
 - **Do**: `src/domains/<도메인>/` 앱 스타일은 `tokens.css`의 CSS 변수에 안전한 폴백 값을 함께 적어 도메인 격리를 유지합니다.
 - **Don't**: 파란색 강조(`#3b82f6` 등), 카지노 원색, 임의의 `box-shadow`, `font-style: italic` 한글, `font-weight` 호버 점프, `AppBar` 같은 중복 헤더를 추가하지 않습니다.
-- **Don't**: 외부 웹폰트 CDN이나 무거운 CSS 프레임워크를 도입하지 않습니다.
+- **Don't**: 외부 웹폰트 CDN이나 무거운 런타임 CSS 프레임워크를 도입하지 않습니다(빌드 타임 제로 런타임 Tailwind CSS v4 유틸리티만 사용).
