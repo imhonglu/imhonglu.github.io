@@ -1,4 +1,5 @@
 // cspell:words preflop
+import type { HoldemSpeed } from "../constants/pacing.ts";
 import type { PlayerAction, Street } from "../types/game.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 
@@ -65,6 +66,16 @@ export interface HoldemLabels {
   readonly smallBlind: string;
   readonly bigBlind: string;
   readonly seatCount: string;
+  /** Table speed selector. */
+  readonly speed: string;
+  /** Display names for the available pacing profiles. */
+  readonly speeds: Readonly<Record<HoldemSpeed, string>>;
+  /** Table sound control. */
+  readonly sound: string;
+  /** Status when sound is enabled. */
+  readonly soundOn: string;
+  /** Status when sound is muted. */
+  readonly soundOff: string;
   readonly newMatch: string;
   readonly nextHand: string;
   readonly hand: string;
@@ -83,6 +94,8 @@ export interface HoldemLabels {
   readonly matchOver: string;
   readonly yourTurn: string;
   readonly toAct: string;
+  /** Status while a player considers an action. */
+  readonly thinking: string;
   readonly log: string;
   readonly emptyLog: string;
   readonly shortcuts: string;
@@ -177,6 +190,11 @@ const labels = {
       "all-in": "All-in",
     },
     seatCount: "Players",
+    speed: "Speed",
+    speeds: { slow: "Slow", normal: "Normal", fast: "Fast" },
+    sound: "Sound",
+    soundOn: "Sound on",
+    soundOff: "Muted",
     newMatch: "New Match",
     nextHand: "Next Hand",
     hand: "Hand",
@@ -193,9 +211,10 @@ const labels = {
     matchOver: "Match over",
     yourTurn: "Your turn",
     toAct: "To act",
+    thinking: "Thinking",
     log: "Action log",
     emptyLog: "No actions yet.",
-    shortcuts: "F Fold / C Check or call / R Bet or raise / N or Enter Next hand",
+    shortcuts: "F Fold / C Check or call / R Bet or raise / N Next hand / M Mute",
   },
   ko: {
     ...controls,
@@ -276,6 +295,11 @@ const labels = {
       "all-in": "올인",
     },
     seatCount: "참가 인원",
+    speed: "속도",
+    speeds: { slow: "느림", normal: "보통", fast: "빠름" },
+    sound: "소리",
+    soundOn: "소리 켬",
+    soundOff: "음소거",
     newMatch: "새 매치",
     nextHand: "다음 핸드",
     hand: "핸드",
@@ -292,9 +316,10 @@ const labels = {
     matchOver: "매치 종료",
     yourTurn: "내 차례",
     toAct: "차례",
+    thinking: "고민 중",
     log: "액션 기록",
     emptyLog: "아직 액션이 없습니다.",
-    shortcuts: "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 또는 Enter 다음 핸드",
+    shortcuts: "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 다음 핸드 / M 음소거",
   },
 } satisfies Record<HoldemLocale, HoldemLabels>;
 

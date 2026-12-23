@@ -11,6 +11,27 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels().locale).toBe("en");
   });
 
+  it("localizes pacing, sound, thinking and shortcuts in both languages", () => {
+    expect(getHoldemLabels("en")).toMatchObject({
+      speed: "Speed",
+      speeds: { slow: "Slow", normal: "Normal", fast: "Fast" },
+      sound: "Sound",
+      soundOn: "Sound on",
+      soundOff: "Muted",
+      thinking: "Thinking",
+      shortcuts: "F Fold / C Check or call / R Bet or raise / N Next hand / M Mute",
+    });
+    expect(getHoldemLabels("ko")).toMatchObject({
+      speed: "속도",
+      speeds: { slow: "느림", normal: "보통", fast: "빠름" },
+      sound: "소리",
+      soundOn: "소리 켬",
+      soundOff: "음소거",
+      thinking: "고민 중",
+      shortcuts: "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 다음 핸드 / M 음소거",
+    });
+  });
+
   it.each(["ko", "en"])("uses nonempty keyboard text throughout %s labels", (locale) => {
     const { p2p, ...table } = getHoldemLabels(locale);
     const strings = Object.values(table).flatMap((value) =>

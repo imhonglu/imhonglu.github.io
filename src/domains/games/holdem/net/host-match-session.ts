@@ -1,11 +1,14 @@
-// cspell:words holdem
+// cspell:words holdem preflop
 import { MAX_SEATS, MIN_SEATS } from "../constants/holdem.ts";
+import { DEFAULT_HOLDEM_SPEED } from "../constants/pacing.ts";
+import type { HoldemSpeed } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { decideBotAction } from "../engine/decide-bot-action.ts";
 import { forfeitSeat } from "../engine/forfeit-seat.ts";
 import { getLegalActions } from "../engine/get-legal-actions.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
+import { resolveBotDelay } from "../engine/resolve-bot-delay.ts";
 import { startNextHand } from "../engine/start-next-hand.ts";
 import type {
   GameState,
@@ -49,13 +52,15 @@ export interface HostSessionOptions {
   readonly now?: () => number;
   readonly config?: Partial<MatchConfig>;
   /**
-   * Delay in milliseconds before each bot decision.
+   * Initial pacing preset for host-controlled bots.
    *
-   * @defaultValue `350`
+   * @defaultValue `"normal"`
    */
+  readonly speed?: HoldemSpeed;
+  /** Fixed delay in milliseconds overriding the pacing preset for every bot turn. */
   readonly botDelayMs?: number;
   /**
-   * Random number generator for dealing cards and choosing bot actions.
+   * Random number generator for dealing cards, pacing and choosing bot actions.
    *
    * @defaultValue `Math.random`
    */
@@ -73,10 +78,11 @@ export class HostMatchSession {
   readonly #onEvent: HoldemObserver | undefined;
   readonly #now: () => number;
   readonly #config: Partial<MatchConfig> | undefined;
-  readonly #botDelayMs: number;
+  readonly #botDelayMs: number | undefined;
   readonly #rng: () => number;
   readonly #unsubscribes: (() => void)[] = [];
   #seats: readonly LobbySeatInfo[];
+  #speed: HoldemSpeed;
   #state: GameState | null = null;
   #statusMessage: string | null = null;
   #error: P2pTransportError | null = null;
@@ -85,13 +91,14 @@ export class HostMatchSession {
 
   /** Takes ownership of the connection and admits peers already in the room. */
   constructor(options: HostSessionOptions) {
-    const { transport, hostName, onUpdate, onEvent, now, config, botDelayMs, rng } = options;
+    const { transport, hostName, onUpdate, onEvent, now, config, speed, botDelayMs, rng } = options;
     this.#transport = transport;
     this.#onUpdate = onUpdate;
     this.#onEvent = onEvent;
     this.#now = now ?? Date.now;
     this.#config = config;
-    this.#botDelayMs = botDelayMs ?? 350;
+    this.#speed = speed ?? DEFAULT_HOLDEM_SPEED;
+    this.#botDelayMs = botDelayMs;
     this.#rng = rng ?? Math.random;
     this.#seats = [
       {
@@ -145,6 +152,19 @@ export class HostMatchSession {
     );
     this.#publishLobby();
     return true;
+  }
+
+  /** Restarts a pending bot delay at the new speed without republishing the table. */
+  setSpeed(speed: HoldemSpeed): void {
+    if (this.#closing || this.#speed === speed) {
+      return;
+    }
+
+    this.#speed = speed;
+    if (this.#timer !== undefined && this.#state) {
+      this.#cancelTimer();
+      this.#scheduleBot(this.#state);
+    }
   }
 
   /** Adds a bot with an unused seat ID if there is room before the match. */
@@ -437,18 +457,33 @@ export class HostMatchSession {
       }
     }
 
-    const bot = seats.find(({ id, kind }) => id === state.actingSeatId && kind === "bot");
-    if (bot && this.#closing === undefined && state === this.#state && seats === this.#seats) {
-      this.#timer = setTimeout(() => {
-        this.#timer = undefined;
-        const action = decideBotAction(
-          projectTableView(state, bot.id),
-          getLegalActions(state, bot.id),
-          this.#rng,
-        );
-        this.#act(bot.id, handNumber, action, "bot");
-      }, this.#botDelayMs);
+    if (this.#closing === undefined && state === this.#state && seats === this.#seats) {
+      this.#scheduleBot(state, previous);
     }
+  }
+
+  /** Adds reading time only when a table transition reveals a new board. */
+  #scheduleBot(state: GameState, previous?: GameState) {
+    const bot = this.#seats.find(({ id, kind }) => id === state.actingSeatId && kind === "bot");
+    if (bot === undefined) {
+      return;
+    }
+
+    const legalActions = getLegalActions(state, bot.id);
+    const delayMs = resolveBotDelay({
+      state,
+      legalActions,
+      speed: this.#speed,
+      isNewStreet:
+        previous !== undefined && previous.street !== state.street && state.street !== "preflop",
+      explicitDelayMs: this.#botDelayMs,
+      rng: this.#rng,
+    });
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      const action = decideBotAction(projectTableView(state, bot.id), legalActions, this.#rng);
+      this.#act(bot.id, state.handNumber, action, "bot");
+    }, delayMs);
   }
 
   /** Rebuilds both cards and action limits for the destination seat on every send. */
