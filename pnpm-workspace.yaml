@@ -1,3 +1,9 @@
+# 현재 pnpm-lock.yaml로 pnpm install --frozen-lockfile을 실행할 수 있도록
+# 최근 릴리스된 아래 버전에 한해 최소 대기 시간을 적용하지 않습니다.
+# 대기 시간이 지났거나 잠금 파일에서 빠진 버전은 예외에서 제거하고 설치를 확인합니다.
+#
+# 참고: https://pnpm.io/settings#minimumreleaseageexclude
+
 minimumReleaseAgeExclude:
   - "@astrojs/internal-helpers@0.14.1"
   - "@astrojs/markdown-satteri@0.5.1"

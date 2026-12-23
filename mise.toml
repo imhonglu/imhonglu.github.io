@@ -18,6 +18,7 @@ run = ["pnpm install --frozen-lockfile"]
 
 # 개발 도구·의존성과 skills-lock.json의 외부 스킬을 최신 버전으로 갱신합니다.
 # 로컬 macOS ARM64와 GitHub Actions linux-x64의 잠금 정보를 함께 갱신합니다.
+# @astrojs/check가 다음 TypeScript 주 버전을 지원할 때까지 typescript 버전 범위를 유지합니다.
 #
 # 참고: https://mise.jdx.dev/cli/use.html
 # 참고: https://pnpm.io/cli/update
@@ -27,6 +28,6 @@ description = "개발 도구·의존성·외부 스킬 갱신"
 run = [
   "mise use --pin --path mise.toml node@latest pnpm@latest",
   "mise lock --platform macos-arm64 --platform linux-x64",
-  "mise exec -- pnpm update --latest",
+  "mise exec -- pnpm update --latest '!typescript'",
   "mise exec -- npx -y skills update -p -y",
 ]

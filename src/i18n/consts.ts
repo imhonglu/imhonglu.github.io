@@ -14,7 +14,7 @@ export const DEFAULT_LOCALE = "en";
 export const OG_LOCALES = {
   ko: "ko_KR",
   en: "en_US",
-} as const;
+} as const satisfies Record<Locale, string>;
 
 /** 사이트의 언어별 화면 문구입니다. */
 export const UI = {
@@ -108,4 +108,4 @@ export const UI = {
     "notFound.description": "The page you are looking for does not exist or has been moved.",
     "notFound.backHome": "Back to home",
   },
-} as const;
+} as const satisfies Record<Locale, Record<string, string>>;

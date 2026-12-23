@@ -111,11 +111,11 @@ const t = useTranslations(Astro.currentLocale);
   }
 
   class ThemeSelect extends HTMLElement {
-    private select = unwrap(this.querySelector("select"));
+    #select = unwrap(this.querySelector("select"));
 
     connectedCallback() {
-      this.select.addEventListener("change", this.handleSelectChange);
-      selects.add(this.select);
+      this.#select.addEventListener("change", this.#handleSelectChange);
+      selects.add(this.#select);
 
       if (selects.size === 1) {
         window.addEventListener("storage", handleStorage);
@@ -125,13 +125,13 @@ const t = useTranslations(Astro.currentLocale);
         prefersLight.addEventListener("change", handleColorSchemeChange);
         syncTheme();
       } else {
-        this.select.value = loadTheme();
+        this.#select.value = loadTheme();
       }
     }
 
     disconnectedCallback() {
-      this.select.removeEventListener("change", this.handleSelectChange);
-      selects.delete(this.select);
+      this.#select.removeEventListener("change", this.#handleSelectChange);
+      selects.delete(this.#select);
 
       if (selects.size === 0) {
         window.removeEventListener("storage", handleStorage);
@@ -142,8 +142,8 @@ const t = useTranslations(Astro.currentLocale);
       }
     }
 
-    private handleSelectChange = () => {
-      const theme = parseTheme(this.select.value);
+    #handleSelectChange = () => {
+      const theme = parseTheme(this.#select.value);
       saveTheme(theme);
       applyTheme(theme);
     };
