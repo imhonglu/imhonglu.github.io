@@ -1,0 +1,176 @@
+---
+import { getCatalogApps } from "../../catalog/get-catalog-apps";
+import { DEFAULT_LOCALE } from "../../i18n/consts";
+import { isValidLocale } from "../../i18n/utils/is-valid-locale";
+import { useTranslations } from "../../i18n/utils/use-translations";
+import FormattedDate from "../components/formatted-date.astro";
+import InternalLink from "../components/internal-link.astro";
+import ArticleShell from "./article-shell.astro";
+
+interface HomeWritingItem {
+  readonly href: string;
+  readonly title: string;
+  readonly date: Date;
+}
+
+interface Props {
+  readonly writingItems: readonly HomeWritingItem[];
+}
+
+const { writingItems } = Astro.props;
+const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const locale = isValidLocale(currentLocale) ? currentLocale : DEFAULT_LOCALE;
+const t = useTranslations(locale);
+const games = getCatalogApps("game");
+---
+
+<ArticleShell title={t("title")} description={t("description")}>
+  <header>
+    <h1>{t("home.name")}</h1>
+    <p class="intro">{t("home.intro")}</p>
+  </header>
+
+  <section>
+    <header>
+      <h2>{t("home.writingHeading")}</h2>
+      <InternalLink href="/blog/">{t("home.viewAll")}</InternalLink>
+    </header>
+    <ul>
+      {writingItems.map((item) => (
+        <li>
+          <InternalLink class="row" href={item.href}>
+            <span>{item.title}</span>
+            <span class="date">
+              <FormattedDate date={item.date} />
+            </span>
+          </InternalLink>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section>
+    <header>
+      <h2>{t("home.playHeading")}</h2>
+      <InternalLink href="/play/">{t("home.viewAll")}</InternalLink>
+    </header>
+    {games.length === 0 ? (
+      <p class="empty">{t("home.emptyPlay")}</p>
+    ) : (
+      <ul>
+        {games.map((app) => {
+          const appLocale =
+            app.locales?.length && !app.locales.includes(locale) ? app.locales[0] : locale;
+
+          return (
+            <li>
+              <a
+                class="row"
+                href={app.external ? app.href : `/${appLocale}${app.href}`}
+                data-astro-reload={app.external ? undefined : true}
+                target={app.external ? "_blank" : undefined}
+                rel={app.external ? "noopener noreferrer" : undefined}
+              >
+                <span class="game">
+                  {app.title[locale]}
+                  <span class="summary">{app.summary[locale]}</span>
+                </span>
+                <span class="open">{t("home.openApp")}</span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    )}
+  </section>
+</ArticleShell>
+
+<style>
+  @import url("../styles/custom-media.css");
+
+  .intro {
+    max-width: 55ch;
+    margin-top: 0.75rem;
+    color: hsl(var(--color-gray-1));
+    line-height: 1.75;
+    text-wrap: pretty;
+  }
+
+  section {
+    margin-top: 3rem;
+  }
+
+  section header,
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1.5rem;
+  }
+
+  section header {
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid hsl(var(--color-gray-3));
+  }
+
+  section h2 {
+    font-size: var(--h4-font-size);
+  }
+
+  section header a,
+  .open,
+  .date,
+  .summary {
+    font-size: var(--text-small);
+  }
+
+  section header a,
+  .row,
+  .empty {
+    padding-block: 0.625rem;
+  }
+
+  ul {
+    list-style: none;
+  }
+
+  .row {
+    text-decoration: none;
+  }
+
+  .date,
+  .summary,
+  .empty {
+    color: hsl(var(--color-gray-1));
+  }
+
+  .game {
+    min-width: 0;
+  }
+
+  .summary {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .open {
+    flex-shrink: 0;
+  }
+
+  @media (--viewport-mobile) {
+    section {
+      margin-top: 2rem;
+    }
+
+    .row {
+      flex-wrap: wrap;
+      gap: 0.25rem 1rem;
+    }
+
+    .game {
+      flex: 1;
+    }
+  }
+</style>

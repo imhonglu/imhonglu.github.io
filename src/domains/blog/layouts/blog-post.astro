@@ -1,0 +1,149 @@
+---
+import type { MarkdownHeading } from "astro";
+import type { CollectionEntry } from "astro:content";
+
+import type { Locale } from "../../../i18n/consts";
+import { DEFAULT_LOCALE } from "../../../i18n/consts";
+import { useTranslations } from "../../../i18n/utils/use-translations";
+import FormattedDate from "../../../shell/components/formatted-date.astro";
+import ArticleShell from "../../../shell/layouts/article-shell.astro";
+import TableOfContents from "../components/table-of-contents.astro";
+
+import "../styles/markdown.css";
+
+type Props = CollectionEntry<"blog">["data"] & {
+  id?: string;
+  headings?: MarkdownHeading[];
+  alternateLocales?: readonly Locale[];
+};
+
+const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const {
+  id,
+  title,
+  description,
+  createdAt,
+  publishedAt,
+  updatedAt,
+  heroImage,
+  headings,
+  alternateLocales,
+} = Astro.props;
+
+const t = useTranslations(locale);
+---
+
+<ArticleShell
+  title={`${title} | ${t("title")}`}
+  description={description}
+  image={heroImage}
+  type={id ? "article" : "website"}
+  alternateLocales={alternateLocales}
+>
+  <article>
+    {heroImage && (
+      <div class="hero-image">
+        <img width={1020} height={510} src={heroImage} alt="" />
+      </div>
+    )}
+    <div class="title">
+      <div class="date">
+        <FormattedDate date={publishedAt ?? createdAt} />
+        {updatedAt && (
+          <div class="last-updated-on">
+            {t("blog.lastUpdatedOn")} <FormattedDate date={updatedAt} />
+          </div>
+        )}
+      </div>
+      <h1 id={t("blog.overview")}>{title}</h1>
+    </div>
+    <div class="markdown">
+      <slot />
+    </div>
+    {id && <div class="giscus" data-giscus-term={id} data-giscus-lang={locale}></div>}
+  </article>
+  {headings && (
+    <TableOfContents
+      slot="aside"
+      headings={[
+        {
+          slug: t("blog.overview"),
+          text: t("blog.overview"),
+          depth: 1,
+        },
+        ...headings,
+      ]}
+    />
+  )}
+</ArticleShell>
+
+<script>
+  function initGiscus() {
+    const container = document.querySelector<HTMLElement>(".giscus");
+    if (!container || container.querySelector("script, iframe")) {
+      return;
+    }
+
+    const { giscusTerm, giscusLang } = container.dataset;
+    if (!giscusTerm || !giscusLang) {
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://giscus.app/client.js";
+    script.crossOrigin = "anonymous";
+    script.async = true;
+    Object.assign(script.dataset, {
+      repo: "imhonglu/imhonglu.github.io",
+      repoId: "R_kgDONyKRuw",
+      category: "Blog",
+      categoryId: "DIC_kwDONyKRu84CmvMP",
+      mapping: "specific",
+      term: giscusTerm,
+      strict: "0",
+      reactionsEnabled: "1",
+      emitMetadata: "0",
+      inputPosition: "top",
+      theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+      lang: giscusLang,
+      loading: "lazy",
+    });
+    container.append(script);
+  }
+
+  document.addEventListener("astro:page-load", initGiscus);
+</script>
+
+<style>
+  article {
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+
+  .hero-image {
+    width: 100%;
+  }
+  .hero-image img {
+    display: block;
+    margin: 0 auto;
+    border-radius: 12px;
+    box-shadow: var(--box-shadow);
+  }
+
+  .title {
+    text-align: center;
+    line-height: 1;
+    border-bottom: 1px solid hsl(var(--color-gray-3));
+
+    > * {
+      padding-bottom: 1rem;
+    }
+  }
+  .date {
+    color: hsl(var(--color-gray-1));
+  }
+  .last-updated-on {
+    font-style: italic;
+  }
+</style>

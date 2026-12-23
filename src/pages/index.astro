@@ -1,5 +1,13 @@
 ---
-import Layout from "../layouts/blog-post-list.astro";
+import { getLocalizedBlogPosts } from "../domains/blog/utils/get-localized-blog-posts";
+import { DEFAULT_LOCALE } from "../i18n/consts";
+import HomeIndex from "../shell/layouts/home-index.astro";
+
+const writingItems = (await getLocalizedBlogPosts(DEFAULT_LOCALE)).slice(0, 5).map((post) => ({
+  href: `/${post.id}/`,
+  title: post.data.title,
+  date: post.data.publishedAt ?? post.data.createdAt,
+}));
 ---
 
 <script>
@@ -18,4 +26,4 @@ import Layout from "../layouts/blog-post-list.astro";
     `/${getPreferredLocale()}/${window.location.search}${window.location.hash}`,
   );
 </script>
-<Layout />
+<HomeIndex {writingItems} />

@@ -1,5 +1,12 @@
 ---
-import Layout from "../../layouts/blog-post-list.astro";
+import { getLocalizedBlogPosts } from "../../domains/blog/utils/get-localized-blog-posts";
+import HomeIndex from "../../shell/layouts/home-index.astro";
+
+const writingItems = (await getLocalizedBlogPosts("en")).slice(0, 5).map((post) => ({
+  href: `/${post.id}/`,
+  title: post.data.title,
+  date: post.data.publishedAt ?? post.data.createdAt,
+}));
 ---
 
-<Layout />
+<HomeIndex {writingItems} />

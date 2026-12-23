@@ -1,0 +1,114 @@
+---
+import { getCatalogApps } from "../../../catalog/get-catalog-apps";
+import { DEFAULT_LOCALE } from "../../../i18n/consts";
+import { isValidLocale } from "../../../i18n/utils/is-valid-locale";
+import { useTranslations } from "../../../i18n/utils/use-translations";
+import ArticleShell from "../../../shell/layouts/article-shell.astro";
+
+const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const locale = isValidLocale(currentLocale) ? currentLocale : DEFAULT_LOCALE;
+const t = useTranslations(locale);
+const games = getCatalogApps("game");
+---
+
+<ArticleShell title={`${t("play.title")} | ${t("title")}`} description={t("play.description")}>
+  <header>
+    <h1>{t("play.title")}</h1>
+    <p class="lead">{t("play.description")}</p>
+  </header>
+
+  {games.length === 0 ? (
+    <p class="empty">{t("play.empty")}</p>
+  ) : (
+    <ul>
+      {games.map((app) => {
+        const appLocale =
+          app.locales?.length && !app.locales.includes(locale) ? app.locales[0] : locale;
+
+        return (
+          <li>
+            <div>
+              <h2>{app.title[locale]}</h2>
+              <p>{app.summary[locale]}</p>
+              {app.tags.length > 0 && (
+                <div class="tags">
+                  {app.tags.map((tag) => (
+                    <span>{tag}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <a
+              href={app.external ? app.href : `/${appLocale}${app.href}`}
+              data-astro-reload
+              target={app.external ? "_blank" : undefined}
+              rel={app.external ? "noopener noreferrer" : undefined}
+              aria-label={`${t("home.openApp")} ${app.title[locale]}`}
+            >
+              {t("home.openApp")}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+</ArticleShell>
+
+<style>
+  @import url("../../../shell/styles/custom-media.css");
+
+  header {
+    margin-bottom: 2rem;
+  }
+
+  p {
+    margin-top: 0.5rem;
+    color: hsl(var(--color-gray-1));
+  }
+
+  ul {
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2rem;
+    padding-block: 1.5rem;
+    border-top: 1px solid hsl(var(--color-gray-3));
+  }
+
+  li h2 {
+    font-size: var(--h3-font-size);
+  }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    color: hsl(var(--color-gray-1));
+    font-size: var(--text-small);
+  }
+
+  .tags span {
+    padding: 0.125rem 0.625rem;
+    border: 1px solid hsl(var(--color-gray-3));
+    border-radius: 1rem;
+  }
+
+  a {
+    flex-shrink: 0;
+    padding-block: 0.5rem;
+    text-underline-offset: 0.25em;
+  }
+
+  @media (--viewport-mobile) {
+    li {
+      flex-direction: column;
+      gap: 0.5rem;
+      padding-block: 1rem;
+    }
+  }
+</style>

@@ -13,10 +13,13 @@
 
 - 파일과 디렉터리 이름은 `kebab-case`로 씁니다. 도구가 지정한 이름과 Astro 라우트 `[...slug].astro`, `404.astro`는 예외입니다.
 - 기본값과 최신 안정 버전을 우선합니다. 기본값을 바꾸거나 버전을 고정하면 주석에 목적, 이유, 공식 문서 링크를 적습니다. 버전 번호는 `mise.toml`, `package.json`, 잠금 파일에서만 관리합니다.
+- 의존 방향은 `src/pages/`(얇은 라우트) -> `src/domains/<도메인>/`(독립 도메인) -> `src/shell/`(공용 토큰, 테마, `ArticleShell`, `AppShell`) -> `src/catalog/`(내비게이션, 앱 레지스트리)로 제한합니다. 도메인은 카탈로그를 직접 참조할 수 있습니다.
+- `src/domains/games/*`와 향후 `src/domains/tools/*`의 앱 모듈은 `astro:*`, `src/shell/`, 다른 도메인에 의존하지 않고 순수 진입점 `mount(container, options) => dispose`를 노출합니다.
+- 앱은 `AppShell`에서 실행하고 앱 경계를 넘는 링크에는 `data-astro-reload`를 붙입니다.
 
 ## Astro 예외
 
-- `@astrojs/check`가 TypeScript 7을 아직 지원하지 않아 `typescript`는 6.x로 유지합니다. `pnpm check`에서 `astro sync`로 타입을 생성한 뒤 `oxlint --type-check`로 `.ts`와 설정 파일을, `astro check`로 `.astro` 템플릿을 검사합니다.
+- `@astrojs/check`가 다음 TypeScript 주 버전을 지원할 때까지 `typescript`는 `package.json`의 버전 범위를 유지합니다. `pnpm check`에서 `astro sync`로 타입을 생성한 뒤 `oxlint --type-check`로 `.ts`와 설정 파일을, `astro check`로 `.astro` 템플릿을 검사합니다.
 - `.oxfmtrc.jsonc`의 `"astro": true`로 `.astro` 파일을 포맷하려면 `@astrojs/compiler-rs`가 필요합니다.
 - Astro가 PostCSS를 내부 의존성으로 사용하므로 `.knip.jsonc`의 `entry`에 `postcss.config.cjs`를 등록합니다. cssnano가 동적으로 불러오는 `cssnano-preset-advanced`는 `ignoreDependencies`에 둡니다.
 - `src/content/**`에는 키보드로 직접 입력할 수 있는 문자만 씁니다. 렌더링한 HTML에 스마트 따옴표가 다시 생기지 않도록 `astro.config.js`의 `satteri({ features: { smartPunctuation: false } })` 설정을 유지합니다.

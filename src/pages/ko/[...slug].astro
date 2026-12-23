@@ -1,12 +1,12 @@
 ---
 import { type CollectionEntry, render } from "astro:content";
 
-import type { Locale } from "../../i18n/consts";
-import BlogPost from "../../layouts/blog-post.astro";
+import BlogPost from "../../domains/blog/layouts/blog-post.astro";
 import {
   getLocalizedBlogPosts,
   getPublishedBlogPostLocales,
-} from "../../utils/get-localized-blog-posts";
+} from "../../domains/blog/utils/get-localized-blog-posts";
+import type { Locale } from "../../i18n/consts";
 
 export async function getStaticPaths() {
   const now = new Date();

@@ -1,0 +1,76 @@
+---
+import "../styles/article.css";
+import type { Locale } from "../../i18n/consts";
+import { DEFAULT_LOCALE } from "../../i18n/consts";
+import BaseHead from "../components/base-head.astro";
+import SiteFooter from "../components/site-footer.astro";
+import SiteHeader from "../components/site-header.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  image?: string;
+  type?: "website" | "article";
+  noIndex?: boolean;
+  omitCanonical?: boolean;
+  canonicalPath?: string;
+  alternateLocales?: readonly Locale[];
+  isNotFound?: boolean;
+  lang?: string;
+}
+
+const { lang, isNotFound, alternateLocales, ...headProps } = Astro.props;
+const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const hasAside = Astro.slots.has("aside");
+---
+
+<!doctype html>
+<html lang={lang ?? locale} data-not-found={isNotFound ? "true" : undefined}>
+  <head>
+    <BaseHead
+      enableTransitions={true}
+      includeRss={true}
+      alternateLocales={alternateLocales}
+      {...headProps}
+    />
+    <slot name="head" />
+  </head>
+  <body>
+    <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
+    {hasAside ? (
+      <div class="article-frame">
+        <main class="article-main">
+          <slot />
+        </main>
+        <slot name="aside" />
+      </div>
+    ) : (
+      <main class="article-main article-main--centered">
+        <slot />
+      </main>
+    )}
+    <SiteFooter alternateLocales={alternateLocales} />
+  </body>
+</html>
+
+<style>
+  @import url("../styles/custom-media.css");
+
+  .article-frame {
+    display: flex;
+  }
+  .article-frame > .article-main {
+    order: 1;
+    margin-inline: calc((100% - var(--content-width)) / 2) 0;
+  }
+
+  @media (--viewport-tablet) {
+    .article-frame {
+      flex-direction: column;
+      align-items: center;
+    }
+    .article-frame > .article-main {
+      margin-inline: 0;
+    }
+  }
+</style>

@@ -1,0 +1,84 @@
+@import "../../../shell/styles/custom-media.css";
+
+.markdown {
+  line-height: 1.625;
+  word-wrap: break-word;
+
+  > * {
+    margin-bottom: 1rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin-top: 1.5rem;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid hsl(var(--color-gray-3));
+  }
+
+  ul,
+  ol {
+    padding-left: 1rem;
+  }
+
+  code,
+  pre {
+    letter-spacing: unset;
+  }
+
+  code {
+    padding: 2px 5px;
+    background-color: hsl(var(--color-gray-3));
+    border-radius: 2px;
+  }
+
+  pre {
+    padding: 1.5rem;
+    border-radius: 8px;
+  }
+  pre > code {
+    all: unset;
+  }
+
+  blockquote {
+    border-left: 4px solid hsl(var(--color-accent));
+    padding: 0.25rem 0.25rem 0.25rem 1rem;
+  }
+
+  table {
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
+  }
+
+  tr {
+    border-top: 1px solid hsl(var(--color-gray-3));
+  }
+
+  th,
+  td {
+    padding: 0.5rem 1rem;
+  }
+}
+
+@media (--viewport-tablet) {
+  article {
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      scroll-margin-top: 5rem;
+    }
+  }
+}

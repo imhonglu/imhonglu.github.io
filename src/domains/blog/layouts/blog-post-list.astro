@@ -1,0 +1,77 @@
+---
+import { DEFAULT_LOCALE } from "../../../i18n/consts";
+import { useTranslations } from "../../../i18n/utils/use-translations";
+import FormattedDate from "../../../shell/components/formatted-date.astro";
+import InternalLink from "../../../shell/components/internal-link.astro";
+import ArticleShell from "../../../shell/layouts/article-shell.astro";
+import { getLocalizedBlogPosts } from "../utils/get-localized-blog-posts";
+
+const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const t = useTranslations(locale);
+const posts = await getLocalizedBlogPosts(locale);
+---
+
+<ArticleShell title={`${t("blog.title")} | ${t("title")}`} description={t("blog.description")}>
+  <header>
+    <h1>{t("blog.title")}</h1>
+    <p class="lead">{t("blog.description")}</p>
+  </header>
+
+  <ul>
+    {posts.map((post) => (
+      <li>
+        <InternalLink class="link" href={`/${post.id}/`}>
+          <span>{post.data.title}</span>
+          <span class="date">
+            <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
+          </span>
+        </InternalLink>
+      </li>
+    ))}
+  </ul>
+</ArticleShell>
+
+<style>
+  @import url("../../../shell/styles/custom-media.css");
+
+  header {
+    margin-bottom: 2rem;
+  }
+
+  .lead {
+    margin-top: 0.5rem;
+  }
+
+  .lead,
+  .date {
+    color: hsl(var(--color-gray-1));
+  }
+
+  ul {
+    list-style: none;
+  }
+
+  .link {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2rem;
+    padding-block: 1rem;
+    border-bottom: 1px solid hsl(var(--color-gray-3));
+  }
+
+  .link:hover {
+    border-color: hsl(var(--color-gray-2));
+  }
+
+  .date {
+    font-size: var(--text-small);
+  }
+
+  @media (--viewport-mobile) {
+    .link {
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+  }
+</style>
