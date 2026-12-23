@@ -1,5 +1,6 @@
 import type { GameState, SeatId } from "../types/game.ts";
-import { matchWinner, recordAction } from "./hand-progression.ts";
+import { matchWinner } from "./match-winner.ts";
+import { recordAction } from "./record-action.ts";
 
 /**
  * Sits a departing player out of future hands and immediately folds any live hand.

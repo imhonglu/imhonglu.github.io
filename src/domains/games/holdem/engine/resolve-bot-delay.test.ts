@@ -47,6 +47,7 @@ describe("resolveBotDelay", () => {
       hasFolded: false,
       isAllIn: true,
       hasActed: true,
+      actedAtBet: 20,
       isSittingOut: false,
     };
     const state = { ...decision.state, seats: [opponent] };

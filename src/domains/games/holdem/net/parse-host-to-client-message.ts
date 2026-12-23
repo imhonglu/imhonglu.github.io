@@ -15,13 +15,11 @@ import type {
 import type { EvaluatedHand, HandCategory } from "../types/hand-rank.ts";
 import type { HostToClientMessage, LobbySeatInfo, LobbySnapshot } from "../types/p2p-protocol.ts";
 import { normalizeRoomCode } from "./normalize-room-code.ts";
-import {
-  parseWireMessage,
-  readAction,
-  readInteger,
-  readObject,
-  readString,
-} from "./wire-readers.ts";
+import { parseWireMessage } from "./parse-wire-message.ts";
+import { readAction } from "./read-action.ts";
+import { readInteger } from "./read-integer.ts";
+import { readObject } from "./read-object.ts";
+import { readString } from "./read-string.ts";
 
 /** Rejects blank identifiers while preserving the original seat or peer ID. */
 function readId(value: unknown) {
@@ -257,6 +255,7 @@ export function parseHostToClientMessage(raw: unknown): HostToClientMessage | nu
       case "table-state":
         return {
           type,
+          actionSeq: readInteger(message.actionSeq, 0),
           view: readView(message.view),
           legalActions: readLegalActions(message.legalActions),
           statusMessage: Object.hasOwn(message, "statusMessage")

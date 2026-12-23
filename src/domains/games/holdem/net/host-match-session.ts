@@ -17,7 +17,7 @@ import type {
   PlayerAction,
   SeatTableView,
 } from "../types/game.ts";
-import type { HoldemObserver } from "../types/observability.ts";
+import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { HostToClientMessage, LobbySeatInfo, LobbySnapshot } from "../types/p2p-protocol.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
 import { sanitizeDisplayName } from "./sanitize-display-name.ts";
@@ -84,13 +84,19 @@ export class HostMatchSession {
   #seats: readonly LobbySeatInfo[];
   #speed: HoldemSpeed;
   #state: GameState | null = null;
+  #actionSeq = 0;
+  #isInitialized = false;
   #statusMessage: string | null = null;
   #error: P2pTransportError | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #pendingStreetBeat = false;
   #closing: Promise<void> | undefined;
 
-  /** Takes ownership of the connection and admits peers already in the room. */
+  /**
+   * Takes ownership of the connection after admitting peers already in the room.
+   *
+   * @throws `AggregateError` synchronously if initialization and rollback both fail.
+   */
   constructor(options: HostSessionOptions) {
     const { transport, hostName, onUpdate, onEvent, now, config, speed, botDelayMs, rng } = options;
     this.#transport = transport;
@@ -116,8 +122,12 @@ export class HostMatchSession {
       this.#unsubscribes.push(transport.onMessage((raw, id) => this.#receive(raw, id)));
       this.#onUpdate(this.getSnapshot());
       this.#unsubscribes.push(transport.onPeerJoin((id) => this.#join(id)));
+      this.#isInitialized = true;
     } catch (error) {
-      this.#unsubscribe();
+      const errors = this.#unsubscribe(error);
+      if (errors.length > 1) {
+        throw new AggregateError(errors, "Failed to initialize host match session.");
+      }
       throw error;
     }
   }
@@ -210,8 +220,9 @@ export class HostMatchSession {
 
     const state = createMatch(this.#seats, this.#config, this.#rng);
     this.#state = state;
+    this.#actionSeq++;
     this.#pendingStreetBeat = false;
-    this.#onEvent?.({
+    this.#emit({
       ...this.#context(),
       type: "match-started",
       handNumber: state.handNumber,
@@ -226,7 +237,13 @@ export class HostMatchSession {
     if (this.#closing || this.#state === null) {
       return false;
     }
-    return this.#act(this.#transport.selfPeerId, this.#state.handNumber, action, "host");
+    return this.#act(
+      this.#transport.selfPeerId,
+      this.#state.handNumber,
+      this.#actionSeq,
+      action,
+      "host",
+    );
   }
 
   /** Deals again after settlement unless the match already has a winner. */
@@ -236,6 +253,7 @@ export class HostMatchSession {
       return false;
     }
     this.#state = startNextHand(state, this.#rng);
+    this.#actionSeq++;
     this.#pendingStreetBeat = false;
     this.#statusMessage = null;
     this.#publishTable(this.#state);
@@ -258,20 +276,32 @@ export class HostMatchSession {
   /**
    * Stops accepting input immediately and shares one shutdown across callers.
    *
-   * @throws The promise rejects with the original error if leaving or reporting closure fails.
-   * @throws `AggregateError` - If both steps fail, the promise rejects with the leave error first.
+   * @throws The promise rejects with the original error if one cleanup step fails.
+   * @throws `AggregateError` - If several steps fail, the promise rejects with all errors in order.
    */
   close(): Promise<void> {
     if (this.#closing === undefined) {
-      this.#closing = Promise.resolve().then(() => this.#finishClose());
+      const errors: unknown[] = [];
+      this.#closing = Promise.resolve().then(() => this.#finishClose(errors));
       this.#cancelTimer();
-      this.#unsubscribe();
+      errors.push(...this.#unsubscribe());
     }
     return this.#closing;
   }
 
   #context(): { scope: "host"; roomCode: string; timestamp: number } {
     return { scope: "host", roomCode: this.#transport.roomCode, timestamp: this.#now() };
+  }
+
+  /** Only initialization and shutdown depend on successful observer delivery. */
+  #emit(event: HoldemEvent) {
+    try {
+      this.#onEvent?.(event);
+    } catch (error) {
+      if (!this.#isInitialized) {
+        throw error;
+      }
+    }
   }
 
   #guest(peerId: string) {
@@ -282,7 +312,7 @@ export class HostMatchSession {
   #reportError(error: P2pTransportError) {
     this.#error = error;
     const { code, message, peerId } = error;
-    this.#onEvent?.({
+    this.#emit({
       ...this.#context(),
       type: "transport-error",
       code,
@@ -308,7 +338,7 @@ export class HostMatchSession {
       if (this.#state || seat || this.#seats.length >= MAX_SEATS) {
         const code = this.#state ? "match-in-progress" : "room-full";
         const reason = this.#state ? "A match is already in progress." : "The room is full.";
-        this.#onEvent?.({ ...this.#context(), type: "peer-rejected", peerId, code, reason });
+        this.#emit({ ...this.#context(), type: "peer-rejected", peerId, code, reason });
         void this.#send(peerId, { type: "notice", code, message: reason });
         return;
       }
@@ -316,7 +346,7 @@ export class HostMatchSession {
         ...this.#seats,
         { id: peerId, name: name ?? "Guest", kind: "human", isHost: false },
       ];
-      this.#onEvent?.({ ...this.#context(), type: "peer-joined", peerId });
+      this.#emit({ ...this.#context(), type: "peer-joined", peerId });
     }
     this.#publishLobby();
   }
@@ -331,18 +361,21 @@ export class HostMatchSession {
     const previous = this.#state;
     const state = previous && forfeitSeat(previous, peerId);
     this.#state = state;
+    if (state !== previous) {
+      this.#actionSeq++;
+    }
     if (state) {
       this.#statusMessage = `${seat.name} left the table.`;
     }
 
-    this.#onEvent?.({ ...this.#context(), type: "peer-left", peerId });
+    this.#emit({ ...this.#context(), type: "peer-left", peerId });
     if (previous === null || state === null) {
       this.#publishLobby();
       return;
     }
 
     if (state.log.length > previous.log.length) {
-      this.#onEvent?.({
+      this.#emit({
         ...this.#context(),
         type: "seat-forfeited",
         seatId: peerId,
@@ -355,7 +388,7 @@ export class HostMatchSession {
   #receive(raw: string, peerId: string) {
     const message = parseClientToHostMessage(raw);
     if (message === null) {
-      this.#onEvent?.({
+      this.#emit({
         ...this.#context(),
         type: "message-dropped",
         peerId,
@@ -364,15 +397,21 @@ export class HostMatchSession {
     } else if (message.type === "hello") {
       this.#join(peerId, message.name);
     } else {
-      this.#act(peerId, message.handNumber, message.action, "guest");
+      this.#act(peerId, message.handNumber, message.actionSeq, message.action, "guest");
     }
   }
 
-  /** Checks sender identity and hand freshness before delegating legality to the engine. */
-  #act(seatId: string, handNumber: number, action: PlayerAction, source: "host" | "guest" | "bot") {
+  /** Checks sender identity and turn freshness before delegating legality to the engine. */
+  #act(
+    seatId: string,
+    handNumber: number,
+    actionSeq: number,
+    action: PlayerAction,
+    source: "host" | "guest" | "bot",
+  ) {
     const state = this.#state;
     const reject = (code: "not-your-turn" | "illegal-action", reason: string) => {
-      this.#onEvent?.({
+      this.#emit({
         ...this.#context(),
         type: "action-rejected",
         handNumber,
@@ -389,6 +428,7 @@ export class HostMatchSession {
     if (
       state === null ||
       state.handNumber !== handNumber ||
+      actionSeq !== this.#actionSeq ||
       state.actingSeatId !== seatId ||
       (source === "guest" && this.#guest(seatId) === undefined)
     ) {
@@ -402,8 +442,9 @@ export class HostMatchSession {
       return reject("illegal-action", error instanceof Error ? error.message : String(error));
     }
     this.#state = next;
+    this.#actionSeq++;
     this.#statusMessage = null;
-    this.#onEvent?.({
+    this.#emit({
       ...this.#context(),
       type: source === "bot" ? "bot-acted" : "action-applied",
       handNumber,
@@ -437,7 +478,7 @@ export class HostMatchSession {
     const seats = this.#seats;
     const { result, handNumber } = state;
     if (result && result !== previous?.result) {
-      this.#onEvent?.({
+      this.#emit({
         ...this.#context(),
         type: "hand-settled",
         handNumber,
@@ -484,10 +525,11 @@ export class HostMatchSession {
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
     });
+    const actionSeq = this.#actionSeq;
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
       const action = decideBotAction(projectTableView(state, bot.id), legalActions, this.#rng);
-      this.#act(bot.id, state.handNumber, action, "bot");
+      this.#act(bot.id, state.handNumber, actionSeq, action, "bot");
     }, delayMs);
   }
 
@@ -495,6 +537,7 @@ export class HostMatchSession {
   #sendTable(state: GameState, guestId: string) {
     void this.#send(guestId, {
       type: "table-state",
+      actionSeq: this.#actionSeq,
       view: projectTableView(state, guestId),
       legalActions: getLegalActions(state, guestId),
       statusMessage: this.#statusMessage,
@@ -519,15 +562,21 @@ export class HostMatchSession {
     this.#timer = undefined;
   }
 
-  #unsubscribe() {
+  /** Preserve any setup failure before the errors from releasing subscriptions. */
+  #unsubscribe(...errors: unknown[]) {
     for (const unsubscribe of this.#unsubscribes.reverse()) {
-      unsubscribe();
+      try {
+        unsubscribe();
+      } catch (error) {
+        errors.push(error);
+      }
     }
     this.#unsubscribes.length = 0;
+    return errors;
   }
 
   /** Lets every guest receive a final notice even when another delivery fails. */
-  async #finishClose() {
+  async #finishClose(errors: unknown[]) {
     await Promise.allSettled(
       this.#seats.filter(isGuest).map(({ id }) =>
         this.#send(id, {
@@ -538,7 +587,6 @@ export class HostMatchSession {
       ),
     );
 
-    const errors: unknown[] = [];
     try {
       await this.#transport.leave();
     } catch (error) {

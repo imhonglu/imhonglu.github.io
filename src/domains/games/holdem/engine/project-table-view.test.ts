@@ -17,6 +17,7 @@ const alice: SeatState = {
   hasFolded: false,
   isAllIn: false,
   hasActed: false,
+  actedAtBet: null,
   isSittingOut: false,
 };
 const bob: SeatState = {

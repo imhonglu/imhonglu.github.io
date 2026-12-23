@@ -1,6 +1,6 @@
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
 import type { HoldemObserver } from "../types/observability.ts";
-import type { LobbySnapshot, P2pNoticeCode } from "../types/p2p-protocol.ts";
+import type { ClientToHostMessage, LobbySnapshot, P2pNoticeCode } from "../types/p2p-protocol.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
 import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
 import { sanitizeDisplayName } from "./sanitize-display-name.ts";
@@ -70,6 +70,8 @@ export class GuestMatchSession {
   readonly #greetedPeers = new Set<string>();
   readonly #unsubscribes: (() => void)[] = [];
   #snapshot: GuestSessionSnapshot;
+  #currentActionSeq: number | null = null;
+  #pendingActionSeq: number | null = null;
   #closing: Promise<void> | undefined;
 
   /**
@@ -99,7 +101,15 @@ export class GuestMatchSession {
     this.#onUpdate(this.#snapshot);
 
     try {
-      this.#unsubscribes.push(transport.onError((error) => this.#reportError(error)));
+      this.#unsubscribes.push(
+        transport.onError((error) => {
+          // Trystero reports delivery failures here and resolves sendTo without a sequence.
+          if (error.code === "send-failed" && error.peerId === this.#snapshot.hostPeerId) {
+            this.#pendingActionSeq = null;
+          }
+          this.#reportError(error);
+        }),
+      );
       this.#unsubscribes.push(
         transport.onMessage((payload, peerId) => this.#receive(payload, peerId)),
       );
@@ -133,11 +143,13 @@ export class GuestMatchSession {
     return this.#snapshot;
   }
 
-  /** Returns whether the action was sent to the host for validation on this turn. */
+  /** Submits at most one pending action for the current table update. */
   submitAction(action: PlayerAction): boolean {
     const { connectionState, hostPeerId, selfPeerId, view } = this.#snapshot;
     if (
       this.#closing !== undefined ||
+      this.#currentActionSeq === null ||
+      this.#pendingActionSeq === this.#currentActionSeq ||
       connectionState !== "connected" ||
       hostPeerId === null ||
       view === null ||
@@ -148,11 +160,17 @@ export class GuestMatchSession {
     }
 
     const { handNumber } = view;
-    const payload = serializeP2pMessage({ type: "action", handNumber, action });
-    void this.#transport.sendTo(hostPeerId, payload);
+    // A synchronous reply may already unlock the next turn before sendTo returns.
+    this.#pendingActionSeq = this.#currentActionSeq;
+    void this.#send(hostPeerId, {
+      type: "action",
+      handNumber,
+      actionSeq: this.#currentActionSeq,
+      action,
+    });
     this.#onEvent?.({
       ...this.#context(),
-      type: "action-applied",
+      type: "action-submitted",
       handNumber,
       seatId: selfPeerId,
       actionType: action.type,
@@ -167,6 +185,8 @@ export class GuestMatchSession {
    * @throws `AggregateError` - If several steps fail, the promise rejects with all errors in order.
    */
   close(): Promise<void> {
+    this.#currentActionSeq = null;
+    this.#pendingActionSeq = null;
     this.#closing ??= this.#close();
     return this.#closing;
   }
@@ -187,8 +207,24 @@ export class GuestMatchSession {
     }
 
     this.#greetedPeers.add(peerId);
-    const payload = serializeP2pMessage({ type: "hello", name: this.#playerName });
-    void this.#transport.sendTo(peerId, payload);
+    void this.#send(peerId, { type: "hello", name: this.#playerName });
+  }
+
+  /** A delayed delivery failure must not unlock a newer turn. */
+  async #send(peerId: string, message: ClientToHostMessage) {
+    try {
+      await this.#transport.sendTo(peerId, serializeP2pMessage(message));
+    } catch (cause) {
+      if (message.type === "action" && this.#pendingActionSeq === message.actionSeq) {
+        this.#pendingActionSeq = null;
+      }
+      this.#reportError({
+        code: "send-failed",
+        peerId,
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      });
+    }
   }
 
   #drop(peerId: string, reason: string) {
@@ -205,7 +241,7 @@ export class GuestMatchSession {
       return;
     }
 
-    const { hostPeerId } = this.#snapshot;
+    const { hostPeerId, roomCode, selfPeerId } = this.#snapshot;
     if (hostPeerId !== null && peerId !== hostPeerId) {
       this.#drop(peerId, "Ignored host message from non-host peer.");
       return;
@@ -214,6 +250,10 @@ export class GuestMatchSession {
     switch (message.type) {
       case "lobby": {
         const { lobby } = message;
+        if (lobby.roomCode !== roomCode) {
+          this.#drop(peerId, "Mismatched roomCode in lobby.");
+          return;
+        }
         if (lobby.hostPeerId !== peerId) {
           this.#drop(peerId, "Mismatched hostPeerId in lobby.");
           return;
@@ -227,6 +267,12 @@ export class GuestMatchSession {
           return;
         }
         const { view, legalActions, statusMessage } = message;
+        if (view.viewerSeatId !== null && view.viewerSeatId !== selfPeerId) {
+          this.#drop(peerId, "Mismatched viewerSeatId in table state.");
+          return;
+        }
+        this.#currentActionSeq = message.actionSeq;
+        this.#pendingActionSeq = null;
         this.#update({ view, legalActions, statusMessage, notice: null });
         return;
       }
@@ -242,6 +288,10 @@ export class GuestMatchSession {
       return;
     }
 
+    if (lobby.status === "waiting") {
+      this.#currentActionSeq = null;
+      this.#pendingActionSeq = null;
+    }
     this.#update({
       lobby,
       hostPeerId: lobby.hostPeerId,
@@ -281,6 +331,7 @@ export class GuestMatchSession {
       case "not-your-turn":
       case "illegal-action": {
         const { view, selfPeerId } = this.#snapshot;
+        this.#pendingActionSeq = null;
         this.#update({ notice });
         this.#onEvent?.({
           ...this.#context(),
@@ -295,6 +346,8 @@ export class GuestMatchSession {
   }
 
   #disconnect(hostPeerId: string, reason: string) {
+    this.#currentActionSeq = null;
+    this.#pendingActionSeq = null;
     this.#update({
       connectionState: "host-disconnected",
       notice: { code: "host-closed", message: reason },

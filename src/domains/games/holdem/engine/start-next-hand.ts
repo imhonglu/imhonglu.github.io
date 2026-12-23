@@ -1,7 +1,10 @@
 // cspell:words preflop
 import type { GameState } from "../types/game.ts";
+import { advanceHand } from "./advance-hand.ts";
+import { canSeatAct } from "./can-seat-act.ts";
+import { clockwiseSeats } from "./clockwise-seats.ts";
 import { createDeck } from "./create-deck.ts";
-import { advanceHand, canSeatAct, clockwiseSeats, isSeatActive } from "./hand-progression.ts";
+import { isSeatActive } from "./is-seat-active.ts";
 import { shuffleDeck } from "./shuffle-deck.ts";
 
 /**
@@ -42,6 +45,7 @@ export function startNextHand(state: GameState, rng: () => number = Math.random)
       hasFolded: seat.isSittingOut,
       isAllIn: chips > 0 && chips === seat.stack,
       hasActed: false,
+      actedAtBet: null,
     };
   });
 
