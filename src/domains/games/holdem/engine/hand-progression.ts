@@ -31,7 +31,7 @@ export function canSeatAct(seat: SeatState) {
 }
 
 /** Identifies the last player with chips who has not left the table. */
-function matchWinner(seats: readonly SeatState[]) {
+export function matchWinner(seats: readonly SeatState[]) {
   const active = seats.filter(isSeatActive);
   return active.length === 1 ? (active[0]?.id ?? null) : null;
 }

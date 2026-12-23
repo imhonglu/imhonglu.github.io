@@ -5,9 +5,58 @@ import type { HandCategory } from "../types/hand-rank.ts";
 /** Languages supported by the table. */
 type HoldemLocale = "ko" | "en";
 
+/** Mode controls, room setup and multiplayer session messages. */
+export interface HoldemP2pLabels {
+  readonly soloMode: string;
+  readonly p2pMode: string;
+  readonly modeSwitch: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly nickname: string;
+  readonly nicknamePlaceholder: string;
+  readonly createRoom: string;
+  readonly joinRoom: string;
+  readonly roomCode: string;
+  readonly roomCodePlaceholder: string;
+  readonly copyInvite: string;
+  readonly copied: string;
+  readonly inviteUrl: string;
+  readonly roleHost: string;
+  readonly roleGuest: string;
+  readonly youBadge: string;
+  readonly botBadge: string;
+  readonly seatsHeading: string;
+  readonly addBot: string;
+  readonly removeBot: string;
+  readonly startMatch: string;
+  readonly needMorePlayers: string;
+  readonly waitingForHost: string;
+  readonly waitingForNextHand: string;
+  readonly connecting: string;
+  readonly searchingHost: string;
+  readonly leaveRoom: string;
+  readonly returnToLobby: string;
+  readonly backToSetup: string;
+  readonly backToSolo: string;
+  readonly invalidRoomCode: string;
+  readonly connectFailed: string;
+  readonly diagnosticsTitle: string;
+  readonly diagnosticsEmpty: string;
+  readonly peerConnectWarning: string;
+  readonly relayWarning: string;
+  readonly sendWarning: string;
+  readonly actionRejectedNotice: string;
+  readonly notYourTurnNotice: string;
+  readonly hostDisconnected: string;
+  readonly roomFull: string;
+  readonly matchInProgress: string;
+  readonly trustNotice: string;
+}
+
 /** Table copy shared by local and multiplayer games. */
 export interface HoldemLabels {
   readonly locale: HoldemLocale;
+  readonly p2p: HoldemP2pLabels;
   readonly categories: Readonly<Record<HandCategory, string>>;
   readonly streets: Readonly<Record<Street, string>>;
   readonly actions: Readonly<Record<PlayerAction["type"], string>>;
@@ -52,6 +101,54 @@ const labels = {
   en: {
     ...controls,
     locale: "en",
+    p2p: {
+      soloMode: "Solo",
+      p2pMode: "P2P Room",
+      modeSwitch: "Game mode",
+      title: "Serverless P2P Room",
+      subtitle: "Play 2-6 player Hold'em over WebRTC without a backend server.",
+      nickname: "Nickname",
+      nicknamePlaceholder: "Player",
+      createRoom: "Create Room",
+      joinRoom: "Join Room",
+      roomCode: "Room Code",
+      roomCodePlaceholder: "PLAY23",
+      copyInvite: "Copy Link",
+      copied: "Copied",
+      inviteUrl: "Invite Link",
+      roleHost: "Host",
+      roleGuest: "Guest",
+      youBadge: "You",
+      botBadge: "Bot",
+      seatsHeading: "Seated Players",
+      addBot: "+ Bot",
+      removeBot: "- Bot",
+      startMatch: "Start Match",
+      needMorePlayers: "At least 2 players are needed to start.",
+      waitingForHost: "Waiting for host to start the match...",
+      waitingForNextHand: "Waiting for host to deal next hand...",
+      connecting: "Connecting to room...",
+      searchingHost: "Connected to room. Waiting for host...",
+      leaveRoom: "Leave Room",
+      returnToLobby: "Lobby",
+      backToSetup: "Back to Room Setup",
+      backToSolo: "Switch to Solo",
+      invalidRoomCode: "Enter a 4-16 character room code (A-Z, 0-9).",
+      connectFailed: "Could not connect to the room. Please try again.",
+      diagnosticsTitle: "Connection diagnostics",
+      diagnosticsEmpty: "No room events yet.",
+      peerConnectWarning:
+        "WebRTC peer connection failed. Strict NAT or firewall rules may be blocking direct traffic.",
+      relayWarning: "A signaling relay failed to respond. Retrying on remaining relays.",
+      sendWarning: "Failed to deliver an update to a peer.",
+      actionRejectedNotice: "Host rejected that action.",
+      notYourTurnNotice: "Wait for your turn before acting.",
+      hostDisconnected: "Host disconnected. The match has ended.",
+      roomFull: "This room is already full (max 6 players).",
+      matchInProgress: "A match is already in progress in this room.",
+      trustNotice:
+        "Friendly P2P table: the host deals cards locally (not for real-money play). Strict corporate/mobile NAT firewalls may block WebRTC.",
+    },
     categories: {
       "high-card": "High Card",
       "one-pair": "One Pair",
@@ -103,6 +200,54 @@ const labels = {
   ko: {
     ...controls,
     locale: "ko",
+    p2p: {
+      soloMode: "솔로",
+      p2pMode: "P2P 방",
+      modeSwitch: "게임 모드",
+      title: "서버리스 P2P 방",
+      subtitle: "별도 서버 없이 WebRTC로 2~6인 홀덤을 플레이합니다.",
+      nickname: "닉네임",
+      nicknamePlaceholder: "플레이어",
+      createRoom: "방 만들기",
+      joinRoom: "방 참가",
+      roomCode: "방 코드",
+      roomCodePlaceholder: "PLAY23",
+      copyInvite: "링크 복사",
+      copied: "복사됨",
+      inviteUrl: "초대 링크",
+      roleHost: "호스트",
+      roleGuest: "게스트",
+      youBadge: "나",
+      botBadge: "봇",
+      seatsHeading: "참가자",
+      addBot: "+ 봇 추가",
+      removeBot: "- 봇 제거",
+      startMatch: "매치 시작",
+      needMorePlayers: "시작하려면 최소 2명이 필요합니다.",
+      waitingForHost: "호스트가 매치를 시작할 때까지 기다리는 중...",
+      waitingForNextHand: "호스트가 다음 핸드를 시작할 때까지 기다리는 중...",
+      connecting: "방에 연결하는 중...",
+      searchingHost: "방에 연결했습니다. 호스트를 찾는 중...",
+      leaveRoom: "방 나가기",
+      returnToLobby: "로비로",
+      backToSetup: "방 설정으로",
+      backToSolo: "솔로로 전환",
+      invalidRoomCode: "4~16자의 영문이나 숫자로 방 코드를 입력하세요.",
+      connectFailed: "방에 연결하지 못했습니다. 다시 시도해 주세요.",
+      diagnosticsTitle: "연결 진단",
+      diagnosticsEmpty: "아직 기록된 방 이벤트가 없습니다.",
+      peerConnectWarning:
+        "WebRTC 피어 연결에 실패했습니다. 사내나 모바일 NAT 방화벽이 직접 연결을 막을 수 있습니다.",
+      relayWarning: "일부 시그널링 릴레이가 응답하지 않았습니다. 남은 릴레이로 연결을 이어갑니다.",
+      sendWarning: "상대 피어에 상태를 전송하지 못했습니다.",
+      actionRejectedNotice: "호스트가 요청한 액션을 거부했습니다.",
+      notYourTurnNotice: "내 차례가 될 때까지 기다려 주세요.",
+      hostDisconnected: "호스트 연결이 끊어져 매치가 끝났습니다.",
+      roomFull: "방 정원(최대 6명)이 가득 찼습니다.",
+      matchInProgress: "이미 시작된 매치에는 참가할 수 없습니다.",
+      trustNotice:
+        "친선용 P2P 테이블로 현금 베팅에는 적합하지 않습니다. 카드는 호스트 브라우저에서 배분하며, 사내나 모바일 환경의 엄격한 NAT 방화벽에서는 WebRTC 연결이 제한될 수 있습니다.",
+    },
     categories: {
       "high-card": "하이 카드",
       "one-pair": "원 페어",

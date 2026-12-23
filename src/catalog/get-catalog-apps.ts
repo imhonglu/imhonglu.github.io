@@ -24,10 +24,10 @@ const CATALOG_APPS: readonly CatalogApp[] = [
     locales: ["ko", "en"],
     title: { ko: "Texas Hold'em", en: "Texas Hold'em" },
     summary: {
-      ko: "2~6인 노리밋 텍사스 홀덤 - AI 솔로 대전",
-      en: "2-to-6 player No-Limit Texas Hold'em with side pots and AI",
+      ko: "2~6인 노리밋 텍사스 홀덤 - AI 솔로 대전과 서버리스 WebRTC P2P 방",
+      en: "2-to-6 player No-Limit Texas Hold'em with AI solo play and serverless WebRTC P2P rooms",
     },
-    tags: ["TypeScript", "Poker", "AI"],
+    tags: ["TypeScript", "Poker", "AI", "WebRTC", "P2P"],
   },
 ];
 
