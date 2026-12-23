@@ -370,10 +370,16 @@ export class HoldemP2pController {
     if (this.#mode === mode) {
       return;
     }
+    this.#ui.cancelPendingAudio();
     this.#mode = mode;
     this.#solo.setAttribute("aria-pressed", String(mode === "solo"));
     this.#p2p.setAttribute("aria-pressed", String(mode === "p2p"));
-    this.#leaveRoom();
+    if (mode === "solo") {
+      this.#reset();
+      this.#ui.getStageOverlaySlot().replaceChildren();
+    } else {
+      this.#showSetup();
+    }
     this.#onModeChange(mode);
   }
 
@@ -402,12 +408,12 @@ export class HoldemP2pController {
   }
 
   #leaveRoom() {
-    this.#reset();
-    if (this.#mode === "solo") {
-      this.#ui.getStageOverlaySlot().replaceChildren();
-    } else {
-      this.#showSetup();
+    if (this.#mode !== "p2p") {
+      return;
     }
+    this.#ui.cancelPendingAudio();
+    this.#reset();
+    this.#showSetup();
   }
 
   #showCard(card: HTMLElement, status: string, alert: string) {
@@ -529,6 +535,7 @@ export class HoldemP2pController {
     const isHost = guest === null;
     const notice = guest?.notice?.code;
     if (guest?.connectionState === "host-disconnected" || guest?.connectionState === "rejected") {
+      this.#ui.cancelPendingAudio();
       this.#bar.remove();
       const message =
         notice === "room-full"
@@ -545,12 +552,16 @@ export class HoldemP2pController {
     if (this.#bar.parentElement === null) {
       this.#ui.getToolbarExtraSlot().append(this.#bar);
     }
+    const isPlaying = this.#details.parentElement === this.#bar;
     if (view === null || legalActions === null) {
+      if (isPlaying) {
+        this.#ui.cancelPendingAudio();
+      }
       this.#renderLobby(snapshot, isHost, alert);
       return;
     }
 
-    if (this.#details.parentElement !== this.#bar) {
+    if (isPlaying === false) {
       this.#ui.getStageOverlaySlot().replaceChildren();
       this.#return.hidden = isHost === false;
       this.#bar.replaceChildren(
@@ -574,6 +585,7 @@ export class HoldemP2pController {
       .join(" ");
     this.#ui.render(view, legalActions, {
       showSoloControls: false,
+      forceNewHand: isPlaying === false,
       canAdvanceHand: isHost,
       canStartNewMatch: false,
       statusMessage: snapshot.statusMessage,

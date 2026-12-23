@@ -41,12 +41,20 @@ function isViewerTurn(view: SeatTableView): boolean {
   );
 }
 
+/** Controls continuity between consecutive table views. */
+export interface DescribeTableTransitionOptions {
+  /** Ignore the previous match even when the first hand has identical metadata. */
+  readonly forceNewHand?: boolean;
+}
+
 /** Compares public snapshots without replaying actions from a different hand or viewer. */
 export function describeTableTransition(
-  previous: SeatTableView | null,
+  previousView: SeatTableView | null,
   current: SeatTableView,
   profile: HoldemPacingProfile,
+  options?: DescribeTableTransitionOptions,
 ): TableTransition {
+  const previous = options?.forceNewHand === true ? null : previousView;
   const boardCount = current.communityCards.length;
   const isSameHand =
     previous !== null &&

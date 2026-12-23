@@ -5,7 +5,7 @@ import {
   type HoldemSpeed,
 } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
-import { isHoldemSpeed } from "../engine/resolve-bot-delay.ts";
+import { isHoldemSpeed } from "../engine/is-holdem-speed.ts";
 import type { SoloSeatCount } from "../engine/solo-match-session.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
@@ -81,6 +81,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
   let wasPaused = false;
+  let pendingNewMatch = false;
 
   function activeSession() {
     return p2p?.getMode() === "p2p" ? p2p : solo;
@@ -88,7 +89,12 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
 
   function newSoloMatch(count?: SoloSeatCount) {
     if (p2p?.getMode() === "solo") {
-      solo?.newMatch(count);
+      pendingNewMatch = true;
+      try {
+        solo?.newMatch(count);
+      } finally {
+        pendingNewMatch = false;
+      }
     }
   }
 
@@ -152,12 +158,18 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         onEvent?.(event);
       },
       onUpdate: ({ view, legalActions, isPaused }) => {
-        // Hide solo controls on pause, then keep speed updates from replacing the P2P table.
+        const forceNewHand = pendingNewMatch;
+        pendingNewMatch = false;
         if (isPaused && wasPaused) {
           return;
         }
+        const modeChanged = isPaused !== wasPaused;
         wasPaused = isPaused;
-        ui.render(view, legalActions, { showSoloControls: isPaused === false });
+        ui.render(view, legalActions, {
+          showSoloControls: isPaused === false,
+          forceNewHand,
+          suppressTransition: modeChanged,
+        });
       },
     });
     p2p = new HoldemP2pController({

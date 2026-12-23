@@ -45,6 +45,29 @@ describe("describeTableTransition", () => {
     });
   });
 
+  it("resets on New Match before any action in hand one without comparing balances", () => {
+    const restarted = {
+      ...opening,
+      pot: opening.pot + 2,
+      seats: opening.seats.map((seat) => ({ ...seat, stack: seat.stack - 1 })),
+    };
+
+    expect(
+      describeTableTransition(opening, restarted, normal, { forceNewHand: true }),
+    ).toMatchObject({
+      isNewHand: true,
+      isSameHand: false,
+      potChanged: false,
+      changedStackSeatIds: [],
+    });
+  });
+
+  it("treats a forced hand as the first view even when the result was already visible", () => {
+    expect(describeTableTransition(showdown, showdown, normal, { forceNewHand: true })).toEqual(
+      describeTableTransition(null, showdown, normal),
+    );
+  });
+
   it("staggers the flop but reveals a lone turn or river immediately", () => {
     expect(describeTableTransition(called, flop, normal)).toMatchObject({
       dealtBoardCards: [
