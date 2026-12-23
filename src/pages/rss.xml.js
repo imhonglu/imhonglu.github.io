@@ -1,22 +1,19 @@
 import rss from "@astrojs/rss";
 import { getCollection } from "astro:content";
 
-import {
-  isPublishedBlogPost,
-  isSupportedBlogPost,
-} from "../domains/blog/utils/get-localized-blog-posts";
+import { isPublishedBlogPost } from "../domains/blog/utils/is-published-blog-post";
+import { isSupportedBlogPost } from "../domains/blog/utils/is-supported-blog-post";
+import { sortBlogPosts } from "../domains/blog/utils/sort-blog-posts";
 import { useTranslations } from "../i18n/utils/use-translations";
 
 /** @param {{ site: URL }} context */
 export async function GET(context) {
   const now = new Date();
-  const posts = (await getCollection("blog"))
-    .filter((post) => isSupportedBlogPost(post) && isPublishedBlogPost(post, now))
-    .sort(
-      (a, b) =>
-        (b.data.publishedAt ?? b.data.createdAt).valueOf() -
-        (a.data.publishedAt ?? a.data.createdAt).valueOf(),
-    );
+  const posts = sortBlogPosts(
+    (await getCollection("blog")).filter(
+      (post) => isSupportedBlogPost(post) && isPublishedBlogPost(post, now),
+    ),
+  );
   const t = useTranslations("en");
 
   return rss({

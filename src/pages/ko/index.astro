@@ -1,12 +1,8 @@
 ---
-import { getLocalizedBlogPosts } from "../../domains/blog/utils/get-localized-blog-posts";
+import { getHomeWritingItems } from "../../domains/blog/utils/get-home-writing-items";
 import HomeIndex from "../../shell/layouts/home-index.astro";
 
-const writingItems = (await getLocalizedBlogPosts("ko")).slice(0, 5).map((post) => ({
-  href: `/${post.id}/`,
-  title: post.data.title,
-  date: post.data.publishedAt ?? post.data.createdAt,
-}));
+const writingItems = await getHomeWritingItems("ko");
 ---
 
 <HomeIndex {writingItems} />
