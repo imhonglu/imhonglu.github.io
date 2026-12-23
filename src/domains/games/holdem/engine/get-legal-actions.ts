@@ -1,4 +1,5 @@
 import type { GameState, LegalActions, SeatId } from "../types/game.ts";
+import { canSeatAct } from "./can-seat-act.ts";
 
 /** Returns the chips needed to call and the legal street totals for the acting seat. */
 export function getLegalActions(state: GameState, seatId?: SeatId): LegalActions {
@@ -8,7 +9,7 @@ export function getLegalActions(state: GameState, seatId?: SeatId): LegalActions
       ? state.seats.find(({ id }) => id === targetSeatId)
       : undefined;
 
-  if (seat === undefined || seat.hasFolded || seat.isAllIn || seat.isSittingOut) {
+  if (seat === undefined || !canSeatAct(seat)) {
     return {
       canFold: false,
       canCheck: false,
@@ -23,8 +24,17 @@ export function getLegalActions(state: GameState, seatId?: SeatId): LegalActions
 
   const toCall = Math.max(0, state.currentBet - seat.streetBet);
   const maxBetTo = seat.streetBet + seat.stack;
-  const canBet = state.currentBet === 0 && seat.stack > 0;
-  const canRaise = state.currentBet > 0 && seat.stack > toCall && !seat.hasActed;
+  const hasCallableOpponent = state.seats.some(
+    (other) => other.id !== seat.id && canSeatAct(other) && other.stack > 0,
+  );
+  const isBettingReopened =
+    seat.actedAtBet === null || state.currentBet - seat.actedAtBet >= state.minRaiseIncrement;
+  const canBet = state.currentBet === 0 && seat.stack > 0 && hasCallableOpponent;
+  const canRaise =
+    state.currentBet > 0 && seat.stack > toCall && hasCallableOpponent && isBettingReopened;
+  const canAllIn =
+    seat.stack > 0 && (seat.stack <= toCall || (hasCallableOpponent && isBettingReopened));
+
   let minBetTo = 0;
   if (canBet) {
     minBetTo = Math.min(maxBetTo, state.config.bigBlind);
@@ -40,6 +50,6 @@ export function getLegalActions(state: GameState, seatId?: SeatId): LegalActions
     canRaise,
     minBetTo,
     maxBetTo,
-    canAllIn: seat.stack > 0 && (!seat.hasActed || seat.stack <= toCall),
+    canAllIn,
   };
 }
