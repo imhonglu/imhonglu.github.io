@@ -1,4 +1,6 @@
-// cspell:words holdem
+// cspell:words holdem preflop
+import { DEFAULT_HOLDEM_SPEED } from "../constants/pacing.ts";
+import type { HoldemSpeed } from "../constants/pacing.ts";
 import type {
   GameState,
   LegalActions,
@@ -14,6 +16,7 @@ import { createMatch } from "./create-match.ts";
 import { decideBotAction } from "./decide-bot-action.ts";
 import { getLegalActions } from "./get-legal-actions.ts";
 import { projectTableView } from "./project-table-view.ts";
+import { resolveBotDelay } from "./resolve-bot-delay.ts";
 import { startNextHand } from "./start-next-hand.ts";
 
 /** The human seat in every solo match. */
@@ -25,6 +28,7 @@ export type SoloSeatCount = 2 | 4 | 6;
 /** The player's view and available decisions at one point in the session. */
 export interface SoloSessionSnapshot {
   readonly seatCount: SoloSeatCount;
+  readonly speed: HoldemSpeed;
   readonly view: SeatTableView;
   readonly legalActions: LegalActions;
   readonly isPaused: boolean;
@@ -40,13 +44,15 @@ export interface SoloMatchSessionOptions {
   readonly initialSeatCount?: SoloSeatCount;
   readonly config?: Partial<MatchConfig>;
   /**
-   * Delay in milliseconds before each bot decision.
+   * Initial pacing preset, retained across hands and matches.
    *
-   * @defaultValue `350`
+   * @defaultValue `"normal"`
    */
+  readonly initialSpeed?: HoldemSpeed;
+  /** Fixed delay in milliseconds overriding the pacing preset for every bot turn. */
   readonly botDelayMs?: number;
   /**
-   * Random number generator for dealing cards and choosing bot actions.
+   * Random number generator for dealing cards, pacing and choosing bot actions.
    *
    * @defaultValue `Math.random`
    */
@@ -65,11 +71,13 @@ export interface SoloMatchSessionOptions {
 export class SoloMatchSession {
   #state: GameState;
   #seatCount: SoloSeatCount;
+  #speed: HoldemSpeed;
+  #pendingStreetBeat = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #paused = false;
   #disposed = false;
   readonly #config: Partial<MatchConfig> | undefined;
-  readonly #botDelayMs: number;
+  readonly #botDelayMs: number | undefined;
   readonly #rng: () => number;
   readonly #now: () => number;
   readonly #onUpdate: SoloMatchSessionOptions["onUpdate"];
@@ -79,7 +87,8 @@ export class SoloMatchSession {
   constructor(options: SoloMatchSessionOptions = {}) {
     this.#seatCount = options.initialSeatCount ?? 2;
     this.#config = options.config;
-    this.#botDelayMs = options.botDelayMs ?? 350;
+    this.#speed = options.initialSpeed ?? DEFAULT_HOLDEM_SPEED;
+    this.#botDelayMs = options.botDelayMs;
     this.#rng = options.rng ?? Math.random;
     this.#now = options.now ?? Date.now;
     this.#onUpdate = options.onUpdate;
@@ -92,6 +101,7 @@ export class SoloMatchSession {
   getSnapshot(): SoloSessionSnapshot {
     return {
       seatCount: this.#seatCount,
+      speed: this.#speed,
       view: projectTableView(this.#state, SOLO_PLAYER_ID),
       legalActions: getLegalActions(this.#state, SOLO_PLAYER_ID),
       isPaused: this.#paused,
@@ -119,6 +129,7 @@ export class SoloMatchSession {
     }
 
     this.#state = startNextHand(this.#state, this.#rng);
+    this.#pendingStreetBeat = false;
     this.#publishHand();
     return true;
   }
@@ -135,6 +146,19 @@ export class SoloMatchSession {
     this.#state = state;
     this.#publishMatchStart();
     return true;
+  }
+
+  /** Restarts a pending bot delay at the new speed without republishing the table. */
+  setSpeed(speed: HoldemSpeed): void {
+    if (this.#disposed || this.#speed === speed) {
+      return;
+    }
+
+    this.#speed = speed;
+    if (this.#timer !== undefined) {
+      this.#cancelTimer();
+      this.#scheduleBot();
+    }
   }
 
   /** Suspends play or resumes with a full delay for the pending bot turn. */
@@ -170,7 +194,9 @@ export class SoloMatchSession {
     return createMatch(seats, this.#config, this.#rng);
   }
 
+  /** Announces a fresh deal without carrying over a previous board pause. */
   #publishMatchStart() {
+    this.#pendingStreetBeat = false;
     this.#onEvent?.({
       type: "match-started",
       scope: "solo",
@@ -184,7 +210,7 @@ export class SoloMatchSession {
   /** Lets the engine validate turn ownership and retains the original rejection reason. */
   #applyAction(seatId: SeatId, action: PlayerAction): boolean {
     const isPlayer = seatId === SOLO_PLAYER_ID;
-    const { handNumber } = this.#state;
+    const { handNumber, street: previousStreet } = this.#state;
     try {
       this.#state = applyAction(this.#state, action, seatId);
     } catch (error) {
@@ -204,6 +230,8 @@ export class SoloMatchSession {
       return false;
     }
 
+    this.#pendingStreetBeat =
+      this.#state.street !== previousStreet && this.#state.street !== "preflop";
     this.#onEvent?.({
       type: isPlayer ? "action-applied" : "bot-acted",
       scope: "solo",
@@ -236,7 +264,11 @@ export class SoloMatchSession {
   /** Publishes the player view before scheduling the acting bot's decision. */
   #update() {
     this.#onUpdate?.(this.getSnapshot());
+    this.#scheduleBot();
+  }
 
+  /** Preserves the board pause until the first action on the new street. */
+  #scheduleBot() {
     const state = this.#state;
     const { actingSeatId } = state;
     if (
@@ -249,15 +281,24 @@ export class SoloMatchSession {
       return;
     }
 
+    const legalActions = getLegalActions(state);
+    const delayMs = resolveBotDelay({
+      state,
+      legalActions,
+      speed: this.#speed,
+      isNewStreet: this.#pendingStreetBeat,
+      explicitDelayMs: this.#botDelayMs,
+      rng: this.#rng,
+    });
     this.#timer = setTimeout(() => {
       this.#timer = undefined;
       const action = decideBotAction(
         projectTableView(state, actingSeatId),
-        getLegalActions(state),
+        legalActions,
         this.#rng,
       );
       this.#applyAction(actingSeatId, action);
-    }, this.#botDelayMs);
+    }, delayMs);
   }
 
   #cancelTimer() {

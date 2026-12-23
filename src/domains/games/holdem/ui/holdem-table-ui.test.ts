@@ -1,7 +1,14 @@
+// Load the CSS module declarations for standalone UI checks before Astro generates its types.
+/// <reference types="astro/client" />
 // @vitest-environment happy-dom
-// cspell:words allin
+// cspell:words allin preflop
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
+import type { HoldemSpeed } from "../constants/pacing.ts";
+import { applyAction } from "../engine/apply-action.ts";
+import { createMatch } from "../engine/create-match.ts";
+import { projectTableView } from "../engine/project-table-view.ts";
 import type { LegalActions, PlayerAction, PublicSeatView, SeatTableView } from "../types/game.ts";
 import { HoldemTableUi } from "./holdem-table-ui.ts";
 
@@ -104,8 +111,29 @@ const betting: LegalActions = {
   minBetTo: 20,
 };
 
+function mockSound() {
+  let muted = false;
+  return {
+    isMuted: vi.fn<HoldemSoundPlayer["isMuted"]>(() => muted),
+    setMuted: vi.fn<HoldemSoundPlayer["setMuted"]>((value) => {
+      muted = value;
+    }),
+    cancelPending: vi.fn<HoldemSoundPlayer["cancelPending"]>(),
+    unlock: vi.fn<HoldemSoundPlayer["unlock"]>(),
+    playShuffle: vi.fn<HoldemSoundPlayer["playShuffle"]>(),
+    playDeal: vi.fn<HoldemSoundPlayer["playDeal"]>(),
+    playCheck: vi.fn<HoldemSoundPlayer["playCheck"]>(),
+    playFold: vi.fn<HoldemSoundPlayer["playFold"]>(),
+    playChips: vi.fn<HoldemSoundPlayer["playChips"]>(),
+    playTurnCue: vi.fn<HoldemSoundPlayer["playTurnCue"]>(),
+    playShowdown: vi.fn<HoldemSoundPlayer["playShowdown"]>(),
+    playUiClick: vi.fn<HoldemSoundPlayer["playUiClick"]>(),
+    dispose: vi.fn<HoldemSoundPlayer["dispose"]>(),
+  } satisfies HoldemSoundPlayer;
+}
+
 /** Each table owns a window listener and a connected container for focus tests. */
-function mountTable() {
+function mountTable(sound?: HoldemSoundPlayer) {
   const container = document.createElement("div");
   document.body.append(container);
   onTestFinished(() => container.remove());
@@ -114,9 +142,12 @@ function mountTable() {
   const onNextHand = vi.fn<() => void>();
   const onNewMatch = vi.fn<() => void>();
   const onSeatCountChange = vi.fn<(count: 2 | 4 | 6) => void>();
+  const onSpeedChange = vi.fn<(speed: HoldemSpeed) => void>();
+  const onMuteChange = vi.fn<(muted: boolean) => void>();
   const ui = new HoldemTableUi(container, {
     initialSeatCount: 4,
-    callbacks: { onAction, onNextHand, onNewMatch, onSeatCountChange },
+    sound,
+    callbacks: { onAction, onNextHand, onNewMatch, onSeatCountChange, onSpeedChange, onMuteChange },
   });
   onTestFinished(() => ui.dispose());
 
@@ -128,7 +159,17 @@ function mountTable() {
     throw new Error(`Missing button: ${name}`);
   }
 
-  return { ui, container, button, onAction, onNextHand, onNewMatch, onSeatCountChange };
+  return {
+    ui,
+    container,
+    button,
+    onAction,
+    onNextHand,
+    onNewMatch,
+    onSeatCountChange,
+    onSpeedChange,
+    onMuteChange,
+  };
 }
 
 function press(key: string) {
@@ -138,6 +179,344 @@ function press(key: string) {
 }
 
 describe("HoldemTableUi", () => {
+  it("keeps speed and sound controls in sync without echoing programmatic changes", () => {
+    const sound = mockSound();
+    const { ui, container, button, onSpeedChange, onMuteChange } = mountTable(sound);
+    ui.render(opening, betting);
+    expect(container.querySelectorAll("input")).toHaveLength(1);
+    expect(
+      container.querySelector('[data-testid="holdem-speed"]')?.getAttribute("aria-label"),
+    ).toBe("Speed");
+    expect(button("speed-normal").getAttribute("aria-pressed")).toBe("true");
+    for (const speed of ["slow", "normal", "fast"]) {
+      button(`speed-${speed}`).click();
+      expect(container.querySelector(".holdem-app")?.getAttribute("data-speed")).toBe(speed);
+      expect(container.querySelectorAll('.holdem-speed [aria-pressed="true"]')).toHaveLength(1);
+      expect(button(`speed-${speed}`).getAttribute("aria-pressed")).toBe("true");
+    }
+    expect(onSpeedChange.mock.calls).toEqual([["slow"], ["normal"], ["fast"]]);
+    expect(sound.playUiClick).toHaveBeenCalledTimes(3);
+
+    const toggle = button("sound-toggle");
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.textContent).toBe("Sound on");
+    expect(toggle.querySelector(".holdem-sound-icon")?.getAttribute("aria-hidden")).toBe("true");
+    const icon = toggle.querySelector(".holdem-sound-icon svg")?.outerHTML;
+    expect(icon).toBeDefined();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    toggle.click();
+    expect(sound.isMuted()).toBe(true);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.textContent).toBe("Muted");
+    expect(toggle.querySelector(".holdem-sound-icon svg")?.outerHTML).not.toBe(icon);
+    expect(sound.playUiClick).toHaveBeenCalledTimes(3);
+    expect(press("M")).toBe(true);
+    expect(sound.isMuted()).toBe(false);
+    expect(toggle.textContent).toBe("Sound on");
+    expect(sound.playUiClick).toHaveBeenCalledTimes(4);
+    expect(sound.unlock).toHaveBeenCalledTimes(4);
+    ui.setSpeed("slow");
+    ui.setMuted(true);
+    expect(button("speed-slow").getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.textContent).toBe("Muted");
+    expect(onSpeedChange).toHaveBeenCalledTimes(3);
+    expect(onMuteChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("unlocks on table gestures and acknowledges sizing and match controls", () => {
+    const sound = mockSound();
+    const { ui, button } = mountTable(sound);
+    ui.render(opening, betting);
+    button("quick-half").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    button("quick-half").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true }));
+    expect(sound.unlock).toHaveBeenCalledTimes(2);
+    for (const name of ["quick-half", "quick-pot", "quick-max", "new-match", "seat-count-2"]) {
+      button(name).click();
+    }
+    ui.render(finished, raising);
+    button("next-hand").click();
+    expect(sound.playUiClick).toHaveBeenCalledTimes(6);
+    expect(sound.unlock).toHaveBeenCalledTimes(8);
+  });
+
+  it("deals the first view silently and only cues fresh actions, cards and turns", () => {
+    const sound = mockSound();
+    const { ui, container } = mountTable(sound);
+    ui.render(opening, betting);
+    expect(container.querySelectorAll(".holdem-hole .holdem-card--dealt")).toHaveLength(4);
+    expect(
+      container
+        .querySelector<HTMLElement>(".holdem-player .holdem-card:nth-child(2)")
+        ?.style.getPropertyValue("--deal-delay"),
+    ).toBe("80ms");
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    expect(sound.playDeal).not.toHaveBeenCalled();
+    expect(sound.playTurnCue).not.toHaveBeenCalled();
+    expect(sound.playCheck).not.toHaveBeenCalled();
+    expect(sound.playUiClick).not.toHaveBeenCalled();
+
+    const checking: SeatTableView = {
+      ...opening,
+      actingSeatId: "B",
+      log: [
+        ...opening.log,
+        {
+          street: "flop",
+          actorId: "A",
+          actorName: "Alice",
+          action: { type: "check" },
+          chipsDelta: 0,
+        },
+      ],
+    };
+    ui.render(checking, betting);
+    expect(sound.playCheck).toHaveBeenCalledOnce();
+    const thinking = container.querySelector(".holdem-seat--thinking .holdem-thinking");
+    expect(thinking?.hasAttribute("aria-label")).toBe(false);
+    expect(thinking?.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(3);
+    expect(thinking?.querySelector(".holdem-sr-only:last-child")?.textContent).toBe("Thinking");
+    expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(container.querySelector(".holdem-seat--acted .holdem-callout")?.textContent).toBe(
+      "Check",
+    );
+    expect(container.querySelector(".holdem-card--dealt")).toBeNull();
+
+    const bet = { ...facingBet, log: [...checking.log, ...facingBet.log] };
+    ui.render(bet, raising);
+    expect(sound.playChips).toHaveBeenCalledWith("bet");
+    expect(sound.playTurnCue).toHaveBeenCalledOnce();
+    expect(container.querySelector(".holdem-thinking")).toBeNull();
+    expect(container.querySelector(".holdem-pot--pulse")).not.toBeNull();
+    expect(container.querySelector(".holdem-opponents .holdem-stack--changed")?.textContent).toBe(
+      "900",
+    );
+    expect(container.querySelector('[data-testid="holdem-action-callout"]')?.textContent).toBe(
+      "Bet 40",
+    );
+    expect(
+      container.querySelector(".holdem-entry--latest:first-child .holdem-decision")?.textContent,
+    ).toBe("Bet 40");
+    ui.render(bet, raising);
+    expect(sound.playChips).toHaveBeenCalledOnce();
+    expect(sound.playTurnCue).toHaveBeenCalledOnce();
+    expect(
+      container.querySelector(".holdem-callout, .holdem-entry--latest, .holdem-pot--pulse"),
+    ).toBeNull();
+
+    ui.render(
+      {
+        ...bet,
+        log: [
+          ...bet.log,
+          {
+            street: "flop",
+            actorId: "A",
+            actorName: "Alice",
+            action: { type: "raise", amount: 80 },
+            chipsDelta: 40,
+          },
+        ],
+      },
+      raising,
+    );
+    expect(sound.playChips.mock.calls).toEqual([["bet"], ["bet"]]);
+    expect(container.querySelector(".holdem-callout")?.textContent).toBe("Raise 80");
+    ui.setSpeed("fast");
+    ui.render({ ...opening, handNumber: 2, communityCards: [], log: [] }, betting);
+    expect(sound.playShuffle).toHaveBeenCalledOnce();
+    expect(sound.playDeal.mock.calls).toEqual([[2, 65, 120]]);
+  });
+
+  it.each([
+    { handNumber: 2, forceNewHand: false },
+    { handNumber: 1, forceNewHand: true },
+  ])("cancels pending cues before shuffling hand #$handNumber", ({ handNumber, forceNewHand }) => {
+    const sound = mockSound();
+    const { ui } = mountTable(sound);
+    ui.render(opening, betting);
+    sound.cancelPending.mockClear();
+    ui.render(facingBet, raising);
+    expect(sound.cancelPending).not.toHaveBeenCalled();
+
+    ui.render({ ...facingBet, handNumber }, raising, { forceNewHand });
+    expect(sound.cancelPending).toHaveBeenCalledBefore(sound.playShuffle);
+    expect(sound.playDeal).toHaveBeenCalled();
+  });
+
+  it("uses a suppressed view as the baseline for subsequent turns", () => {
+    const sound = mockSound();
+    const { ui, container } = mountTable(sound);
+    ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
+    sound.cancelPending.mockClear();
+    ui.render(opening, betting, { suppressTransition: true, forceNewHand: true });
+    expect(sound.cancelPending).toHaveBeenCalledOnce();
+    expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(3);
+    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+    ui.render(opening, betting);
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    expect(sound.playDeal).not.toHaveBeenCalled();
+    expect(sound.playCheck).not.toHaveBeenCalled();
+  });
+
+  it("keeps rendering and handling gestures and shortcuts when audio fails", () => {
+    const sound = mockSound();
+    const fail = () => {
+      throw new Error("Audio unavailable");
+    };
+    sound.setMuted.mockImplementation(fail);
+    sound.isMuted.mockImplementation(fail);
+    sound.cancelPending.mockImplementation(fail);
+    sound.unlock.mockImplementation(fail);
+    sound.playUiClick.mockImplementation(fail);
+    sound.playShuffle.mockImplementation(fail);
+    const { ui, button, onAction, onMuteChange, onNewMatch } = mountTable(sound);
+    ui.render(opening, betting);
+    ui.render({ ...facingBet, handNumber: 2 }, raising);
+    expect(sound.playShuffle).toHaveBeenCalledOnce();
+    button("new-match").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    button("new-match").click();
+    expect(onNewMatch).toHaveBeenCalledOnce();
+    expect(press("m")).toBe(true);
+    expect(press("m")).toBe(true);
+    expect(onMuteChange.mock.calls).toEqual([[true], [false]]);
+    expect(press("c")).toBe(true);
+    expect(onAction).toHaveBeenCalledWith({ type: "call" });
+  });
+
+  it("deals only newly revealed board cards across ordinary streets", () => {
+    const sound = mockSound();
+    const { ui, container } = mountTable(sound);
+    ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
+    ui.render(opening, betting);
+    expect(sound.playDeal.mock.calls).toEqual([
+      [1, 0, 0],
+      [1, 0, 110],
+      [1, 0, 220],
+    ]);
+    ui.render(
+      {
+        ...opening,
+        street: "turn",
+        communityCards: [...opening.communityCards, { rank: 10, suit: "clubs" }],
+      },
+      betting,
+    );
+    expect(sound.playDeal).toHaveBeenCalledTimes(4);
+    expect(sound.playDeal).toHaveBeenLastCalledWith(1, 0, 0);
+    const dealt = container.querySelectorAll(".holdem-board .holdem-card--dealt");
+    expect(dealt).toHaveLength(1);
+    expect(dealt[0]?.getAttribute("aria-label")).toBe("10 of clubs");
+  });
+
+  it.each([
+    { viewerId: "A", won: false },
+    { viewerId: "B", won: true },
+  ])("synchronizes the runout and payout for viewer $viewerId", ({ viewerId, won }) => {
+    const sound = mockSound();
+    const { ui, container } = mountTable(sound);
+    const match = createMatch([viewer, opponent], undefined, () => 0.5);
+    const shoved = applyAction(match, { type: "all-in" });
+    const showdown = projectTableView(applyAction(shoved, { type: "call" }), viewerId);
+    ui.render(projectTableView(match, viewerId), raising);
+    ui.render(projectTableView(shoved, viewerId), raising);
+    expect(container.querySelector(".holdem-table--allin")).not.toBeNull();
+    expect(container.querySelector(".holdem-callout--allin")?.textContent).toBe("All-in 930");
+    expect(sound.playChips).toHaveBeenCalledWith("all-in");
+    ui.setSpeed("fast");
+    ui.render(showdown, raising);
+    expect(container.querySelector(".holdem-table--allin")).toBeNull();
+    expect(container.querySelector(".holdem-street--changed")).not.toBeNull();
+    const board = container.querySelectorAll<HTMLElement>(".holdem-board .holdem-card--dealt");
+    expect(Array.from(board, (card) => card.style.getPropertyValue("--deal-delay"))).toEqual([
+      "0ms",
+      "65ms",
+      "130ms",
+      "360ms",
+      "720ms",
+    ]);
+    for (const selector of [
+      ".holdem-status--settled",
+      ".holdem-seat--winner",
+      ".holdem-hole .holdem-card--winner",
+      ".holdem-board .holdem-card--winner",
+    ]) {
+      expect(
+        container.querySelector<HTMLElement>(selector)?.style.getPropertyValue("--settle-delay"),
+      ).toBe("900ms");
+    }
+    expect(sound.playChips.mock.calls).toEqual([["all-in"], ["call"]]);
+    expect(sound.playDeal.mock.calls).toEqual([
+      [1, 0, 0],
+      [1, 0, 65],
+      [1, 0, 130],
+      [1, 0, 360],
+      [1, 0, 720],
+    ]);
+    ui.render(showdown, raising);
+    expect(sound.playShowdown.mock.calls).toEqual([[won, 900]]);
+    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(
+      container
+        .querySelector<HTMLElement>(".holdem-status")
+        ?.style.getPropertyValue("--settle-delay"),
+    ).toBe("");
+    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+  });
+
+  it("plays a fold and immediate settlement, but never replays an initial result", () => {
+    const sound = mockSound();
+    const { ui } = mountTable(sound);
+    ui.render(finished, raising);
+    expect(sound.playShowdown).not.toHaveBeenCalled();
+    ui.render(facingBet, raising);
+    ui.render(
+      {
+        ...finished,
+        log: [
+          ...facingBet.log,
+          {
+            street: "flop",
+            actorId: "A",
+            actorName: "Alice",
+            action: { type: "fold" },
+            chipsDelta: 0,
+          },
+        ],
+      },
+      raising,
+    );
+    expect(sound.playFold).toHaveBeenCalledOnce();
+    expect(sound.playShowdown.mock.calls).toEqual([[false, 0]]);
+  });
+
+  it("releases only the internally created player and only once", () => {
+    const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
+    onTestFinished(() => dispose.mockRestore());
+    const sound = mockSound();
+    const borrowed = mountTable(sound);
+    borrowed.ui.dispose();
+    expect(sound.dispose).not.toHaveBeenCalled();
+    const owned = mountTable();
+    owned.ui.dispose();
+    owned.ui.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("finishes removing the table even if its own player fails to close", () => {
+    const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
+    onTestFinished(() => dispose.mockRestore());
+    dispose.mockImplementationOnce(() => {
+      throw new Error("Audio cleanup failed");
+    });
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+    ui.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(container.childElementCount).toBe(0);
+    expect(press("c")).toBe(false);
+  });
+
   it("removes private cards when the viewer changes and renders only opaque backs", () => {
     const { ui, container } = mountTable();
     ui.render(
@@ -361,6 +740,7 @@ describe("HoldemTableUi", () => {
     ui.render(facingBet, raising);
     const overlay = ui.getStageOverlaySlot();
     overlay.append(document.createElement("div"));
+    expect(press("m")).toBe(false);
     expect(press("f")).toBe(false);
     expect(press("c")).toBe(false);
     expect(press("r")).toBe(false);
@@ -387,6 +767,7 @@ describe("HoldemTableUi", () => {
       field.focus();
 
       expect(document.activeElement).toBe(field);
+      expect(press("M")).toBe(false);
       expect(press("c")).toBe(false);
       expect(onAction).not.toHaveBeenCalled();
 

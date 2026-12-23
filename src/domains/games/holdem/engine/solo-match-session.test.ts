@@ -1,4 +1,4 @@
-// cspell:words holdem
+// cspell:words holdem preflop
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { HoldemEvent } from "../types/observability.ts";
@@ -29,9 +29,18 @@ function startSession(options: SoloMatchSessionOptions = {}) {
   return { session, events, updates };
 }
 
+/** Opens the flop heads-up with the bot first to act at normal speed. */
+async function openFlop(session: SoloMatchSession) {
+  expect(session.submitAction({ type: "call" })).toBe(true);
+  await vi.advanceTimersByTimeAsync(949);
+  expect(session.getSnapshot().view.street).toBe("preflop");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(session.getSnapshot().view).toMatchObject({ street: "flop", actingSeatId: "bot-1" });
+}
+
 describe("SoloMatchSession", () => {
   it("starts heads-up and replaces pending turns when changing table size", async () => {
-    const { session, events, updates } = startSession();
+    const { session, events, updates } = startSession({ botDelayMs: 350 });
     expect(events).toEqual([
       { type: "match-started", timestamp: 100, scope: "solo", handNumber: 1, seatCount: 2 },
     ]);
@@ -61,8 +70,8 @@ describe("SoloMatchSession", () => {
     expect(session.getSnapshot().view.log).toEqual([]);
   });
 
-  it("waits 350 ms for the bot, settles the fold and deals the next hand", async () => {
-    const { session, events, updates } = startSession();
+  it("uses the fixed delay even for an all-in, settles the fold and deals again", async () => {
+    const { session, events, updates } = startSession({ botDelayMs: 350 });
     expect(session.nextHand()).toBe(false);
     expect(session.submitAction({ type: "all-in" })).toBe(true);
     expect(updates.at(-1)?.view.actingSeatId).toBe("bot-1");
@@ -111,6 +120,69 @@ describe("SoloMatchSession", () => {
       log: [],
     });
     expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("uses normal pacing by default and adds a pause before the first flop action", async () => {
+    const { session, updates } = startSession();
+    expect(updates[0]?.speed).toBe("normal");
+    await openFlop(session);
+
+    // The quick decision takes 693 ms at this draw, plus 550 ms to read the flop.
+    await vi.advanceTimersByTimeAsync(1242);
+    expect(session.getSnapshot().view.actingSeatId).toBe("bot-1");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view.actingSeatId).toBe(PLAYER_ID);
+  });
+
+  it("keeps the 260 ms flop pause when switching to fast before the bot acts", async () => {
+    const { session } = startSession();
+    await openFlop(session);
+    session.setSpeed("fast");
+
+    // The fast decision takes 335 ms at this draw, plus 260 ms to read the flop.
+    await vi.advanceTimersByTimeAsync(594);
+    expect(session.getSnapshot().view.actingSeatId).toBe("bot-1");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view.actingSeatId).toBe(PLAYER_ID);
+  });
+
+  it("keeps the 550 ms flop pause when resuming before the bot acts", async () => {
+    const { session } = startSession();
+    await openFlop(session);
+    session.setPaused(true);
+    session.setPaused(false);
+
+    await vi.advanceTimersByTimeAsync(1242);
+    expect(session.getSnapshot().view.actingSeatId).toBe("bot-1");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view.actingSeatId).toBe(PLAYER_ID);
+  });
+
+  it("changes speed on the player's turn without republishing the table", () => {
+    const { session, updates } = startSession();
+    const initial = session.getSnapshot();
+    session.setSpeed("fast");
+
+    expect(session.getSnapshot()).toEqual({ ...initial, speed: "fast" });
+    expect(updates).toEqual([initial]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("restarts only the pending bot turn without republishing the table", async () => {
+    const { session, updates, events } = startSession({ initialSpeed: "slow" });
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
+    session.setSpeed("fast");
+    expect(session.getSnapshot().speed).toBe("fast");
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(625);
+    session.setSpeed("fast");
+    expect(updates.map(({ speed }) => speed)).toEqual(["slow", "slow"]);
+    expect(session.getSnapshot().view.result).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events.at(-1)).toMatchObject({ type: "hand-settled", reason: "fold" });
+    expect(updates.at(-1)?.speed).toBe("fast");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("preserves state and engine reasons for illegal and out-of-turn decisions", () => {
@@ -164,14 +236,34 @@ describe("SoloMatchSession", () => {
     expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-4" });
   });
 
-  it("keeps new matches paused and blocks player decisions until resumed", () => {
-    const { session, events } = startSession();
+  it("uses a speed selected while paused only when the bot turn resumes", async () => {
+    const { session, updates } = startSession();
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
     session.setPaused(true);
+    session.setSpeed("fast");
+    expect(session.getSnapshot()).toMatchObject({ speed: "fast", isPaused: true });
+    expect(updates).toHaveLength(3);
+    expect(vi.getTimerCount()).toBe(0);
+
+    session.setPaused(false);
+    expect(updates.at(-1)).toMatchObject({ speed: "fast", isPaused: false });
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(625);
+    expect(session.getSnapshot().view.result).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view.result?.reason).toBe("fold");
+  });
+
+  it("keeps new matches paused and blocks player decisions until resumed", () => {
+    const { session, events, updates } = startSession();
+    session.setPaused(true);
+    session.setSpeed("fast");
+    expect(updates.at(-1)).toMatchObject({ speed: "normal", isPaused: true });
     expect(session.submitAction({ type: "fold" })).toBe(false);
     expect(events).toHaveLength(1);
     expect(session.newMatch(4)).toBe(true);
     expect(session.newMatch()).toBe(true);
-    expect(session.getSnapshot()).toMatchObject({ seatCount: 4, isPaused: true });
+    expect(session.getSnapshot()).toMatchObject({ seatCount: 4, speed: "fast", isPaused: true });
     expect(vi.getTimerCount()).toBe(0);
     session.setPaused(false);
     expect(vi.getTimerCount()).toBe(1);
@@ -197,6 +289,7 @@ describe("SoloMatchSession", () => {
     session.dispose();
     session.dispose();
     expect(vi.getTimerCount()).toBe(0);
+    session.setSpeed("fast");
     session.setPaused(true);
     expect(session.newMatch(2)).toBe(false);
     expect(session.nextHand()).toBe(false);
@@ -209,7 +302,7 @@ describe("SoloMatchSession", () => {
   });
 
   it("excludes private fields from every event through showdown and closure", async () => {
-    const { session, events } = startSession();
+    const { session, events } = startSession({ botDelayMs: 350 });
     expect(session.submitAction({ type: "check" })).toBe(false);
     expect(session.submitAction({ type: "call" })).toBe(true);
     await vi.advanceTimersByTimeAsync(350);

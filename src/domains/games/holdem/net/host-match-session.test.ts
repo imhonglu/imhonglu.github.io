@@ -1,4 +1,4 @@
-// cspell:words holdem
+// cspell:words holdem preflop
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
@@ -49,7 +49,7 @@ function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {
 }
 
 /** Uses the real wire protocol with synchronous peers and a rank-ordered deck. */
-function openRoom(options: Pick<HostSessionOptions, "config" | "botDelayMs"> = {}) {
+function openRoom(options: Pick<HostSessionOptions, "config" | "botDelayMs" | "speed"> = {}) {
   const hub = new MockP2pHub("TEST");
   const transport = hub.connect("host");
   const guests: P2pTransport[] = [];
@@ -90,6 +90,18 @@ function openRoom(options: Pick<HostSessionOptions, "config" | "botDelayMs"> = {
   }
 
   return { session, hub, transport, events, updates, join, send, received };
+}
+
+/** Starts heads-up with a controlled clock for bot timing assertions. */
+function startBotMatch(speed?: HostSessionOptions["speed"]) {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const room = openRoom({ speed });
+  room.session.addBot();
+  room.session.startMatch();
+  return room;
 }
 
 describe("HostMatchSession", () => {
@@ -375,7 +387,7 @@ describe("HostMatchSession", () => {
     onTestFinished(() => {
       vi.useRealTimers();
     });
-    const { session, events, send, received } = openRoom();
+    const { session, events, send, received } = openRoom({ botDelayMs: 350 });
     expect(session.addBot()).toBe(true);
     expect(session.addBot()).toBe(true);
     expect(session.removeBot("host")).toBe(false);
@@ -408,6 +420,53 @@ describe("HostMatchSession", () => {
       view: null,
       legalActions: null,
     });
+  });
+
+  it.each<{ speed: HostSessionOptions["speed"]; openingMs: number; flopMs: number }>([
+    { speed: undefined, openingMs: 950, flopMs: 1243 },
+    { speed: "fast", openingMs: 469, flopMs: 595 },
+  ])(
+    "waits $openingMs ms before the flop and $flopMs ms on the flop",
+    async ({ speed, openingMs, flopMs }) => {
+      const { session } = startBotMatch(speed);
+      expect(session.submitAction({ type: "call" })).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(openingMs - 1);
+      expect(session.getSnapshot().view?.street).toBe("preflop");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(session.getSnapshot().view?.street).toBe("flop");
+      await vi.advanceTimersByTimeAsync(flopMs - 1);
+      expect(session.getSnapshot().view?.actingSeatId).toBe("bot-1");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(session.getSnapshot().view?.actingSeatId).toBe("host");
+    },
+  );
+
+  it("keeps the street beat when switching to fast as the flop opens", async () => {
+    const { session } = startBotMatch();
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    await vi.advanceTimersByTimeAsync(950);
+    expect(session.getSnapshot().view).toMatchObject({ street: "flop", actingSeatId: "bot-1" });
+
+    session.setSpeed("fast");
+    await vi.advanceTimersByTimeAsync(594);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("bot-1");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("host");
+  });
+
+  it("reschedules a pending bot without publishing the same table again", async () => {
+    const { session, updates } = startBotMatch();
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
+    const count = updates.length;
+    await vi.advanceTimersByTimeAsync(100);
+    session.setSpeed("fast");
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(625);
+    expect(updates).toHaveLength(count);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view?.result?.reason).toBe("fold");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("retains the transport error locally and publishes only its public fields", () => {
@@ -448,6 +507,7 @@ describe("HostMatchSession", () => {
     expect(vi.getTimerCount()).toBe(1);
     const before = session.getSnapshot();
     const closing = session.close();
+    session.setSpeed("fast");
     expect(session.close()).toBe(closing);
     expect(vi.getTimerCount()).toBe(0);
     send("a", { type: "hello", name: "Late" });

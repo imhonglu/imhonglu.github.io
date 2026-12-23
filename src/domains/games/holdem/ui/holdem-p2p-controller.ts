@@ -1,4 +1,5 @@
 import { MIN_SEATS } from "../constants/holdem.ts";
+import { DEFAULT_HOLDEM_SPEED, type HoldemSpeed } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { buildRoomInviteUrl } from "../net/build-room-invite-url.ts";
 import { generateRoomCode } from "../net/generate-room-code.ts";
@@ -36,10 +37,12 @@ export interface HoldemP2pControllerOptions {
    */
   readonly now?: () => number;
   /**
-   * Sets the delay before a host bot acts.
+   * Selects the initial pacing for host bots.
    *
-   * @defaultValue `350` milliseconds
+   * @defaultValue `"normal"`
    */
+  readonly speed?: HoldemSpeed;
+  /** Overrides speed-based bot pacing with a fixed delay in milliseconds. */
   readonly botDelayMs?: number;
   /**
    * Supplies randomness for host deals and bot decisions.
@@ -147,7 +150,8 @@ export class HoldemP2pController {
   readonly #unsubscribe: () => void;
   readonly #onEvent: HoldemObserver | undefined;
   readonly #now: () => number;
-  readonly #botDelayMs: number;
+  readonly #botDelayMs: number | undefined;
+  #speed: HoldemSpeed;
   readonly #rng: () => number;
   readonly #connectTransport: NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
   readonly #generateCode: () => string;
@@ -195,7 +199,8 @@ export class HoldemP2pController {
     this.#diagnostics = options.diagnostics ?? new HoldemDiagnostics();
     this.#onEvent = options.onEvent;
     this.#now = options.now ?? Date.now;
-    this.#botDelayMs = options.botDelayMs ?? 350;
+    this.#botDelayMs = options.botDelayMs;
+    this.#speed = options.speed ?? DEFAULT_HOLDEM_SPEED;
     this.#rng = options.rng ?? Math.random;
     this.#connectTransport =
       options.connectTransport ?? ((code, services) => TrysteroTransport.connect(code, services));
@@ -297,6 +302,12 @@ export class HoldemP2pController {
     return this.#mode;
   }
 
+  /** Updates the current host's bot pacing and remembers it for future rooms. */
+  setSpeed(speed: HoldemSpeed): void {
+    this.#speed = speed;
+    this.#host()?.setSpeed(speed);
+  }
+
   /** Submits a decision to the current host or guest session. */
   submitAction(action: PlayerAction): boolean {
     return this.#session?.submitAction(action) ?? false;
@@ -359,10 +370,16 @@ export class HoldemP2pController {
     if (this.#mode === mode) {
       return;
     }
+    this.#ui.cancelPendingAudio();
     this.#mode = mode;
     this.#solo.setAttribute("aria-pressed", String(mode === "solo"));
     this.#p2p.setAttribute("aria-pressed", String(mode === "p2p"));
-    this.#leaveRoom();
+    if (mode === "solo") {
+      this.#reset();
+      this.#ui.getStageOverlaySlot().replaceChildren();
+    } else {
+      this.#showSetup();
+    }
     this.#onModeChange(mode);
   }
 
@@ -391,12 +408,12 @@ export class HoldemP2pController {
   }
 
   #leaveRoom() {
-    this.#reset();
-    if (this.#mode === "solo") {
-      this.#ui.getStageOverlaySlot().replaceChildren();
-    } else {
-      this.#showSetup();
+    if (this.#mode !== "p2p") {
+      return;
     }
+    this.#ui.cancelPendingAudio();
+    this.#reset();
+    this.#showSetup();
   }
 
   #showCard(card: HTMLElement, status: string, alert: string) {
@@ -459,6 +476,7 @@ export class HoldemP2pController {
               transport,
               onUpdate,
               hostName: name,
+              speed: this.#speed,
               botDelayMs: this.#botDelayMs,
               rng: this.#rng,
             })
@@ -517,6 +535,7 @@ export class HoldemP2pController {
     const isHost = guest === null;
     const notice = guest?.notice?.code;
     if (guest?.connectionState === "host-disconnected" || guest?.connectionState === "rejected") {
+      this.#ui.cancelPendingAudio();
       this.#bar.remove();
       const message =
         notice === "room-full"
@@ -533,12 +552,16 @@ export class HoldemP2pController {
     if (this.#bar.parentElement === null) {
       this.#ui.getToolbarExtraSlot().append(this.#bar);
     }
+    const isPlaying = this.#details.parentElement === this.#bar;
     if (view === null || legalActions === null) {
+      if (isPlaying) {
+        this.#ui.cancelPendingAudio();
+      }
       this.#renderLobby(snapshot, isHost, alert);
       return;
     }
 
-    if (this.#details.parentElement !== this.#bar) {
+    if (isPlaying === false) {
       this.#ui.getStageOverlaySlot().replaceChildren();
       this.#return.hidden = isHost === false;
       this.#bar.replaceChildren(
@@ -562,6 +585,7 @@ export class HoldemP2pController {
       .join(" ");
     this.#ui.render(view, legalActions, {
       showSoloControls: false,
+      forceNewHand: isPlaying === false,
       canAdvanceHand: isHost,
       canStartNewMatch: false,
       statusMessage: snapshot.statusMessage,

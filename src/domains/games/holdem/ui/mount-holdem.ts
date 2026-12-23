@@ -1,4 +1,11 @@
+import type { HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
+import {
+  DEFAULT_HOLDEM_SPEED,
+  HOLDEM_STORAGE_KEYS,
+  type HoldemSpeed,
+} from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
+import { isHoldemSpeed } from "../engine/is-holdem-speed.ts";
 import type { SoloSeatCount } from "../engine/solo-match-session.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
@@ -17,7 +24,13 @@ export interface HoldemMountOptions extends Pick<
   readonly locale?: string;
   /** @defaultValue `2` */
   readonly initialSeatCount?: SoloSeatCount;
-  /** @defaultValue `350` milliseconds */
+  /** Overrides the saved speed, which defaults to normal. */
+  readonly initialSpeed?: HoldemSpeed;
+  /** Overrides the saved mute setting, which defaults to sound on. */
+  readonly initialMuted?: boolean;
+  /** An optional player whose lifetime stays with the caller. */
+  readonly sound?: HoldemSoundPlayer;
+  /** Overrides speed-based bot pacing with a fixed delay in milliseconds. */
   readonly botDelayMs?: number;
   /** @defaultValue `Math.random` */
   readonly rng?: () => number;
@@ -35,6 +48,22 @@ export interface HoldemMountOptions extends Pick<
   readonly locationSearch?: string;
 }
 
+function readPreference(key: string) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function savePreference(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // The current table still uses the selection when storage is unavailable.
+  }
+}
+
 /**
  * Mounts a shared table and returns an idempotent disposer for both modes and the UI.
  *
@@ -43,10 +72,16 @@ export interface HoldemMountOptions extends Pick<
  */
 export function mountHoldem(container: HTMLElement, options: HoldemMountOptions = {}): () => void {
   const { locale, initialSeatCount, botDelayMs, rng, now, onEvent } = options;
+  const speed = options.initialSpeed ?? readPreference(HOLDEM_STORAGE_KEYS.speed);
+  const initialSpeed = isHoldemSpeed(speed) ? speed : DEFAULT_HOLDEM_SPEED;
+  const muted = options.initialMuted ?? readPreference(HOLDEM_STORAGE_KEYS.muted);
+  const initialMuted = muted === true || muted === "1" || muted === "true";
   const diagnostics = options.diagnostics ?? new HoldemDiagnostics();
   const initialRoomCode = parseRoomCodeFromSearch(options.locationSearch ?? window.location.search);
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
+  let wasPaused = false;
+  let pendingNewMatch = false;
 
   function activeSession() {
     return p2p?.getMode() === "p2p" ? p2p : solo;
@@ -54,18 +89,32 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
 
   function newSoloMatch(count?: SoloSeatCount) {
     if (p2p?.getMode() === "solo") {
-      solo?.newMatch(count);
+      pendingNewMatch = true;
+      try {
+        solo?.newMatch(count);
+      } finally {
+        pendingNewMatch = false;
+      }
     }
   }
 
   const ui = new HoldemTableUi(container, {
     locale,
     initialSeatCount,
+    initialSpeed,
+    initialMuted,
+    sound: options.sound,
     callbacks: {
       onAction: (action) => activeSession()?.submitAction(action),
       onNextHand: () => activeSession()?.nextHand(),
       onNewMatch: newSoloMatch,
       onSeatCountChange: newSoloMatch,
+      onSpeedChange: (speed) => {
+        solo?.setSpeed(speed);
+        p2p?.setSpeed(speed);
+        savePreference(HOLDEM_STORAGE_KEYS.speed, speed);
+      },
+      onMuteChange: (muted) => savePreference(HOLDEM_STORAGE_KEYS.muted, muted ? "1" : "0"),
     },
   });
 
@@ -100,6 +149,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   try {
     solo = new SoloMatchSession({
       initialSeatCount,
+      initialSpeed,
       botDelayMs,
       rng,
       now,
@@ -107,13 +157,26 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         diagnostics.record(event);
         onEvent?.(event);
       },
-      onUpdate: ({ view, legalActions, isPaused }) =>
-        ui.render(view, legalActions, { showSoloControls: isPaused === false }),
+      onUpdate: ({ view, legalActions, isPaused }) => {
+        const forceNewHand = pendingNewMatch;
+        pendingNewMatch = false;
+        if (isPaused && wasPaused) {
+          return;
+        }
+        const modeChanged = isPaused !== wasPaused;
+        wasPaused = isPaused;
+        ui.render(view, legalActions, {
+          showSoloControls: isPaused === false,
+          forceNewHand,
+          suppressTransition: modeChanged,
+        });
+      },
     });
     p2p = new HoldemP2pController({
       ui,
       labels: getHoldemLabels(locale),
       initialRoomCode,
+      speed: initialSpeed,
       onModeChange: (mode) => solo?.setPaused(mode === "p2p"),
       diagnostics,
       onEvent,
