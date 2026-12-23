@@ -23,6 +23,7 @@
 
   // 프로젝트·도구의 고유 이름과 RFC·문서 용어 중 사전에 없는 단어만 허용합니다.
   "words": [
+    "abempty",
     "astro",
     "astrojs",
     "autoprefixer",
