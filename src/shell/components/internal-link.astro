@@ -31,10 +31,3 @@ if (activeClass !== undefined && props["aria-current"] === undefined) {
 <a href={localeHref} class:list={[className, isActiveRoute ? activeClass : undefined]} {...props}>
   <slot />
 </a>
-
-<style>
-  a {
-    display: inline-block;
-    text-decoration: none;
-  }
-</style>

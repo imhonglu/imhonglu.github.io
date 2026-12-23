@@ -12,30 +12,11 @@ const { alternateLocales } = Astro.props;
 const year = new Date().getFullYear();
 ---
 
-<footer>
+<footer class="border-t border-line px-4 pt-10 pb-16 text-center text-sm leading-[inherit] text-ink-muted">
   &copy; {year} imhonglu. All rights reserved.
-  <div class="controls">
+  <div class="controls mt-4 flex flex-wrap items-center justify-center gap-x-2">
     <ThemeSelect />
     <LanguageSelect alternateLocales={alternateLocales} />
     <SocialLinks />
   </div>
 </footer>
-
-<style>
-  footer {
-    padding: 2.5rem 1rem 4rem;
-    border-top: 1px solid hsl(var(--color-border));
-    color: hsl(var(--color-text-muted));
-    font-size: var(--text-sm);
-    text-align: center;
-  }
-
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 0 0.5rem;
-    margin-top: 1rem;
-  }
-</style>

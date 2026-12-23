@@ -19,8 +19,6 @@ const { items, depth = 0 } = Astro.props;
 </ul>
 
 <style define:vars={{ depth }}>
-  @import url("../../../shell/styles/custom-media.css");
-
   ul {
     padding: 0;
     list-style: none;
@@ -49,7 +47,7 @@ const { items, depth = 0 } = Astro.props;
     border-inline-start: 2px solid hsl(var(--color-text));
   }
 
-  @media (--viewport-tablet) {
+  @media (max-width: 79em) {
     a {
       --pad-inline: 2rem;
       display: flex;

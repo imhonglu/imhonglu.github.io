@@ -6,7 +6,7 @@ interface Props {
 const { date } = Astro.props;
 ---
 
-<time datetime={date.toISOString()}>
+<time class="inline-block w-max tabular-nums" datetime={date.toISOString()}>
   {date.toLocaleDateString(Astro.currentLocale, {
     year: "numeric",
     month: "short",
@@ -14,11 +14,3 @@ const { date } = Astro.props;
     timeZone: "UTC",
   })}
 </time>
-
-<style>
-  time {
-    display: inline-block;
-    width: max-content;
-    font-variant-numeric: tabular-nums;
-  }
-</style>

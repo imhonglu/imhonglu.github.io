@@ -27,20 +27,27 @@ const games = getCatalogApps("game");
 <ArticleShell title={t("title")} description={t("description")}>
   <header>
     <h1>{t("home.name")}</h1>
-    <p class="intro">{t("home.intro")}</p>
+    <p class="mt-3 max-w-[55ch] leading-[var(--leading-body)] text-pretty break-keep text-ink-muted">
+      {t("home.intro")}
+    </p>
   </header>
 
-  <section>
-    <header>
-      <h2>{t("home.writingHeading")}</h2>
-      <InternalLink href="/blog/">{t("home.viewAll")}</InternalLink>
+  <section class="mt-12 mobile:mt-8">
+    <header class="flex items-baseline justify-between gap-6 border-b border-line">
+      <h2 class="text-h4 leading-[1.35] tracking-[-0.015em]">{t("home.writingHeading")}</h2>
+      <InternalLink class="inline-block py-2.5 text-sm leading-[inherit]" href="/blog/">
+        {t("home.viewAll")}
+      </InternalLink>
     </header>
-    <ul>
+    <ul class="list-none divide-y divide-line">
       {writingItems.map((item) => (
         <li>
-          <InternalLink class="row" href={item.href}>
+          <InternalLink
+            class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel mobile:flex-wrap mobile:gap-x-4 mobile:gap-y-1"
+            href={item.href}
+          >
             <span>{item.title}</span>
-            <span class="date">
+            <span class="shrink-0 text-sm leading-[inherit] text-ink-muted tabular-nums">
               <FormattedDate date={item.date} />
             </span>
           </InternalLink>
@@ -49,15 +56,17 @@ const games = getCatalogApps("game");
     </ul>
   </section>
 
-  <section>
-    <header>
-      <h2>{t("home.playHeading")}</h2>
-      <InternalLink href="/play/">{t("home.viewAll")}</InternalLink>
+  <section class="mt-12 mobile:mt-8">
+    <header class="flex items-baseline justify-between gap-6 border-b border-line">
+      <h2 class="text-h4 leading-[1.35] tracking-[-0.015em]">{t("home.playHeading")}</h2>
+      <InternalLink class="inline-block py-2.5 text-sm leading-[inherit]" href="/play/">
+        {t("home.viewAll")}
+      </InternalLink>
     </header>
     {games.length === 0 ? (
-      <p class="empty">{t("home.emptyPlay")}</p>
+      <p class="py-2.5 text-ink-muted">{t("home.emptyPlay")}</p>
     ) : (
-      <ul>
+      <ul class="list-none divide-y divide-line">
         {games.map((app) => {
           const appLocale =
             app.locales?.length && !app.locales.includes(locale) ? app.locales[0] : locale;
@@ -65,17 +74,19 @@ const games = getCatalogApps("game");
           return (
             <li>
               <a
-                class="row"
+                class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel mobile:flex-wrap mobile:gap-x-4 mobile:gap-y-1"
                 href={app.external ? app.href : `/${appLocale}${app.href}`}
                 data-astro-reload={app.external ? undefined : true}
                 target={app.external ? "_blank" : undefined}
                 rel={app.external ? "noopener noreferrer" : undefined}
               >
-                <span class="game">
+                <span class="min-w-0 mobile:flex-1">
                   {app.title[locale]}
-                  <span class="summary">{app.summary[locale]}</span>
+                  <span class="block truncate text-sm leading-[inherit] text-ink-muted">
+                    {app.summary[locale]}
+                  </span>
                 </span>
-                <span class="open">{t("home.openApp")}</span>
+                <span class="shrink-0 text-sm leading-[inherit]">{t("home.openApp")}</span>
               </a>
             </li>
           );
@@ -84,111 +95,3 @@ const games = getCatalogApps("game");
     )}
   </section>
 </ArticleShell>
-
-<style>
-  @import url("../styles/custom-media.css");
-
-  .intro {
-    max-width: 55ch;
-    margin-top: 0.75rem;
-    color: hsl(var(--color-text-muted));
-    line-height: var(--leading-body);
-    word-break: keep-all;
-    text-wrap: pretty;
-  }
-
-  section {
-    margin-top: 3rem;
-  }
-
-  section header,
-  .row {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1.5rem;
-  }
-
-  section header {
-    border-bottom: 1px solid hsl(var(--color-border));
-  }
-
-  section h2 {
-    font-size: var(--text-h4);
-    line-height: 1.35;
-    letter-spacing: -0.015em;
-  }
-
-  section header a,
-  .open,
-  .date,
-  .summary {
-    font-size: var(--text-sm);
-  }
-
-  section header a,
-  .row,
-  .empty {
-    padding-block: 0.625rem;
-  }
-
-  ul {
-    list-style: none;
-  }
-
-  li + li {
-    border-top: 1px solid hsl(var(--color-border));
-  }
-
-  .row {
-    margin-inline: -0.5rem;
-    padding-inline: 0.5rem;
-    border-radius: var(--radius-sm);
-    text-decoration: none;
-  }
-
-  .row:hover {
-    background-color: hsl(var(--color-surface));
-  }
-
-  .date {
-    font-variant-numeric: tabular-nums;
-  }
-
-  .date,
-  .summary,
-  .empty {
-    color: hsl(var(--color-text-muted));
-  }
-
-  .game {
-    min-width: 0;
-  }
-
-  .summary {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .date,
-  .open {
-    flex-shrink: 0;
-  }
-
-  @media (--viewport-mobile) {
-    section {
-      margin-top: 2rem;
-    }
-
-    .row {
-      flex-wrap: wrap;
-      gap: 0.25rem 1rem;
-    }
-
-    .game {
-      flex: 1;
-    }
-  }
-</style>

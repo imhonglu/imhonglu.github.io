@@ -200,8 +200,6 @@ const { headings, class: className, ...props } = Astro.props;
 </script>
 
 <style>
-  @import url("../../../shell/styles/custom-media.css");
-
   .toc-container {
     position: sticky;
     top: 0;
@@ -248,7 +246,7 @@ const { headings, class: className, ...props } = Astro.props;
     display: none;
   }
 
-  @media (--viewport-tablet) {
+  @media (max-width: 79em) {
     .toc-container {
       flex: none;
       max-height: none;

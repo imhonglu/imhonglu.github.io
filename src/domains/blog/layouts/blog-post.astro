@@ -40,17 +40,23 @@ const t = useTranslations(locale);
   type={id ? "article" : "website"}
   alternateLocales={alternateLocales}
 >
-  <article>
+  <article class="flex flex-col gap-8">
     {heroImage && (
-      <div class="hero-image">
-        <img width={1020} height={510} src={heroImage} alt="" />
+      <div class="w-full">
+        <img
+          class="mx-auto box-border block rounded-lg border border-line"
+          width={1020}
+          height={510}
+          src={heroImage}
+          alt=""
+        />
       </div>
     )}
-    <div class="title">
-      <div class="date">
+    <div class="border-b border-line pb-6 text-left">
+      <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm leading-normal tracking-normal text-ink-muted tabular-nums">
         <FormattedDate date={publishedAt ?? createdAt} />
         {updatedAt && (
-          <div class="last-updated-on">
+          <div class="text-ink-subtle">
             {t("blog.lastUpdatedOn")} <FormattedDate date={updatedAt} />
           </div>
         )}
@@ -113,46 +119,3 @@ const t = useTranslations(locale);
 
   document.addEventListener("astro:page-load", initGiscus);
 </script>
-
-<style>
-  article {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-  }
-
-  .hero-image {
-    width: 100%;
-  }
-
-  .hero-image img {
-    display: block;
-    box-sizing: border-box;
-    margin: 0 auto;
-    border-radius: var(--radius-lg);
-    border: 1px solid hsl(var(--color-border));
-  }
-
-  .title {
-    text-align: left;
-    padding-bottom: 1.5rem;
-    border-bottom: 1px solid hsl(var(--color-border));
-  }
-
-  .date {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem 0.75rem;
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    letter-spacing: 0;
-    color: hsl(var(--color-text-muted));
-    font-variant-numeric: tabular-nums;
-    margin-bottom: 0.75rem;
-  }
-
-  .last-updated-on {
-    color: hsl(var(--color-text-subtle));
-  }
-</style>

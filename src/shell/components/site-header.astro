@@ -28,16 +28,26 @@ const t = useTranslations(Astro.currentLocale);
 const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathname);
 ---
 
-<header class:list={{ "app-header": isApp }}>
-  <nav>
-    <h2>
-      <InternalLink href="/" data-astro-reload={reload}>
+<header
+  class:list={[
+    "relative z-1 box-border h-nav border-b border-line mobile:h-auto mobile:min-h-nav mobile:content-center",
+    { "app-header": isApp },
+  ]}
+>
+  <nav class="flex h-full items-center justify-between mobile:flex-wrap mobile:gap-y-1">
+    <h2 class="flex h-full flex-1 items-center text-h5 font-bold tracking-[-0.02em] mobile:flex-none">
+      <InternalLink
+        class="inline-flex h-full items-center px-4 mobile:min-h-[44px] mobile:px-3"
+        href="/"
+        data-astro-reload={reload}
+      >
         {t("title")}
       </InternalLink>
     </h2>
-    <div class="nav-links">
+    <div class="nav-links flex h-full flex-1 items-center justify-center mobile:justify-end">
       {SITE_SECTIONS.map((section) => (
         <HeaderLink
+          class="inline-flex h-full items-center px-4 mobile:min-h-[44px] mobile:px-3"
           href={section.href}
           isActive={() => activeSection === section.id}
           data-astro-reload={reload}
@@ -46,7 +56,7 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
         </HeaderLink>
       ))}
     </div>
-    <div class="controls">
+    <div class="controls flex h-full flex-1 items-center justify-end gap-x-2">
       <ThemeSelect />
       {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} />}
       <SocialLinks class="social-links" reload={isApp} />
@@ -54,62 +64,11 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
   </nav>
 </header>
 <style>
-  @import url("../styles/custom-media.css");
-
-  header {
-    box-sizing: border-box;
-    height: var(--nav-height);
-    position: relative;
-    z-index: 1;
-    border-bottom: 1px solid hsl(var(--color-border));
-  }
-
-  nav,
-  nav > * {
-    display: flex;
-    height: 100%;
-    align-items: center;
-  }
-
-  nav > * {
-    flex: 1;
-  }
-
-  h2 {
-    font-size: var(--text-h5);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-
-  a {
-    display: inline-flex;
-    align-items: center;
-    height: 100%;
-    padding: 0 1rem;
-  }
-
   header a:focus-visible {
     outline-offset: -3px;
   }
 
-  nav {
-    justify-content: space-between;
-  }
-
-  .nav-links {
-    justify-content: center;
-  }
-
-  .controls {
-    justify-content: flex-end;
-    gap: 0 0.5rem;
-  }
-
-  @media (--viewport-mobile) {
-    .nav-links {
-      justify-content: flex-end;
-    }
-
+  @media (max-width: 768px) {
     header:not(.app-header) .controls {
       display: none;
     }

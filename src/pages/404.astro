@@ -16,55 +16,31 @@ const en = useTranslations("en");
   omitCanonical={true}
   lang={DEFAULT_LOCALE}
 >
-  <div class="not-found">
-    <h1>{t("notFound.heading")}</h1>
-    <section lang="ko">
+  <div class="break-keep">
+    <h1 class="mb-8">{t("notFound.heading")}</h1>
+    <section class="border-t border-line py-6" lang="ko">
       <h2>{ko("notFound.title")}</h2>
-      <p>{ko("notFound.description")}</p>
-      <a href="/ko/">{ko("notFound.backHome")}</a>
+      <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
+        {ko("notFound.description")}
+      </p>
+      <a
+        class="inline-flex min-h-[44px] items-center text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current"
+        href="/ko/"
+      >
+        {ko("notFound.backHome")}
+      </a>
     </section>
-    <section lang="en">
+    <section class="border-t border-line py-6" lang="en">
       <h2>{en("notFound.title")}</h2>
-      <p>{en("notFound.description")}</p>
-      <a href="/en/">{en("notFound.backHome")}</a>
+      <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
+        {en("notFound.description")}
+      </p>
+      <a
+        class="inline-flex min-h-[44px] items-center text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current"
+        href="/en/"
+      >
+        {en("notFound.backHome")}
+      </a>
     </section>
   </div>
 </ArticleShell>
-
-<style>
-  .not-found {
-    word-break: keep-all;
-  }
-
-  h1 {
-    margin-bottom: 2rem;
-  }
-
-  section {
-    padding-block: 1.5rem;
-    border-top: 1px solid hsl(var(--color-border));
-  }
-
-  p {
-    margin: 0.5rem 0 1rem;
-    color: hsl(var(--color-text-muted));
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    letter-spacing: 0;
-  }
-
-  a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    font-size: var(--text-sm);
-    font-weight: 500;
-    text-decoration: underline;
-    text-decoration-color: hsl(var(--color-border-strong));
-    text-underline-offset: 0.22em;
-  }
-
-  a:hover {
-    text-decoration-color: currentColor;
-  }
-</style>

@@ -11,34 +11,31 @@ const { class: className, reload, ...attrs } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 ---
 
-<div class={className} {...attrs}>
-  <a href="https://github.com/imhonglu/" target="_blank" rel="noopener noreferrer">
+<div class:list={["inline-flex items-center", className]} {...attrs}>
+  <a
+    class="inline-flex size-11 items-center justify-center p-2"
+    href="https://github.com/imhonglu/"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
     <span class="sr-only">{t("sr.social.github")}</span>
     <Icon name="github" />
   </a>
-  <a href="https://www.linkedin.com/in/imhonglu/" target="_blank" rel="noopener noreferrer">
+  <a
+    class="inline-flex size-11 items-center justify-center p-2"
+    href="https://www.linkedin.com/in/imhonglu/"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
     <span class="sr-only">{t("sr.social.linkedin")}</span>
     <Icon name="linkedin" />
   </a>
-  <a href="/rss.xml" data-astro-reload={reload ? true : undefined}>
+  <a
+    class="inline-flex size-11 items-center justify-center p-2"
+    href="/rss.xml"
+    data-astro-reload={reload ? true : undefined}
+  >
     <span class="sr-only">{t("sr.social.rss")}</span>
     <Icon name="rss" />
   </a>
 </div>
-
-<style>
-  div {
-    display: inline-flex;
-    align-items: center;
-  }
-
-  a {
-    display: inline-flex;
-    box-sizing: border-box;
-    align-items: center;
-    justify-content: center;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-    padding: 0.5rem;
-  }
-</style>
