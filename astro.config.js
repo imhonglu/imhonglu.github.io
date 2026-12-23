@@ -1,8 +1,11 @@
+// @ts-check
+
 import { satteri } from "@astrojs/markdown-satteri";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
-// @ts-check
 import { defineConfig } from "astro/config";
+
+import { createMarkdownUtilitiesPlugin } from "./src/domains/blog/utils/markdown-utilities.ts";
 
 // https://astro.build/config
 export default defineConfig({
@@ -16,6 +19,7 @@ export default defineConfig({
   markdown: {
     processor: satteri({
       features: { smartPunctuation: false },
+      hastPlugins: [createMarkdownUtilitiesPlugin()],
     }),
   },
 

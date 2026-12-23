@@ -4,8 +4,6 @@ import { DEFAULT_LOCALE } from "../../i18n/consts";
 import BaseHead from "../components/base-head.astro";
 import SiteHeader from "../components/site-header.astro";
 
-import "../styles/tokens.css";
-
 interface Props {
   title: string;
   appTitle?: string;
@@ -33,7 +31,7 @@ const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 ---
 
 <!doctype html>
-<html lang={locale}>
+<html class="data-[theme=light]:scheme-light dark:scheme-dark" lang={locale}>
   <head>
     <BaseHead
       title={title}
@@ -48,7 +46,7 @@ const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
     />
     <slot name="head" />
   </head>
-  <body class="flex min-h-dvh flex-col">
+  <body class="flex min-h-dvh flex-col bg-canvas font-sans text-base/[var(--leading-body)] tracking-[-0.01em] wrap-break-word text-ink antialiased mobile:text-[0.9375rem]">
     <SiteHeader
       variant="app"
       alternateLocales={alternateLocales}

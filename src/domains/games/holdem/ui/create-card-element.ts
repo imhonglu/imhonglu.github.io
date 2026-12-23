@@ -23,15 +23,51 @@ const fullCard = [
 /** Creates a face or an opaque back without exposing hidden card details. */
 export function createCardElement(
   card: Card | null,
-  options: { readonly isWinner?: boolean; readonly isCompact?: boolean } = {},
+  options: {
+    readonly isWinner?: boolean;
+    readonly isCompact?: boolean;
+    readonly isDealt?: boolean;
+  } = {},
 ): HTMLElement {
   const face = document.createElement("span");
   face.className = `${cardClasses} ${options.isCompact ? compactCard : fullCard}`;
   face.setAttribute("role", "img");
   face.lang = "en";
 
+  const isDealt = Boolean(options.isDealt);
+  const isWinner = card !== null && Boolean(options.isWinner);
+  if (isDealt) {
+    face.classList.add("holdem-card--dealt");
+  }
+  if (isWinner) {
+    face.classList.add("holdem-card--winner");
+  }
+
+  if (isDealt && isWinner) {
+    face.classList.add(
+      "motion-safe:[animation:holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both,holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+  } else if (isDealt) {
+    face.classList.add(
+      "motion-safe:animate-[holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both]",
+    );
+  } else if (isWinner) {
+    face.classList.add(
+      "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+  }
+
   if (card === null) {
-    face.classList.add("holdem-card--back", "border-[#fff]", "dark:border-[#f4f5f7]");
+    face.classList.add(
+      "holdem-card--back",
+      "border-[#fff]",
+      "dark:border-[#f4f5f7]",
+      "[--card-back:#22252d]",
+      "dark:[--card-back:#2c303a]",
+      "bg-(--card-back)",
+      "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/16%)_0_1px,transparent_1px_5px)]",
+      "[box-shadow:inset_0_0_0_2px_var(--card-back),inset_0_0_0_3px_rgb(255_255_255/50%),var(--card-shadow)]",
+    );
     face.setAttribute("aria-label", "Face down");
     return face;
   }
@@ -40,9 +76,8 @@ export function createCardElement(
   face.textContent = rank;
   face.setAttribute("aria-label", `${rank} of ${card.suit}`);
   face.classList.add("bg-[#fff]", "dark:bg-[#f4f5f7]");
-  if (options.isWinner) {
+  if (isWinner) {
     face.classList.add(
-      "holdem-card--winner",
       "-translate-y-[6px]",
       "border-ink",
       "shadow-[0_0_0_2px_var(--ink),0_8px_18px_rgb(0_0_0/16%)]",
@@ -50,7 +85,9 @@ export function createCardElement(
   } else {
     face.classList.add("border-[#14171f]/16", "shadow-card");
   }
-  if (card.suit === "hearts" || card.suit === "diamonds") {
+
+  const isRed = card.suit === "hearts" || card.suit === "diamonds";
+  if (isRed) {
     face.classList.add("holdem-card--red", "text-[#525866]");
   } else {
     face.classList.add("text-[#14171f]");
@@ -62,7 +99,14 @@ export function createCardElement(
   icon.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", suitPaths[card.suit]);
-  path.setAttribute("fill", "currentColor");
+  if (isRed) {
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "2.15");
+    path.setAttribute("stroke-linejoin", "round");
+  } else {
+    path.setAttribute("fill", "currentColor");
+  }
   icon.append(path);
   face.append(icon);
   return face;

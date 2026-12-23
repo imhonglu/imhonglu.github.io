@@ -9,8 +9,6 @@ import FormattedDate from "../../../shell/components/formatted-date.astro";
 import ArticleShell from "../../../shell/layouts/article-shell.astro";
 import TableOfContents from "../components/table-of-contents.astro";
 
-import "../styles/markdown.css";
-
 type Props = CollectionEntry<"blog">["data"] & {
   id?: string;
   headings?: MarkdownHeading[];
@@ -40,7 +38,7 @@ const t = useTranslations(locale);
   type={id ? "article" : "website"}
   alternateLocales={alternateLocales}
 >
-  <article class="flex flex-col gap-8">
+  <article class="flex flex-col gap-8 tablet:[&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-20">
     {heroImage && (
       <div class="w-full">
         <img
@@ -68,7 +66,7 @@ const t = useTranslations(locale);
         {title}
       </h1>
     </div>
-    <div class="markdown">
+    <div class="markdown [&_blockquote>:last-child]:mb-0 [&_li+li]:mt-[0.35rem] [&_pre>code]:[all:unset] [&>*:not(h2,h3,h4)]:mb-4">
       <slot />
     </div>
     {id && <div class="giscus" data-giscus-term={id} data-giscus-lang={locale}></div>}

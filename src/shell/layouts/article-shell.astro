@@ -26,7 +26,11 @@ const mainClasses =
 ---
 
 <!doctype html>
-<html lang={lang ?? locale} data-not-found={isNotFound ? "true" : undefined}>
+<html
+  class="data-[theme=light]:scheme-light dark:scheme-dark"
+  lang={lang ?? locale}
+  data-not-found={isNotFound ? "true" : undefined}
+>
   <head>
     <BaseHead
       enableTransitions={true}
@@ -36,7 +40,7 @@ const mainClasses =
     />
     <slot name="head" />
   </head>
-  <body>
+  <body class="bg-canvas font-sans text-base/[var(--leading-body)] tracking-[-0.01em] wrap-break-word text-ink antialiased mobile:text-[0.9375rem]">
     <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
     {hasAside ? (
       <div class="article-frame flex tablet:flex-col tablet:items-center [&>*]:min-w-0">
