@@ -442,6 +442,19 @@ describe("HostMatchSession", () => {
     },
   );
 
+  it("keeps the street beat when switching to fast as the flop opens", async () => {
+    const { session } = startBotMatch();
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    await vi.advanceTimersByTimeAsync(950);
+    expect(session.getSnapshot().view).toMatchObject({ street: "flop", actingSeatId: "bot-1" });
+
+    session.setSpeed("fast");
+    await vi.advanceTimersByTimeAsync(594);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("bot-1");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("host");
+  });
+
   it("reschedules a pending bot without publishing the same table again", async () => {
     const { session, updates } = startBotMatch();
     expect(session.submitAction({ type: "all-in" })).toBe(true);

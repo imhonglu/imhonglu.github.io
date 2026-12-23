@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { HoldemSoundEngine } from "../audio/holdem-sound-engine.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
 import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
@@ -112,6 +113,21 @@ function mountPeer(
 }
 
 describe("HoldemP2pController", () => {
+  it("cancels queued audio on mode changes, lobby return and room exit", async () => {
+    const cancel = vi.spyOn(HoldemSoundEngine.prototype, "cancelPending");
+    onTestFinished(() => cancel.mockRestore());
+    const peer = mountPeer(new MockP2pHub(), "host");
+    await peer.enter();
+    expect(cancel).toHaveBeenCalled();
+    peer.click("add-bot");
+    peer.click("start-match");
+    for (const control of ["return-lobby", "start-match", "leave-room", "mode-solo"]) {
+      cancel.mockClear();
+      peer.click(control);
+      expect(cancel).toHaveBeenCalled();
+    }
+  });
+
   it("uses the host speed without a fixed delay and reschedules an active bot", async () => {
     vi.useFakeTimers();
     onTestFinished(() => {

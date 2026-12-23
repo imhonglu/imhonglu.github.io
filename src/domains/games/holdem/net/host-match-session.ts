@@ -87,6 +87,7 @@ export class HostMatchSession {
   #statusMessage: string | null = null;
   #error: P2pTransportError | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #pendingStreetBeat = false;
   #closing: Promise<void> | undefined;
 
   /** Takes ownership of the connection and admits peers already in the room. */
@@ -209,6 +210,7 @@ export class HostMatchSession {
 
     const state = createMatch(this.#seats, this.#config, this.#rng);
     this.#state = state;
+    this.#pendingStreetBeat = false;
     this.#onEvent?.({
       ...this.#context(),
       type: "match-started",
@@ -234,6 +236,7 @@ export class HostMatchSession {
       return false;
     }
     this.#state = startNextHand(state, this.#rng);
+    this.#pendingStreetBeat = false;
     this.#statusMessage = null;
     this.#publishTable(this.#state);
     return true;
@@ -246,6 +249,7 @@ export class HostMatchSession {
     }
     this.#cancelTimer();
     this.#state = null;
+    this.#pendingStreetBeat = false;
     this.#statusMessage = null;
     this.#publishLobby();
     return true;
@@ -447,6 +451,8 @@ export class HostMatchSession {
     }
 
     this.#cancelTimer();
+    this.#pendingStreetBeat =
+      previous !== undefined && previous.street !== state.street && state.street !== "preflop";
     this.#onUpdate(this.getSnapshot());
     for (const seat of seats) {
       if (this.#closing || seats !== this.#seats || state !== this.#state) {
@@ -458,12 +464,12 @@ export class HostMatchSession {
     }
 
     if (this.#closing === undefined && state === this.#state && seats === this.#seats) {
-      this.#scheduleBot(state, previous);
+      this.#scheduleBot(state);
     }
   }
 
   /** Adds reading time only when a table transition reveals a new board. */
-  #scheduleBot(state: GameState, previous?: GameState) {
+  #scheduleBot(state: GameState) {
     const bot = this.#seats.find(({ id, kind }) => id === state.actingSeatId && kind === "bot");
     if (bot === undefined) {
       return;
@@ -474,8 +480,7 @@ export class HostMatchSession {
       state,
       legalActions,
       speed: this.#speed,
-      isNewStreet:
-        previous !== undefined && previous.street !== state.street && state.street !== "preflop",
+      isNewStreet: this.#pendingStreetBeat,
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
     });

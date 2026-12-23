@@ -7,6 +7,8 @@ export interface HoldemSoundPlayer {
   isMuted(): boolean;
   /** Silences pending sounds when muted. */
   setMuted(muted: boolean): void;
+  /** Silences cues already scheduled on the audio clock without changing mute state. */
+  cancelPending(): void;
   /** Prepares audio during a user gesture without playing a sound. */
   unlock(): void;
   /** Plays a short deck shuffle. */
@@ -77,11 +79,14 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
   /** {@inheritDoc HoldemSoundPlayer.setMuted} */
   setMuted(muted: boolean): void {
     this.#muted = muted;
-    if (muted && this.#output !== null) {
-      // Keep pending cues silent even if the user turns sound back on immediately.
-      this.#output.gain.value = 0;
-      this.#output = null;
+    if (muted) {
+      this.#silenceOutput();
     }
+  }
+
+  /** {@inheritDoc HoldemSoundPlayer.cancelPending} */
+  cancelPending(): void {
+    this.#silenceOutput();
   }
 
   /** {@inheritDoc HoldemSoundPlayer.unlock} */
@@ -220,6 +225,18 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
     }
   }
 
+  /** Keeps scheduled cues silent when playback resumes on a fresh output. */
+  #silenceOutput(): void {
+    if (this.#output !== null) {
+      try {
+        this.#output.gain.value = 0;
+      } catch {
+        // Discard the output even if the browser rejects the gain change.
+      }
+      this.#output = null;
+    }
+  }
+
   /** Retries on a later user gesture when the browser initially blocks audio. */
   #getContext(): AudioContext | null {
     if (this.#muted || this.#disposed) {
@@ -230,7 +247,7 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
       if (context === null || context.state === "closed") {
         return null;
       }
-      if (context.state === "suspended") {
+      if (context.state !== "running") {
         void context.resume().catch(() => undefined);
       }
       return context;
@@ -242,8 +259,14 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
   /** Anchors every part of one cue to the same instant on the audio clock. */
   #schedule(play: (context: AudioContext, now: number) => void): void {
     const context = this.#getContext();
-    if (context !== null) {
+    if (context === null || context.state !== "running") {
+      return;
+    }
+
+    try {
       play(context, context.currentTime);
+    } catch {
+      // Optional audio failures must never interrupt gameplay.
     }
   }
 

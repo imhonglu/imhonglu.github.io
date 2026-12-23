@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_MATCH_CONFIG } from "../constants/holdem.ts";
 import type { SeatState } from "../types/game.ts";
-import { isHoldemSpeed, resolveBotDelay } from "./resolve-bot-delay.ts";
+import { resolveBotDelay } from "./resolve-bot-delay.ts";
 import type { ResolveBotDelayInput } from "./resolve-bot-delay.ts";
 
 /** A routine call with a neutral draw so the preset times are directly observable. */
@@ -74,16 +74,5 @@ describe("resolveBotDelay", () => {
       explicitDelayMs,
     );
     expect(rng).not.toHaveBeenCalled();
-  });
-});
-
-describe("isHoldemSpeed", () => {
-  it("accepts only exact preset names", () => {
-    for (const value of ["slow", "normal", "fast"]) {
-      expect(isHoldemSpeed(value)).toBe(true);
-    }
-    for (const value of ["", "FAST", "slow ", "turbo", null, undefined, 1, ["normal"], {}]) {
-      expect(isHoldemSpeed(value)).toBe(false);
-    }
   });
 });

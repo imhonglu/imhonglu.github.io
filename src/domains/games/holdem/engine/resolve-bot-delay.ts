@@ -1,12 +1,7 @@
 // cspell:words holdem
-import { HOLDEM_PACING_PROFILES, HOLDEM_SPEEDS } from "../constants/pacing.ts";
+import { HOLDEM_PACING_PROFILES } from "../constants/pacing.ts";
 import type { HoldemSpeed } from "../constants/pacing.ts";
 import type { GameState, LegalActions } from "../types/game.ts";
-
-/** Checks whether a stored preference names a supported pacing preset. */
-export function isHoldemSpeed(value: unknown): value is HoldemSpeed {
-  return HOLDEM_SPEEDS.some((speed) => speed === value);
-}
 
 /** Table context and timing options for one bot decision. */
 export interface ResolveBotDelayInput {

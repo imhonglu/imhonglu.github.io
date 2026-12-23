@@ -56,10 +56,10 @@ function createPlayer(initialMuted = false) {
     sampleRate: 48000,
     state: "running",
     destination: {},
-    createOscillator: oscillators.create,
+    createOscillator: vi.fn<typeof oscillators.create>(oscillators.create),
     createBufferSource: noise.create,
     createBiquadFilter: filters.create,
-    createGain: gains.create,
+    createGain: vi.fn<typeof gains.create>(gains.create),
     createBuffer: vi.fn<
       (channels: number, length: number, rate: number) => { getChannelData: () => Float32Array }
     >((_channels, length) => ({
@@ -87,6 +87,8 @@ function createPlayer(initialMuted = false) {
     noise: noise.nodes,
     filters: filters.nodes,
     gains: gains.nodes,
+    outputs: () =>
+      gains.nodes.filter((node) => node.connect.mock.calls[0]?.[0] === context.destination),
   };
 }
 
@@ -121,18 +123,65 @@ describe("HoldemSoundEngine", () => {
     expect(createAudioContext).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["suspended", "interrupted"])("drops cues while the context is %s", (state) => {
+    const { player, context, gains, oscillators, noise, filters } = createPlayer();
+    context.state = state;
+    player.playDeal();
+    player.playUiClick();
+    expect(context.resume).toHaveBeenCalled();
+    expect(gains).toHaveLength(0);
+    expect(oscillators).toHaveLength(0);
+    expect(noise).toHaveLength(0);
+    expect(filters).toHaveLength(0);
+    expect(context.createBuffer).not.toHaveBeenCalled();
+
+    context.state = "running";
+    player.playUiClick();
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]?.start).toHaveBeenCalledWith(context.currentTime);
+    expect(noise).toHaveLength(0);
+  });
+
+  it("silences pending cues without muting the next output", () => {
+    const { player, outputs, oscillators } = createPlayer();
+    player.playDeal(1, 110, 500);
+    const [pending] = outputs();
+    expect(pending?.gain.value).toBe(1);
+
+    player.cancelPending();
+    expect(player.isMuted()).toBe(false);
+    expect(pending?.gain.value).toBe(0);
+    player.playUiClick();
+    expect(outputs().map((node) => node.gain.value)).toEqual([0, 1]);
+    expect(oscillators[0]?.start).toHaveBeenCalledWith(2);
+
+    player.setMuted(true);
+    player.cancelPending();
+    expect(player.isMuted()).toBe(true);
+  });
+
+  it.each(["createOscillator", "createGain", "createBuffer"] as const)(
+    "keeps gameplay running when %s throws synchronously",
+    (factory) => {
+      const { player, context } = createPlayer();
+      context[factory].mockImplementationOnce(() => {
+        throw new Error("Audio unavailable");
+      });
+      expect(() => player.playChips("call")).not.toThrow();
+      expect(context[factory]).toHaveBeenCalled();
+    },
+  );
+
   it("suppresses all cues while muted, including pending audio across a quick toggle", () => {
     const audio = createPlayer(true);
-    const { player, context, createAudioContext } = audio;
+    const { player, createAudioContext } = audio;
     expect(player.isMuted()).toBe(true);
     playAll(player);
     expect(createAudioContext).not.toHaveBeenCalled();
 
     player.setMuted(false);
     player.playDeal(1, 110, 500);
-    const output = audio.gains.find(
-      (node) => node.connect.mock.calls[0]?.[0] === context.destination,
-    );
+    const [output] = audio.outputs();
     expect(output?.gain.value).toBe(1);
     player.setMuted(true);
     playAll(player);

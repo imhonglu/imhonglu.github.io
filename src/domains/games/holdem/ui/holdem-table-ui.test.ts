@@ -1,3 +1,5 @@
+// Load the CSS module declarations for standalone UI checks before Astro generates its types.
+/// <reference types="astro/client" />
 // @vitest-environment happy-dom
 // cspell:words allin preflop
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -112,10 +114,11 @@ const betting: LegalActions = {
 function mockSound() {
   let muted = false;
   return {
-    isMuted: () => muted,
-    setMuted: (value) => {
+    isMuted: vi.fn<HoldemSoundPlayer["isMuted"]>(() => muted),
+    setMuted: vi.fn<HoldemSoundPlayer["setMuted"]>((value) => {
       muted = value;
-    },
+    }),
+    cancelPending: vi.fn<HoldemSoundPlayer["cancelPending"]>(),
     unlock: vi.fn<HoldemSoundPlayer["unlock"]>(),
     playShuffle: vi.fn<HoldemSoundPlayer["playShuffle"]>(),
     playDeal: vi.fn<HoldemSoundPlayer["playDeal"]>(),
@@ -195,7 +198,8 @@ describe("HoldemTableUi", () => {
     expect(sound.playUiClick).toHaveBeenCalledTimes(3);
 
     const toggle = button("sound-toggle");
-    expect(toggle.getAttribute("aria-label")).toBe("Sound");
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.textContent).toBe("Sound on");
     expect(toggle.querySelector(".holdem-sound-icon")?.getAttribute("aria-hidden")).toBe("true");
     const icon = toggle.querySelector(".holdem-sound-icon svg")?.outerHTML;
     expect(icon).toBeDefined();
@@ -203,6 +207,7 @@ describe("HoldemTableUi", () => {
     toggle.click();
     expect(sound.isMuted()).toBe(true);
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.hasAttribute("aria-label")).toBe(false);
     expect(toggle.textContent).toBe("Muted");
     expect(toggle.querySelector(".holdem-sound-icon svg")?.outerHTML).not.toBe(icon);
     expect(sound.playUiClick).toHaveBeenCalledTimes(3);
@@ -268,8 +273,9 @@ describe("HoldemTableUi", () => {
     ui.render(checking, betting);
     expect(sound.playCheck).toHaveBeenCalledOnce();
     const thinking = container.querySelector(".holdem-seat--thinking .holdem-thinking");
-    expect(thinking?.getAttribute("aria-label")).toBe("Thinking");
+    expect(thinking?.hasAttribute("aria-label")).toBe(false);
     expect(thinking?.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(3);
+    expect(thinking?.querySelector(".holdem-sr-only:last-child")?.textContent).toBe("Thinking");
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(container.querySelector(".holdem-seat--acted .holdem-callout")?.textContent).toBe(
       "Check",
@@ -320,6 +326,62 @@ describe("HoldemTableUi", () => {
     ui.render({ ...opening, handNumber: 2, communityCards: [], log: [] }, betting);
     expect(sound.playShuffle).toHaveBeenCalledOnce();
     expect(sound.playDeal.mock.calls).toEqual([[2, 65, 120]]);
+  });
+
+  it.each([
+    { handNumber: 2, forceNewHand: false },
+    { handNumber: 1, forceNewHand: true },
+  ])("cancels pending cues before shuffling hand #$handNumber", ({ handNumber, forceNewHand }) => {
+    const sound = mockSound();
+    const { ui } = mountTable(sound);
+    ui.render(opening, betting);
+    sound.cancelPending.mockClear();
+    ui.render(facingBet, raising);
+    expect(sound.cancelPending).not.toHaveBeenCalled();
+
+    ui.render({ ...facingBet, handNumber }, raising, { forceNewHand });
+    expect(sound.cancelPending).toHaveBeenCalledBefore(sound.playShuffle);
+    expect(sound.playDeal).toHaveBeenCalled();
+  });
+
+  it("uses a suppressed view as the baseline for subsequent turns", () => {
+    const sound = mockSound();
+    const { ui, container } = mountTable(sound);
+    ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
+    sound.cancelPending.mockClear();
+    ui.render(opening, betting, { suppressTransition: true, forceNewHand: true });
+    expect(sound.cancelPending).toHaveBeenCalledOnce();
+    expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(3);
+    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+    ui.render(opening, betting);
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    expect(sound.playDeal).not.toHaveBeenCalled();
+    expect(sound.playCheck).not.toHaveBeenCalled();
+  });
+
+  it("keeps rendering and handling gestures and shortcuts when audio fails", () => {
+    const sound = mockSound();
+    const fail = () => {
+      throw new Error("Audio unavailable");
+    };
+    sound.setMuted.mockImplementation(fail);
+    sound.isMuted.mockImplementation(fail);
+    sound.cancelPending.mockImplementation(fail);
+    sound.unlock.mockImplementation(fail);
+    sound.playUiClick.mockImplementation(fail);
+    sound.playShuffle.mockImplementation(fail);
+    const { ui, button, onAction, onMuteChange, onNewMatch } = mountTable(sound);
+    ui.render(opening, betting);
+    ui.render({ ...facingBet, handNumber: 2 }, raising);
+    expect(sound.playShuffle).toHaveBeenCalledOnce();
+    button("new-match").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    button("new-match").click();
+    expect(onNewMatch).toHaveBeenCalledOnce();
+    expect(press("m")).toBe(true);
+    expect(press("m")).toBe(true);
+    expect(onMuteChange.mock.calls).toEqual([[true], [false]]);
+    expect(press("c")).toBe(true);
+    expect(onAction).toHaveBeenCalledWith({ type: "call" });
   });
 
   it("deals only newly revealed board cards across ordinary streets", () => {
@@ -439,6 +501,20 @@ describe("HoldemTableUi", () => {
     owned.ui.dispose();
     owned.ui.dispose();
     expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("finishes removing the table even if its own player fails to close", () => {
+    const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
+    onTestFinished(() => dispose.mockRestore());
+    dispose.mockImplementationOnce(() => {
+      throw new Error("Audio cleanup failed");
+    });
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+    ui.dispose();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(container.childElementCount).toBe(0);
+    expect(press("c")).toBe(false);
   });
 
   it("removes private cards when the viewer changes and renders only opaque backs", () => {

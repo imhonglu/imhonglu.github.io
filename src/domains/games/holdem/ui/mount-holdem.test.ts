@@ -2,6 +2,7 @@
 // cspell:words allin
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type { HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
 import { HOLDEM_STORAGE_KEYS } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
@@ -13,6 +14,24 @@ import type { HoldemMountOptions } from "./mount-holdem.ts";
 import { mountHoldem } from "./mount-holdem.ts";
 
 const botDelayMs = 100;
+
+function mockSound() {
+  return {
+    isMuted: vi.fn<HoldemSoundPlayer["isMuted"]>(() => false),
+    setMuted: vi.fn<HoldemSoundPlayer["setMuted"]>(),
+    cancelPending: vi.fn<HoldemSoundPlayer["cancelPending"]>(),
+    unlock: vi.fn<HoldemSoundPlayer["unlock"]>(),
+    playShuffle: vi.fn<HoldemSoundPlayer["playShuffle"]>(),
+    playDeal: vi.fn<HoldemSoundPlayer["playDeal"]>(),
+    playCheck: vi.fn<HoldemSoundPlayer["playCheck"]>(),
+    playFold: vi.fn<HoldemSoundPlayer["playFold"]>(),
+    playChips: vi.fn<HoldemSoundPlayer["playChips"]>(),
+    playTurnCue: vi.fn<HoldemSoundPlayer["playTurnCue"]>(),
+    playShowdown: vi.fn<HoldemSoundPlayer["playShowdown"]>(),
+    playUiClick: vi.fn<HoldemSoundPlayer["playUiClick"]>(),
+    dispose: vi.fn<HoldemSoundPlayer["dispose"]>(),
+  } satisfies HoldemSoundPlayer;
+}
 
 /** Restore just the preferences changed by the test. */
 function isolatePreferences() {
@@ -57,7 +76,14 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
     throw new Error(`Missing button ${selector}`);
   }
 
-  return { container, events, dispose, click };
+  async function startHostMatch() {
+    click(".holdem-create-room");
+    await vi.waitUntil(() => container.querySelector(".holdem-add-bot"));
+    click(".holdem-add-bot");
+    click(".holdem-start-match");
+  }
+
+  return { container, events, dispose, click, startHostMatch };
 }
 
 describe("mountHoldem", () => {
@@ -111,6 +137,21 @@ describe("mountHoldem", () => {
     expect(events.at(-1)?.type).toBe("action-applied");
     await vi.advanceTimersByTimeAsync(1);
     expect(events[2]?.type).toBe("bot-acted");
+  });
+
+  it("retains the maximum raise through both speed changes on the opening turn", () => {
+    isolatePreferences();
+    const { container, click } = mountTable({ locale: "ko" });
+    const amount = () => container.querySelector<HTMLInputElement>(".holdem-slider")?.value;
+    expect(amount()).toBe("40");
+    click(".holdem-quick-max");
+    expect(amount()).toBe("1000");
+    for (const speed of ["slow", "fast"]) {
+      click(`.holdem-speed-${speed}`);
+      expect(container.querySelector(".holdem-app")?.getAttribute("data-speed")).toBe(speed);
+      expect(amount()).toBe("1000");
+      expect(container.querySelector(".holdem-action-bet")?.textContent).toBe("레이즈 1000");
+    }
   });
 
   it("keeps controls usable when storage access is blocked", () => {
@@ -177,6 +218,46 @@ describe("mountHoldem", () => {
 
     click(".holdem-next-hand");
     expect(container.querySelector(".holdem-hand")?.textContent).toBe("Hand #2");
+  });
+
+  it.each(["new-match", "seat-count-4"])("deals again on %s before the first action", (control) => {
+    const sound = mockSound();
+    const { container, click } = mountTable({ sound });
+    const firstCard = container.querySelector(".holdem-player .holdem-card--dealt");
+    expect(firstCard).not.toBeNull();
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    click(`.holdem-${control}`);
+    expect(container.querySelector(".holdem-hand")?.textContent).toBe("Hand #1");
+    expect(container.contains(firstCard)).toBe(false);
+    expect(container.querySelectorAll(".holdem-player .holdem-card--dealt")).toHaveLength(2);
+    expect(sound.playShuffle).toHaveBeenCalledOnce();
+    expect(sound.playDeal).toHaveBeenCalledOnce();
+  });
+
+  it.each(["solo", "host"])("continues %s turns after playback throws", async (mode) => {
+    const sound = mockSound();
+    const fail = () => {
+      throw new Error("Playback failed");
+    };
+    sound.playChips.mockImplementation(fail);
+    sound.playFold.mockImplementation(fail);
+    const hub = new MockP2pHub();
+    const { container, click, events, startHostMatch } = mountTable({
+      sound,
+      generateCode: () => hub.roomCode,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+    });
+    if (mode === "host") {
+      click(".holdem-mode-p2p");
+      await startHostMatch();
+    }
+    click(".holdem-action-allin");
+    expect(sound.playChips).toHaveBeenCalledWith("all-in");
+    expect(events.at(-1)).toMatchObject({ scope: mode, type: "action-applied" });
+    await vi.advanceTimersByTimeAsync(botDelayMs);
+    expect(sound.playFold).toHaveBeenCalledOnce();
+    expect(events).toContainEqual(expect.objectContaining({ scope: mode, type: "bot-acted" }));
+    expect(container.querySelector(".holdem-next-hand")).not.toBeNull();
   });
 
   it("switches to four seats and retains them on restart", () => {
@@ -250,6 +331,50 @@ describe("mountHoldem", () => {
     expect(container.querySelector(".holdem-next-hand")).not.toBeNull();
   });
 
+  it("restores a solo showdown after a host game without replaying the board or result", async () => {
+    const sound = mockSound();
+    const hub = new MockP2pHub();
+    const { container, click, events, startHostMatch } = mountTable({
+      sound,
+      rng: () => 0.38,
+      generateCode: () => hub.roomCode,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+    });
+    click(".holdem-action-allin");
+    await vi.advanceTimersByTimeAsync(botDelayMs);
+    expect(events.at(-1)).toMatchObject({ type: "hand-settled", reason: "showdown" });
+    expect(sound.playShowdown).toHaveBeenCalledOnce();
+    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    sound.cancelPending.mockClear();
+    click(".holdem-mode-p2p");
+    expect(sound.cancelPending).toHaveBeenCalled();
+    expect(sound.playShowdown).toHaveBeenCalledOnce();
+    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    await startHostMatch();
+    expect(container.querySelector(".holdem-board .holdem-card")).toBeNull();
+    sound.cancelPending.mockClear();
+    sound.playShowdown.mockClear();
+    sound.playShuffle.mockClear();
+    sound.playDeal.mockClear();
+
+    click(".holdem-mode-solo");
+    expect(sound.cancelPending).toHaveBeenCalled();
+    expect(sound.playShowdown).not.toHaveBeenCalled();
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    expect(sound.playDeal).not.toHaveBeenCalled();
+    expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(5);
+    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+    for (const selector of [
+      ".holdem-status--settled",
+      ".holdem-seat--winner",
+      ".holdem-card--winner",
+      ".holdem-winnings",
+    ]) {
+      expect(container.querySelector<HTMLElement>(selector)?.style.animationName).toBe("none");
+    }
+  });
+
   it("opens multiplayer setup with the invitation code and no pending bots", () => {
     // At a four-seat table a bot must act before the human can play.
     const { container, click } = mountTable({
@@ -274,7 +399,7 @@ describe("mountHoldem", () => {
   it("applies a speed change to the host without rendering the paused solo table", async () => {
     isolatePreferences();
     const hub = new MockP2pHub();
-    const { container, events, click } = mountTable({
+    const { container, events, click, startHostMatch } = mountTable({
       initialSpeed: "slow",
       botDelayMs: undefined,
       rng: () => 0.5,
@@ -282,10 +407,7 @@ describe("mountHoldem", () => {
       connectTransport: () => Promise.resolve(hub.connect("host")),
     });
     click(".holdem-mode-p2p");
-    click(".holdem-create-room");
-    await vi.waitFor(() => expect(container.querySelector(".holdem-add-bot")).not.toBeNull());
-    click(".holdem-add-bot");
-    click(".holdem-start-match");
+    await startHostMatch();
     click(".holdem-action-allin");
     await vi.advanceTimersByTimeAsync(1400);
     expect(events.at(-1)?.type).toBe("action-applied");

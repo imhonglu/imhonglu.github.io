@@ -64,7 +64,25 @@ export interface HoldemTableRenderOptions {
   readonly statusMessage?: string | null;
   /** @defaultValue `true` */
   readonly showSoloControls?: boolean;
+  /** Treats this render as a fresh hand even when hand metadata matches the previous view. */
+  readonly forceNewHand?: boolean;
+  /** Updates the displayed view without replaying transition animations or audio cues. */
+  readonly suppressTransition?: boolean;
 }
+
+const neutralTransition: TableTransition = {
+  isNewHand: false,
+  isSameHand: true,
+  dealtBoardCards: [],
+  isAllInRunout: false,
+  settlementDelayMs: 0,
+  latestAction: null,
+  potChanged: false,
+  changedStackSeatIds: [],
+  isViewerTurnStart: false,
+  isSettledNow: false,
+  isViewerWinner: false,
+};
 
 const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
 
@@ -183,12 +201,12 @@ function renderSeat(
   if (seat.id === view.actingSeatId && isOpponent && view.result === null) {
     root.classList.add("holdem-seat--thinking");
     const thinking = element("span", "thinking");
-    thinking.setAttribute("aria-label", labels.thinking);
     for (let index = 0; index < 3; index++) {
       const dot = document.createElement("span");
       dot.setAttribute("aria-hidden", "true");
       thinking.append(dot);
     }
+    thinking.append(element("span", "sr-only", labels.thinking));
     info.append(thinking);
   }
   const { latestAction } = transition;
@@ -429,7 +447,7 @@ export class HoldemTableUi {
     const { signal } = this.#lifetime;
 
     this.#root.lang = labels.locale;
-    const unlock = () => this.#sound.unlock();
+    const unlock = () => this.#trySound(() => this.#sound.unlock());
     this.#root.addEventListener("pointerdown", unlock, { signal, passive: true });
     this.#root.addEventListener("keydown", unlock, { signal, passive: true });
     const toolbar = element("div", "toolbar");
@@ -480,7 +498,10 @@ export class HoldemTableUi {
       "sound-toggle",
       "",
       () => {
-        const muted = this.#sound.isMuted() === false;
+        const isMuted =
+          this.#trySound(() => this.#sound.isMuted()) ??
+          this.#soundToggle.getAttribute("aria-pressed") === "false";
+        const muted = isMuted === false;
         this.setMuted(muted);
         if (muted === false) {
           this.#playClick();
@@ -534,11 +555,15 @@ export class HoldemTableUi {
     if (this.#lifetime.signal.aborted) {
       return;
     }
-    this.#sound.setMuted(muted);
+    this.#trySound(() => this.#sound.setMuted(muted));
     const label = muted ? this.#labels.soundOff : this.#labels.soundOn;
     this.#soundToggle.setAttribute("aria-pressed", String(muted === false));
-    this.#soundToggle.setAttribute("aria-label", this.#labels.sound);
     this.#soundToggle.replaceChildren(soundIcon(muted), element("span", "sound-label", label));
+  }
+
+  /** Silences scheduled audio cues without mutating the mute setting. */
+  cancelPendingAudio(): void {
+    this.#trySound(() => this.#sound.cancelPending());
   }
 
   /** Returns the persistent slot for mode controls. */
@@ -568,7 +593,13 @@ export class HoldemTableUi {
     const labels = this.#labels;
     const previous = this.#previousView;
     const profile = HOLDEM_PACING_PROFILES[this.#speed];
-    const transition = describeTableTransition(previous, view, profile);
+    const suppressTransition = options.suppressTransition === true;
+    const transition = suppressTransition
+      ? neutralTransition
+      : describeTableTransition(previous, view, profile, { forceNewHand: options.forceNewHand });
+    if (suppressTransition || transition.isNewHand) {
+      this.cancelPendingAudio();
+    }
     this.#previousView = view;
     const dealtByIndex = new Map(
       transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
@@ -605,7 +636,7 @@ export class HoldemTableUi {
     animate(
       this.#street,
       "holdem-street--changed",
-      previous !== null && previous.street !== view.street,
+      suppressTransition === false && previous !== null && previous.street !== view.street,
     );
     const breakdown = result?.potBreakdown ?? view.sidePots;
     this.#pots.replaceChildren();
@@ -627,6 +658,15 @@ export class HoldemTableUi {
     }
     this.#status.textContent = options.statusMessage ?? tableStatus(view, labels);
     this.#status.classList.toggle("holdem-status--settled", result !== null);
+    // Winner styles also start animations when the restored seats and cards enter the DOM.
+    this.#status.style.animationName = suppressTransition ? "none" : "";
+    if (suppressTransition && result !== null) {
+      for (const node of this.#root.querySelectorAll<HTMLElement>(
+        ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
+      )) {
+        node.style.animationName = "none";
+      }
+    }
     if (transition.settlementDelayMs > 0) {
       this.#status.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
     } else {
@@ -655,8 +695,8 @@ export class HoldemTableUi {
     }
 
     this.#renderHistory(view.log, transition.latestAction);
-    if (previous !== null) {
-      playTransition(this.#sound, transition, profile.cardStaggerMs);
+    if (previous !== null && suppressTransition === false) {
+      this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
     }
   }
 
@@ -670,13 +710,22 @@ export class HoldemTableUi {
     this.#root.remove();
     this.#previousView = null;
     if (this.#ownsSound) {
-      this.#sound.dispose();
+      this.#trySound(() => this.#sound.dispose());
+    }
+  }
+
+  /** Keeps optional playback failures from interrupting input or session updates. */
+  #trySound<T>(action: () => T): T | undefined {
+    try {
+      return action();
+    } catch {
+      return undefined;
     }
   }
 
   readonly #playClick = () => {
-    this.#sound.unlock();
-    this.#sound.playUiClick();
+    this.#trySound(() => this.#sound.unlock());
+    this.#trySound(() => this.#sound.playUiClick());
   };
 
   /** Dispatches a shortcut only when the current turn offers its action. */

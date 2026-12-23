@@ -9,7 +9,6 @@ import type {
   SeatId,
   SeatSetup,
   SeatTableView,
-  Street,
 } from "../types/game.ts";
 import type { HoldemObserver } from "../types/observability.ts";
 import { applyAction } from "./apply-action.ts";
@@ -73,7 +72,7 @@ export class SoloMatchSession {
   #state: GameState;
   #seatCount: SoloSeatCount;
   #speed: HoldemSpeed;
-  #lastObservedStreet: Street | null = null;
+  #pendingStreetBeat = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #paused = false;
   #disposed = false;
@@ -130,7 +129,7 @@ export class SoloMatchSession {
     }
 
     this.#state = startNextHand(this.#state, this.#rng);
-    this.#lastObservedStreet = this.#state.street;
+    this.#pendingStreetBeat = false;
     this.#publishHand();
     return true;
   }
@@ -149,15 +148,17 @@ export class SoloMatchSession {
     return true;
   }
 
-  /** Publishes the new speed and restarts a pending bot delay at that speed. */
+  /** Restarts a pending bot delay at the new speed without republishing the table. */
   setSpeed(speed: HoldemSpeed): void {
     if (this.#disposed || this.#speed === speed) {
       return;
     }
 
     this.#speed = speed;
-    this.#cancelTimer();
-    this.#update();
+    if (this.#timer !== undefined) {
+      this.#cancelTimer();
+      this.#scheduleBot();
+    }
   }
 
   /** Suspends play or resumes with a full delay for the pending bot turn. */
@@ -193,9 +194,9 @@ export class SoloMatchSession {
     return createMatch(seats, this.#config, this.#rng);
   }
 
-  /** Starts street tracking from the deal before announcing a new match. */
+  /** Announces a fresh deal without carrying over a previous board pause. */
   #publishMatchStart() {
-    this.#lastObservedStreet = this.#state.street;
+    this.#pendingStreetBeat = false;
     this.#onEvent?.({
       type: "match-started",
       scope: "solo",
@@ -209,7 +210,7 @@ export class SoloMatchSession {
   /** Lets the engine validate turn ownership and retains the original rejection reason. */
   #applyAction(seatId: SeatId, action: PlayerAction): boolean {
     const isPlayer = seatId === SOLO_PLAYER_ID;
-    const { handNumber } = this.#state;
+    const { handNumber, street: previousStreet } = this.#state;
     try {
       this.#state = applyAction(this.#state, action, seatId);
     } catch (error) {
@@ -229,6 +230,8 @@ export class SoloMatchSession {
       return false;
     }
 
+    this.#pendingStreetBeat =
+      this.#state.street !== previousStreet && this.#state.street !== "preflop";
     this.#onEvent?.({
       type: isPlayer ? "action-applied" : "bot-acted",
       scope: "solo",
@@ -261,11 +264,13 @@ export class SoloMatchSession {
   /** Publishes the player view before scheduling the acting bot's decision. */
   #update() {
     this.#onUpdate?.(this.getSnapshot());
+    this.#scheduleBot();
+  }
 
+  /** Preserves the board pause until the first action on the new street. */
+  #scheduleBot() {
     const state = this.#state;
     const { actingSeatId } = state;
-    const isNewStreet = state.street !== "preflop" && state.street !== this.#lastObservedStreet;
-    this.#lastObservedStreet = state.street;
     if (
       this.#disposed ||
       this.#paused ||
@@ -281,7 +286,7 @@ export class SoloMatchSession {
       state,
       legalActions,
       speed: this.#speed,
-      isNewStreet,
+      isNewStreet: this.#pendingStreetBeat,
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
     });
