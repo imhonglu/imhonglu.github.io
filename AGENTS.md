@@ -12,6 +12,7 @@
 ## 작성 규칙
 
 - 파일과 디렉터리 이름은 `kebab-case`로 씁니다. 도구가 지정한 이름과 Astro 라우트 `[...slug].astro`, `404.astro`는 예외입니다.
+- UI·타이포그래피·색상·여백·컴포넌트 변경은 루트 [DESIGN.md](DESIGN.md)와 `src/shell/styles/tokens.css`의 시맨틱 토큰을 따릅니다.
 - 기본값과 최신 안정 버전을 우선합니다. 기본값을 바꾸거나 버전을 고정하면 주석에 목적, 이유, 공식 문서 링크를 적습니다. 버전 번호는 `mise.toml`, `package.json`, 잠금 파일에서만 관리합니다.
 - 의존 방향은 `src/pages/`(얇은 라우트) -> `src/domains/<도메인>/`(독립 도메인) -> `src/shell/`(공용 토큰, 테마, `ArticleShell`, `AppShell`) -> `src/catalog/`(내비게이션, 앱 레지스트리)로 제한합니다. 도메인은 카탈로그를 직접 참조할 수 있습니다.
 - `src/domains/games/*`와 향후 `src/domains/tools/*`의 앱 모듈은 `astro:*`, `src/shell/`, 다른 도메인에 의존하지 않고 순수 진입점 `mount(container, options) => dispose`를 노출합니다.

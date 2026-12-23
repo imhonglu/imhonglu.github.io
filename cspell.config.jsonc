@@ -46,6 +46,7 @@
     "oxfmt",
     "oxlint",
     "pchar",
+    "Pretendard",
     "qplace",
     "satteri",
     "secfrac",
@@ -54,5 +55,6 @@
     "trystero",
     "tsgolint",
     "unstub",
+    "WCAG",
   ],
 }

@@ -59,9 +59,15 @@ const hasAside = Astro.slots.has("aside");
   .article-frame {
     display: flex;
   }
+
+  .article-frame > :global(*) {
+    min-width: 0;
+  }
+
   .article-frame > .article-main {
     order: 1;
-    margin-inline: calc((100% - var(--content-width)) / 2) 0;
+    flex-shrink: 0;
+    margin-inline: max(0px, calc((100% - var(--content-width) - 2rem) / 2)) 0;
   }
 
   @media (--viewport-tablet) {
@@ -69,6 +75,7 @@ const hasAside = Astro.slots.has("aside");
       flex-direction: column;
       align-items: center;
     }
+
     .article-frame > .article-main {
       margin-inline: 0;
     }

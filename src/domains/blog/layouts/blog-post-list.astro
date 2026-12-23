@@ -39,12 +39,13 @@ const posts = await getLocalizedBlogPosts(locale);
   }
 
   .lead {
-    margin-top: 0.5rem;
+    margin-top: 0.75rem;
+    word-break: keep-all;
   }
 
   .lead,
   .date {
-    color: hsl(var(--color-gray-1));
+    color: hsl(var(--color-text-muted));
   }
 
   ul {
@@ -55,17 +56,26 @@ const posts = await getLocalizedBlogPosts(locale);
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 2rem;
+    gap: 1.5rem;
+    word-break: keep-all;
     padding-block: 1rem;
-    border-bottom: 1px solid hsl(var(--color-gray-3));
+    border-top: 1px solid hsl(var(--color-border));
   }
 
   .link:hover {
-    border-color: hsl(var(--color-gray-2));
+    border-color: hsl(var(--color-border-strong));
   }
 
   .date {
-    font-size: var(--text-small);
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    letter-spacing: 0;
+  }
+
+  .link:hover .date {
+    color: hsl(var(--color-text));
   }
 
   @media (--viewport-mobile) {

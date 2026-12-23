@@ -13,29 +13,36 @@ const { class: className, href, ...props } = Astro.props;
 <style>
   a {
     position: relative;
-    transition: font-weight 0.2s;
+    font-weight: 500;
+    color: hsl(var(--color-text-muted));
   }
+
   a:hover,
   a:active,
   a.active {
-    font-weight: bolder;
-    color: hsl(var(--color-accent));
+    color: hsl(var(--color-text));
   }
 
   a::after {
     content: "";
     position: absolute;
     width: 0;
-    height: 4px;
+    height: 2px;
     bottom: 0;
     left: 0;
-    background-color: hsl(var(--color-accent));
-    transition: width 0.2s ease;
+    background-color: hsl(var(--color-text));
+    transition: width var(--duration-normal) var(--ease-out);
   }
 
   a:hover::after,
   a:active::after,
   a.active::after {
     width: 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    a::after {
+      transition: none;
+    }
   }
 </style>

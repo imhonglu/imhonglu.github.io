@@ -33,19 +33,38 @@ const en = useTranslations("en");
 
 <style>
   .not-found {
-    text-align: center;
+    word-break: keep-all;
+  }
+
+  h1 {
+    margin-bottom: 2rem;
   }
 
   section {
-    margin-top: 2rem;
+    padding-block: 1.5rem;
+    border-top: 1px solid hsl(var(--color-border));
   }
 
   p {
     margin: 0.5rem 0 1rem;
+    color: hsl(var(--color-text-muted));
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    letter-spacing: 0;
   }
 
   a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: var(--text-sm);
+    font-weight: 500;
     text-decoration: underline;
-    text-underline-offset: 0.2em;
+    text-decoration-color: hsl(var(--color-border-strong));
+    text-underline-offset: 0.22em;
+  }
+
+  a:hover {
+    text-decoration-color: currentColor;
   }
 </style>
