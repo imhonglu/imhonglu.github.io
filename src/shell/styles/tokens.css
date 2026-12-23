@@ -33,18 +33,18 @@
 }
 
 @theme inline {
-  --color-canvas: hsl(var(--color-bg));
-  --color-panel: hsl(var(--color-surface));
-  --color-elevated: hsl(var(--color-surface-raised));
-  --color-ink: hsl(var(--color-text));
-  --color-ink-muted: hsl(var(--color-text-muted));
-  --color-ink-subtle: hsl(var(--color-text-subtle));
-  --color-line: hsl(var(--color-border));
-  --color-line-strong: hsl(var(--color-border-strong));
-  --color-control: hsl(var(--color-control-border));
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-elevated: var(--elevated);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-control: var(--control);
 
-  --shadow-card: var(--shadow-sm);
-  --shadow-modal: var(--shadow-lg);
+  --shadow-card: var(--card-shadow);
+  --shadow-modal: var(--modal-shadow);
 
   --spacing-nav: var(--nav-height);
   --spacing-content: var(--content-width);
@@ -54,22 +54,22 @@
 
 :root {
   /* Semantic monochrome palette (light) */
-  --color-bg: 0, 0%, 99%;
-  --color-surface: 220, 14%, 96%;
-  --color-surface-raised: 0, 0%, 100%;
-  --color-text: 222, 24%, 11%;
-  --color-text-muted: 220, 10%, 36%;
-  --color-text-subtle: 220, 8%, 46%;
-  --color-border: 220, 13%, 88%;
-  --color-border-strong: 220, 11%, 74%;
-  --color-control-border: 220, 10%, 50%;
+  --canvas: hsl(0 0% 99%);
+  --panel: hsl(220 14% 96%);
+  --elevated: hsl(0 0% 100%);
+  --ink: hsl(222 24% 11%);
+  --ink-muted: hsl(220 10% 36%);
+  --ink-subtle: hsl(220 8% 46%);
+  --line: hsl(220 13% 88%);
+  --line-strong: hsl(220 11% 74%);
+  --control: hsl(220 10% 50%);
 
   --leading-tight: 1.25;
   --leading-body: 1.7;
   --leading-code: 1.65;
 
-  --shadow-sm: 0 2px 6px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 6%);
-  --shadow-lg: 0 12px 32px rgb(0 0 0 / 16%);
+  --card-shadow: 0 2px 6px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 6%);
+  --modal-shadow: 0 12px 32px rgb(0 0 0 / 16%);
 
   /* Motion */
   --duration-fast: 80ms;
@@ -84,18 +84,18 @@
 }
 
 :root[data-theme="dark"] {
-  --color-bg: 224, 15%, 9%;
-  --color-surface: 224, 13%, 13%;
-  --color-surface-raised: 224, 12%, 17%;
-  --color-text: 220, 16%, 94%;
-  --color-text-muted: 220, 10%, 71%;
-  --color-text-subtle: 220, 9%, 58%;
-  --color-border: 224, 11%, 21%;
-  --color-border-strong: 224, 10%, 34%;
-  --color-control-border: 220, 10%, 54%;
+  --canvas: hsl(224 15% 9%);
+  --panel: hsl(224 13% 13%);
+  --elevated: hsl(224 12% 17%);
+  --ink: hsl(220 16% 94%);
+  --ink-muted: hsl(220 10% 71%);
+  --ink-subtle: hsl(220 9% 58%);
+  --line: hsl(224 11% 21%);
+  --line-strong: hsl(224 10% 34%);
+  --control: hsl(220 10% 54%);
 
-  --shadow-sm: 0 2px 8px rgb(0 0 0 / 28%), 0 1px 2px rgb(0 0 0 / 20%);
-  --shadow-lg: 0 14px 36px rgb(0 0 0 / 42%);
+  --card-shadow: 0 2px 8px rgb(0 0 0 / 28%), 0 1px 2px rgb(0 0 0 / 20%);
+  --modal-shadow: 0 14px 36px rgb(0 0 0 / 42%);
 }
 
 @layer base {
@@ -113,8 +113,8 @@
     line-height: var(--leading-body);
     letter-spacing: -0.01em;
     overflow-wrap: break-word;
-    background-color: hsl(var(--color-bg));
-    color: hsl(var(--color-text));
+    background-color: var(--canvas);
+    color: var(--ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -125,7 +125,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid hsl(var(--color-text));
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
     border-radius: var(--radius-xs);
   }

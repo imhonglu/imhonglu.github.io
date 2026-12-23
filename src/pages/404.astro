@@ -17,9 +17,13 @@ const en = useTranslations("en");
   lang={DEFAULT_LOCALE}
 >
   <div class="break-keep">
-    <h1 class="mb-8">{t("notFound.heading")}</h1>
+    <h1 class="mb-8 text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep">
+      {t("notFound.heading")}
+    </h1>
     <section class="border-t border-line py-6" lang="ko">
-      <h2>{ko("notFound.title")}</h2>
+      <h2 class="text-h2 leading-[1.28] font-semibold tracking-[-0.025em] text-balance break-keep">
+        {ko("notFound.title")}
+      </h2>
       <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
         {ko("notFound.description")}
       </p>
@@ -31,7 +35,9 @@ const en = useTranslations("en");
       </a>
     </section>
     <section class="border-t border-line py-6" lang="en">
-      <h2>{en("notFound.title")}</h2>
+      <h2 class="text-h2 leading-[1.28] font-semibold tracking-[-0.025em] text-balance break-keep">
+        {en("notFound.title")}
+      </h2>
       <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
         {en("notFound.description")}
       </p>
