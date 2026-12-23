@@ -56,27 +56,18 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
 <style>
   @import url("../styles/custom-media.css");
 
-  header,
-  nav,
-  nav > * {
-    height: var(--nav-height);
-  }
-
   header {
     box-sizing: border-box;
+    height: var(--nav-height);
     position: relative;
     z-index: 1;
-    box-shadow: var(--box-shadow);
-    border-bottom: 1px solid hsl(var(--color-gray-3));
-
-    [data-theme="dark"] & {
-      box-shadow: none;
-    }
+    border-bottom: 1px solid hsl(var(--color-border));
   }
 
   nav,
   nav > * {
     display: flex;
+    height: 100%;
     align-items: center;
   }
 
@@ -85,7 +76,9 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
   }
 
   h2 {
-    font-size: var(--h5-font-size);
+    font-size: var(--text-h5);
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   a {
@@ -106,12 +99,6 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
   .controls {
     justify-content: flex-end;
     gap: 0 0.5rem;
-  }
-
-  @media (--viewport-tablet) {
-    header {
-      box-shadow: none;
-    }
   }
 
   @media (--viewport-mobile) {
@@ -160,7 +147,7 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
       }
 
       .controls :global(label:focus-within) {
-        outline: 2px solid hsl(var(--color-accent));
+        outline: 2px solid hsl(var(--color-text));
       }
 
       .controls :global(.label-icon) {

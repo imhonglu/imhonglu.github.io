@@ -124,26 +124,35 @@ const t = useTranslations(locale);
   .hero-image {
     width: 100%;
   }
+
   .hero-image img {
     display: block;
+    box-sizing: border-box;
     margin: 0 auto;
-    border-radius: 12px;
-    box-shadow: var(--box-shadow);
+    border-radius: var(--radius-lg);
+    border: 1px solid hsl(var(--color-border));
   }
 
   .title {
-    text-align: center;
-    line-height: 1;
-    border-bottom: 1px solid hsl(var(--color-gray-3));
+    text-align: left;
+    padding-bottom: 1.5rem;
+    border-bottom: 1px solid hsl(var(--color-border));
+  }
 
-    > * {
-      padding-bottom: 1rem;
-    }
-  }
   .date {
-    color: hsl(var(--color-gray-1));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: hsl(var(--color-text-muted));
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 0.75rem;
   }
+
   .last-updated-on {
-    font-style: italic;
+    color: hsl(var(--color-text-subtle));
   }
 </style>
