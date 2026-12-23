@@ -2,6 +2,7 @@
 // cspell:words allin
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { HOLDEM_STORAGE_KEYS } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
@@ -12,6 +13,21 @@ import type { HoldemMountOptions } from "./mount-holdem.ts";
 import { mountHoldem } from "./mount-holdem.ts";
 
 const botDelayMs = 100;
+
+/** Restore just the preferences changed by the test. */
+function isolatePreferences() {
+  for (const key of Object.values(HOLDEM_STORAGE_KEYS)) {
+    const saved = window.localStorage.getItem(key);
+    onTestFinished(() => {
+      if (saved === null) {
+        window.localStorage.removeItem(key);
+      } else {
+        window.localStorage.setItem(key, saved);
+      }
+    });
+    window.localStorage.removeItem(key);
+  }
+}
 
 /** Keeps the deck in rank order so the bot folds to the opening all-in. */
 function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
@@ -45,6 +61,71 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
 }
 
 describe("mountHoldem", () => {
+  it("persists both preferences and restores them on the next mount", () => {
+    isolatePreferences();
+    const first = mountTable();
+    first.click(".holdem-speed-fast");
+    first.click(".holdem-sound-toggle");
+    expect(window.localStorage.getItem(HOLDEM_STORAGE_KEYS.speed)).toBe("fast");
+    expect(window.localStorage.getItem(HOLDEM_STORAGE_KEYS.muted)).toBe("1");
+    first.dispose();
+
+    const second = mountTable();
+    expect(second.container.querySelector(".holdem-speed-fast")?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(second.container.querySelector(".holdem-sound-toggle")?.textContent).toBe("Muted");
+    second.click(".holdem-sound-toggle");
+    expect(window.localStorage.getItem(HOLDEM_STORAGE_KEYS.muted)).toBe("0");
+  });
+
+  it.each([
+    { stored: "true", expected: "Muted" },
+    { stored: "false", expected: "Sound on" },
+    { stored: "unknown", expected: "Sound on" },
+  ])("reads mute value $stored and ignores an invalid speed", ({ stored, expected }) => {
+    isolatePreferences();
+    window.localStorage.setItem(HOLDEM_STORAGE_KEYS.speed, "unknown");
+    window.localStorage.setItem(HOLDEM_STORAGE_KEYS.muted, stored);
+    const { container } = mountTable();
+    expect(container.querySelector(".holdem-app")?.getAttribute("data-speed")).toBe("normal");
+    expect(container.querySelector(".holdem-sound-toggle")?.textContent).toBe(expected);
+  });
+
+  it("prefers explicit options and reschedules the pending solo bot at the selected speed", async () => {
+    isolatePreferences();
+    window.localStorage.setItem(HOLDEM_STORAGE_KEYS.speed, "fast");
+    window.localStorage.setItem(HOLDEM_STORAGE_KEYS.muted, "1");
+    const { container, click, events } = mountTable({
+      initialSpeed: "slow",
+      initialMuted: false,
+      botDelayMs: undefined,
+      rng: () => 0.5,
+    });
+    expect(container.querySelector(".holdem-sound-toggle")?.textContent).toBe("Sound on");
+    click(".holdem-action-allin");
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(events.at(-1)?.type).toBe("action-applied");
+    click(".holdem-speed-fast");
+    await vi.advanceTimersByTimeAsync(559);
+    expect(events.at(-1)?.type).toBe("action-applied");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events[2]?.type).toBe("bot-acted");
+  });
+
+  it("keeps controls usable when storage access is blocked", () => {
+    const storage = vi.spyOn(window, "localStorage", "get");
+    onTestFinished(() => storage.mockRestore());
+    storage.mockImplementation(() => {
+      throw new Error("Blocked");
+    });
+    const { container, click } = mountTable();
+    click(".holdem-speed-slow");
+    click(".holdem-sound-toggle");
+    expect(container.querySelector(".holdem-app")?.getAttribute("data-speed")).toBe("slow");
+    expect(container.querySelector(".holdem-sound-toggle")?.textContent).toBe("Muted");
+  });
+
   it("opens a two-seat table with two visible player cards", () => {
     const { container, events } = mountTable();
 
@@ -188,6 +269,31 @@ describe("mountHoldem", () => {
 
     click('[data-testid="holdem-mode-solo"]');
     expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("applies a speed change to the host without rendering the paused solo table", async () => {
+    isolatePreferences();
+    const hub = new MockP2pHub();
+    const { container, events, click } = mountTable({
+      initialSpeed: "slow",
+      botDelayMs: undefined,
+      rng: () => 0.5,
+      generateCode: () => hub.roomCode,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+    });
+    click(".holdem-mode-p2p");
+    click(".holdem-create-room");
+    await vi.waitFor(() => expect(container.querySelector(".holdem-add-bot")).not.toBeNull());
+    click(".holdem-add-bot");
+    click(".holdem-start-match");
+    click(".holdem-action-allin");
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(events.at(-1)?.type).toBe("action-applied");
+    click(".holdem-speed-fast");
+    expect(container.querySelector(".holdem-new-match")?.hasAttribute("hidden")).toBe(true);
+    expect(container.querySelector(".holdem-player .holdem-name")?.textContent).toBe("Host");
+    await vi.advanceTimersByTimeAsync(560);
+    expect(events[3]).toMatchObject({ scope: "host", type: "bot-acted" });
   });
 
   it("shares diagnostics across modes and sends table actions to the host", async () => {

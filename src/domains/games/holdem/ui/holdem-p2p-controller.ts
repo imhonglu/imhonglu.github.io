@@ -1,4 +1,5 @@
 import { MIN_SEATS } from "../constants/holdem.ts";
+import { DEFAULT_HOLDEM_SPEED, type HoldemSpeed } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { buildRoomInviteUrl } from "../net/build-room-invite-url.ts";
 import { generateRoomCode } from "../net/generate-room-code.ts";
@@ -36,10 +37,12 @@ export interface HoldemP2pControllerOptions {
    */
   readonly now?: () => number;
   /**
-   * Sets the delay before a host bot acts.
+   * Selects the initial pacing for host bots.
    *
-   * @defaultValue `350` milliseconds
+   * @defaultValue `"normal"`
    */
+  readonly speed?: HoldemSpeed;
+  /** Overrides speed-based bot pacing with a fixed delay in milliseconds. */
   readonly botDelayMs?: number;
   /**
    * Supplies randomness for host deals and bot decisions.
@@ -147,7 +150,8 @@ export class HoldemP2pController {
   readonly #unsubscribe: () => void;
   readonly #onEvent: HoldemObserver | undefined;
   readonly #now: () => number;
-  readonly #botDelayMs: number;
+  readonly #botDelayMs: number | undefined;
+  #speed: HoldemSpeed;
   readonly #rng: () => number;
   readonly #connectTransport: NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
   readonly #generateCode: () => string;
@@ -195,7 +199,8 @@ export class HoldemP2pController {
     this.#diagnostics = options.diagnostics ?? new HoldemDiagnostics();
     this.#onEvent = options.onEvent;
     this.#now = options.now ?? Date.now;
-    this.#botDelayMs = options.botDelayMs ?? 350;
+    this.#botDelayMs = options.botDelayMs;
+    this.#speed = options.speed ?? DEFAULT_HOLDEM_SPEED;
     this.#rng = options.rng ?? Math.random;
     this.#connectTransport =
       options.connectTransport ?? ((code, services) => TrysteroTransport.connect(code, services));
@@ -295,6 +300,12 @@ export class HoldemP2pController {
   /** Returns the current destination for table decisions. */
   getMode(): "solo" | "p2p" {
     return this.#mode;
+  }
+
+  /** Updates the current host's bot pacing and remembers it for future rooms. */
+  setSpeed(speed: HoldemSpeed): void {
+    this.#speed = speed;
+    this.#host()?.setSpeed(speed);
   }
 
   /** Submits a decision to the current host or guest session. */
@@ -459,6 +470,7 @@ export class HoldemP2pController {
               transport,
               onUpdate,
               hostName: name,
+              speed: this.#speed,
               botDelayMs: this.#botDelayMs,
               rng: this.#rng,
             })

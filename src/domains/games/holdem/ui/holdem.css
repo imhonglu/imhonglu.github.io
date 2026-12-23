@@ -1,20 +1,29 @@
-/* cspell:words allin */
+/* cspell:words allin prefs */
 .holdem-app {
   --paper: hsl(var(--color-bg, 0, 0%, 99%));
   --ink: hsl(var(--color-text, 220, 25%, 12%));
-  --accent: hsl(var(--color-accent, 217, 91%, 60%));
   --muted: hsl(var(--color-gray-1, 224, 10%, 30%));
   --edge: hsl(var(--color-gray-2, 224, 8%, 65%));
   --wash: hsl(var(--color-gray-3, 224, 12%, 93%));
-  --gold: #ffda82;
-  --felt: #073e36;
+  --line: color-mix(in srgb, var(--ink) 12%, var(--paper));
+  --line-strong: color-mix(in srgb, var(--ink) 26%, var(--paper));
+  --control-edge: color-mix(in srgb, var(--ink) 40%, var(--edge));
+  --mat: color-mix(in srgb, var(--ink) 4%, var(--paper));
+  --surface: var(--paper);
+  --card-face: #fff;
+  --card-ink: #14171f;
+  --card-suit-alt: #525866;
+  --card-back: #22252d;
+  --card-edge: color-mix(in srgb, var(--card-ink) 16%, transparent);
+  --card-shadow: 0 2px 6px rgb(0 0 0 / 8%), 0 1px 2px rgb(0 0 0 / 6%);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   display: flex;
   flex-direction: column;
   gap: 0.875rem;
-  width: min(100%, 74rem);
+  width: min(100%, 70rem);
   min-height: calc(100dvh - var(--nav-height, 3.5rem));
   margin-inline: auto;
-  padding: clamp(0.75rem, 2vw, 1.5rem);
+  padding: clamp(0.625rem, 1.5vw, 1rem) clamp(0.75rem, 2vw, 1.25rem);
   background: var(--paper);
   color: var(--ink);
   font-size: 0.875rem;
@@ -23,15 +32,23 @@
   overflow-wrap: anywhere;
 }
 
+:root[data-theme="dark"] .holdem-app {
+  --mat: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  --surface: color-mix(in srgb, var(--ink) 9%, var(--paper));
+  --card-face: #f4f5f7;
+  --card-back: #2c303a;
+}
+
 .holdem-app,
 .holdem-app * {
   box-sizing: border-box;
   min-width: 0;
 }
 
-.holdem-app .holdem-seat-count[hidden],
-.holdem-app .holdem-new-match[hidden],
-.holdem-app .holdem-p2p-bar button[hidden],
+.holdem-app [hidden] {
+  display: none !important;
+}
+
 .holdem-app .holdem-pots:empty,
 .holdem-app .holdem-overlay:empty,
 .holdem-app .holdem-toolbar-extra:empty,
@@ -43,34 +60,48 @@
 }
 
 .holdem-app button {
-  min-height: max(40px, 2.625rem);
+  min-height: 44px;
   padding: 0.45rem 0.875rem;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 0.625rem;
-  background: var(--paper);
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
   overflow-wrap: anywhere;
+  transition:
+    transform 80ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .holdem-app button:enabled:hover {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.holdem-app button:enabled:active {
+  transform: translateY(1px) scale(0.975);
 }
 
 .holdem-app :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
 .holdem-app button:disabled {
   cursor: default;
-  opacity: 0.6;
+  color: var(--muted);
+  background: var(--wash);
+  border-color: var(--line);
 }
 
 .holdem-app .holdem-toolbar,
+.holdem-app .holdem-prefs,
+.holdem-app .holdem-speed,
 .holdem-app .holdem-toolbar-extra,
 .holdem-app .holdem-mode-switch,
 .holdem-app .holdem-p2p-bar,
@@ -88,33 +119,59 @@
   gap: 0.5rem;
 }
 
-.holdem-app .holdem-seat-count,
-.holdem-app .holdem-mode-switch {
+.holdem-app .holdem-toolbar {
+  padding-block-end: 0.875rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.holdem-app :is(.holdem-seat-count, .holdem-mode-switch, .holdem-speed) {
   padding: 3px;
   gap: 2px;
   background: var(--wash);
-  border-radius: 0.75rem;
+  border-radius: 0.625rem;
 }
 
-.holdem-app .holdem-seat-count button,
-.holdem-app .holdem-mode-switch button {
+.holdem-app :is(.holdem-seat-count, .holdem-mode-switch, .holdem-speed) button {
+  min-height: 38px;
   min-width: 42px;
-  padding-inline: 0.625rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.4375rem;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
 
-.holdem-app .holdem-seat-count [aria-pressed="true"],
-.holdem-app .holdem-mode-switch [aria-pressed="true"] {
+.holdem-app :is(.holdem-seat-count, .holdem-mode-switch, .holdem-speed) [aria-pressed="true"] {
   color: var(--paper);
   background: var(--ink);
+}
+
+.holdem-app .holdem-sound-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding-inline: 0.625rem;
+  color: var(--muted);
+}
+
+.holdem-app .holdem-sound-toggle[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+.holdem-app .holdem-sound-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
 }
 
 .holdem-app .holdem-badges {
   margin-inline-start: auto;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-small, 0.8125rem);
   font-weight: 600;
 }
 
@@ -134,6 +191,10 @@
   justify-content: space-between;
 }
 
+.holdem-app .holdem-toolbar-extra:has(.holdem-p2p-bar) {
+  flex: 1 1 auto;
+}
+
 .holdem-app .holdem-p2p-bar {
   flex: 1 1 auto;
   justify-content: flex-end;
@@ -143,7 +204,7 @@
 .holdem-app .holdem-p2p-tag {
   padding: 0.25rem 0.625rem;
   border-radius: 2rem;
-  background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+  background: var(--wash);
   color: var(--ink);
   font-weight: 700;
 }
@@ -154,6 +215,7 @@
 }
 
 .holdem-app .holdem-p2p-tag {
+  border: 1px solid var(--line-strong);
   font-size: 0.75rem;
 }
 
@@ -174,8 +236,9 @@
   place-items: center;
   overflow: auto;
   padding: 0.75rem;
-  background: rgb(3 22 19 / 65%);
-  border-radius: 1.5rem;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+  backdrop-filter: blur(4px);
+  border-radius: 1.25rem;
 }
 
 /* Let the room card set the stage height while the table stays behind it. */
@@ -202,9 +265,9 @@
   gap: 0.875rem;
   width: min(100%, 32rem);
   padding: clamp(1rem, 3vw, 1.75rem);
-  border: 1px solid var(--edge);
+  border: 1px solid var(--line-strong);
   border-radius: 1.125rem;
-  background: var(--paper);
+  background: var(--surface);
   color: var(--ink);
   box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 20%);
 }
@@ -246,7 +309,7 @@
   width: 100%;
   min-height: 44px;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 0.625rem;
   background: var(--paper);
   color: var(--ink);
@@ -281,18 +344,6 @@
   flex: 1 1 auto;
 }
 
-.holdem-app .holdem-p2p-card button,
-.holdem-app .holdem-p2p-bar button,
-.holdem-app .holdem-mode-switch button {
-  min-height: 44px;
-}
-
-.holdem-app .holdem-p2p-primary {
-  border-color: transparent;
-  background: var(--ink);
-  color: var(--paper);
-}
-
 .holdem-app .holdem-p2p-alert,
 .holdem-app .holdem-p2p-notice {
   padding: 0.75rem;
@@ -302,7 +353,7 @@
 }
 
 .holdem-app .holdem-p2p-alert {
-  border-inline-start: 0.25rem solid var(--accent);
+  border-inline-start: 3px solid var(--ink);
   font-weight: 600;
 }
 
@@ -312,7 +363,7 @@
 
 .holdem-app .holdem-p2p-diagnostics {
   max-width: 100%;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--line-strong);
   border-radius: 0.625rem;
   background: var(--wash);
   padding: 0.5rem 0.75rem;
@@ -342,11 +393,17 @@
   flex: 1 1 100%;
   max-width: 100%;
   padding: 0.5rem 0.75rem;
-  border-inline-start: 0.25rem solid var(--accent);
+  border-inline-start: 3px solid var(--ink);
   border-radius: 0.5rem;
   background: var(--wash);
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+.holdem-app .holdem-table,
+.holdem-app .holdem-player-panel {
+  border: 1px solid var(--line-strong);
+  border-radius: 1.25rem;
 }
 
 .holdem-app .holdem-table {
@@ -354,21 +411,19 @@
   flex: 1;
   flex-direction: column;
   justify-content: space-evenly;
-  gap: 1.25rem;
-  padding: clamp(1.125rem, 3vw, 2.25rem);
-  border: 5px solid #062e29;
-  border-radius: clamp(1.5rem, 5vw, 4rem);
-  background: radial-gradient(ellipse at 50% 60%, #166653, var(--felt) 76%);
-  box-shadow:
-    inset 0 0 0 1px #609885,
-    inset 0 4px 18px #001f1a80;
-  color: #f6fffc;
+  gap: 1rem;
+  padding: clamp(0.875rem, 2vw, 1.5rem);
+  background: var(--mat);
   text-align: center;
+}
+
+.holdem-app .holdem-table--allin {
+  animation: holdem-table-impact 260ms var(--ease-out);
 }
 
 .holdem-app .holdem-opponents {
   display: flex;
-  justify-content: space-evenly;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 0.75rem;
 }
@@ -378,27 +433,78 @@
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  border-radius: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  background: var(--surface);
 }
 
 .holdem-app .holdem-opponents .holdem-seat {
   flex: 1 1 6.5rem;
   flex-direction: column;
   max-width: 12rem;
-  padding: 0.625rem 0.375rem;
-  background: rgb(2 31 28 / 54%);
-  border: 1px solid rgb(220 255 239 / 18%);
+  padding: 0.75rem 0.375rem;
 }
 
 .holdem-app .holdem-seat--active,
 .holdem-app .holdem-seat--winner {
-  box-shadow:
-    0 0 0 2px var(--gold),
-    0 0 18px #ffe19629;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.holdem-app .holdem-seat--winner {
+  animation: holdem-seat-settle 300ms var(--ease-out) var(--settle-delay, 0ms) both;
 }
 
 .holdem-app .holdem-seat--folded .holdem-hole {
   opacity: 0.4;
+}
+
+.holdem-app .holdem-seat--thinking {
+  border-color: var(--ink);
+  animation: holdem-think-ring 1.5s ease-in-out infinite;
+}
+
+.holdem-app .holdem-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0.25rem;
+  color: var(--muted);
+}
+
+.holdem-app .holdem-thinking span {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: holdem-think-dot 1.2s ease-in-out infinite;
+}
+
+.holdem-app .holdem-thinking span:nth-child(2) {
+  animation-delay: 160ms;
+}
+
+.holdem-app .holdem-thinking span:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+.holdem-app .holdem-callout {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.72rem;
+  font-weight: 700;
+  animation: holdem-callout-pop 200ms var(--ease-out) both;
+}
+
+.holdem-app .holdem-callout--allin {
+  border: 1px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--ink);
+  font-weight: 800;
+  scale: 1.06;
 }
 
 .holdem-app .holdem-seat-info,
@@ -414,7 +520,7 @@
 .holdem-app .holdem-seat-info,
 .holdem-app .holdem-seat-heading {
   flex-wrap: wrap;
-  row-gap: 0.125rem;
+  row-gap: 0.25rem;
 }
 
 .holdem-app .holdem-seat-heading {
@@ -430,18 +536,23 @@
 .holdem-app .holdem-dealer,
 .holdem-app .holdem-blind {
   display: inline-grid;
+  flex: none;
   place-items: center;
   border-radius: 50%;
   width: 1.375rem;
   height: 1.375rem;
-  background: var(--gold);
-  color: #152c27;
   font-size: 0.6875rem;
   font-weight: 800;
 }
 
+.holdem-app .holdem-dealer {
+  background: var(--ink);
+  color: var(--paper);
+}
+
 .holdem-app .holdem-blind {
-  background: #d1ebe4;
+  background: var(--wash);
+  border: 1px solid var(--line-strong);
 }
 
 .holdem-app .holdem-stack,
@@ -455,12 +566,14 @@
 .holdem-app .holdem-pot::before {
   content: "";
   flex: none;
-  width: 0.75em;
-  height: 0.75em;
-  border: 0.15em dashed #ad621b;
+  box-sizing: border-box;
+  width: 0.7em;
+  height: 0.7em;
+  margin: 2px;
+  border: 1px dashed currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
   border-radius: 50%;
-  background: var(--gold);
-  box-shadow: inset 0 0 0 1px #fff1bf;
 }
 
 .holdem-app .holdem-commitment,
@@ -469,48 +582,65 @@
   font-size: 0.75rem;
 }
 
-.holdem-app .holdem-opponents .holdem-commitment {
-  color: #bbdfd3;
-}
-
-.holdem-app .holdem-opponents .holdem-seat-state,
-.holdem-app .holdem-opponents .holdem-winnings {
-  color: var(--gold);
+.holdem-app .holdem-commitment,
+.holdem-app .holdem-seat-state {
+  color: var(--muted);
 }
 
 .holdem-app .holdem-center {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 0.375rem;
 }
 
 .holdem-app .holdem-street {
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #c7eee2;
+  color: var(--muted);
 }
 
 .holdem-app .holdem-pot {
-  font-size: 1.375rem;
-  color: var(--gold);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.holdem-app .holdem-pot--pulse,
+.holdem-app .holdem-stack--changed,
+.holdem-app .holdem-street--changed {
+  animation: holdem-value-pulse 240ms var(--ease-out);
 }
 
 .holdem-app .holdem-pots {
   justify-content: center;
 }
 
-.holdem-app .holdem-pot-share,
-.holdem-app .holdem-status {
-  background: rgb(2 30 25 / 60%);
-  font-size: 0.8125rem;
+.holdem-app .holdem-pot-share {
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--text-small, 0.8125rem);
 }
 
 .holdem-app .holdem-status {
   padding: 0.5rem 1.25rem;
+  border: 1px solid var(--line);
   border-radius: 1.25rem;
+  background: var(--surface);
   font-size: 0.9375rem;
   font-weight: 600;
+  text-wrap: balance;
+}
+
+.holdem-app .holdem-status--settled {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.holdem-app .holdem-status--settled,
+.holdem-app .holdem-winnings {
+  animation: holdem-status-settle 280ms var(--ease-out) var(--settle-delay, 0ms) both;
 }
 
 .holdem-app .holdem-board {
@@ -526,62 +656,89 @@
   display: flex;
   width: 100%;
   aspect-ratio: 5 / 7;
-  border-radius: 0.4rem;
+  border-radius: 0.5rem;
 }
 
 .holdem-app .holdem-empty-card {
-  border: 1px dashed rgb(217 255 235 / 45%);
-  background: rgb(3 40 34 / 26%);
+  border: 1px dashed var(--line-strong);
+  background: color-mix(in srgb, var(--paper) 40%, transparent);
 }
 
 .holdem-app .holdem-card {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: #fffefa;
-  color: #132033;
-  font-size: clamp(1.125rem, 4vw, 1.875rem);
+  border: 1px solid var(--card-edge);
+  background: var(--card-face);
+  color: var(--card-ink);
+  font-size: clamp(1.125rem, 5vw, 1.875rem);
   font-weight: 750;
   line-height: 1.1;
-  box-shadow: 0 2px 4px #001d1a45;
+  box-shadow: var(--card-shadow);
 }
 
 .holdem-app .holdem-card svg {
   width: 1em;
   height: 1em;
+  overflow: visible;
 }
 
 .holdem-app .holdem-card--red {
-  color: #c12140;
+  color: var(--card-suit-alt);
+}
+
+.holdem-app .holdem-card--red svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.15;
+  stroke-linejoin: round;
 }
 
 .holdem-app .holdem-card--compact {
   width: 2.25rem;
   font-size: 1rem;
-  border-radius: 0.25rem;
+  border-radius: 0.3125rem;
 }
 
 .holdem-app .holdem-card--back {
-  border: 2px solid #edf6ff;
-  background:
-    repeating-linear-gradient(45deg, #bdd9ff55 0 1px, transparent 1px 5px),
-    repeating-linear-gradient(-45deg, #bdd9ff55 0 1px, transparent 1px 5px), #254a77;
+  border-color: var(--card-face);
+  background: repeating-linear-gradient(45deg, rgb(255 255 255 / 16%) 0 1px, transparent 1px 5px)
+    var(--card-back);
   box-shadow:
-    inset 0 0 0 2px #254a77,
-    0 2px 4px #001d1a45;
+    inset 0 0 0 2px var(--card-back),
+    inset 0 0 0 3px rgb(255 255 255 / 50%),
+    var(--card-shadow);
+}
+
+.holdem-app .holdem-card--dealt {
+  --deal-timing: 260ms var(--ease-out) var(--deal-delay, 0ms) both;
+  animation: holdem-card-deal var(--deal-timing);
 }
 
 .holdem-app .holdem-card--winner {
-  outline: 3px solid #ffbe3f;
-  box-shadow: 0 0 12px #ffce6ca6;
-  transform: translateY(-3px);
+  --lift-timing: 300ms var(--ease-out) var(--settle-delay, 0ms) both;
+  translate: 0 -6px;
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 8px 18px rgb(0 0 0 / 16%);
+  animation: holdem-winner-lift var(--lift-timing);
+}
+
+/* Deal with transform and lift with translate so a winning river can do both. */
+.holdem-app .holdem-card--dealt.holdem-card--winner {
+  animation:
+    holdem-card-deal var(--deal-timing),
+    holdem-winner-lift var(--lift-timing);
 }
 
 .holdem-app .holdem-player-panel {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(20rem, 1.8fr) minmax(13rem, 1fr);
+  grid-template-columns: minmax(13rem, 1fr) minmax(20rem, 1.7fr) minmax(14rem, 1fr);
   align-items: center;
-  gap: 1.25rem;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--surface);
 }
 
 .holdem-app .holdem-player-panel:has(.holdem-player:empty) {
@@ -595,11 +752,6 @@
 .holdem-app .holdem-player .holdem-seat {
   min-height: 8rem;
   padding: 0.75rem;
-  background: var(--wash);
-}
-
-.holdem-app .holdem-player .holdem-seat--active {
-  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .holdem-app .holdem-player .holdem-seat-info {
@@ -617,19 +769,20 @@
 
 .holdem-app .holdem-actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }
 
 .holdem-app .holdem-slider {
   flex: 1 1 5rem;
-  height: 40px;
+  height: 44px;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
   cursor: pointer;
 }
 
 .holdem-app .holdem-sizing button {
-  min-width: 42px;
+  min-width: 44px;
   padding-inline: 0.625rem;
   background: var(--wash);
   border-color: transparent;
@@ -641,11 +794,23 @@
   padding-inline: 0.625rem;
 }
 
+.holdem-app .holdem-action-fold {
+  color: var(--muted);
+  background: transparent;
+}
+
+.holdem-app .holdem-action-check,
+.holdem-app .holdem-action-call {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
 .holdem-app .holdem-action-bet,
-.holdem-app .holdem-next-hand {
-  color: white;
-  background: color-mix(in srgb, var(--accent) 75%, #001736);
-  border-color: transparent;
+.holdem-app .holdem-next-hand,
+.holdem-app .holdem-p2p-primary {
+  color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 
 .holdem-app .holdem-next-hand {
@@ -653,16 +818,20 @@
 }
 
 .holdem-app .holdem-action-allin {
-  color: #402503;
-  background: var(--gold);
-  border-color: transparent;
+  border: 2px solid var(--ink);
+  box-shadow:
+    inset 0 0 0 2px var(--wash),
+    inset 0 0 0 3px var(--ink);
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 800;
 }
 
 .holdem-app .holdem-log {
   align-self: stretch;
-  border-inline-start: 1px solid var(--wash);
+  border-inline-start: 1px solid var(--line);
   padding-inline-start: 1rem;
-  font-size: 0.8125rem;
+  font-size: var(--text-small, 0.8125rem);
 }
 
 .holdem-app .holdem-history {
@@ -675,11 +844,17 @@
 
 .holdem-app .holdem-entry {
   display: grid;
-  grid-template-columns: 4.75rem 1fr auto;
+  grid-template-columns: 4.5rem 1fr auto;
   gap: 0.25rem;
+  color: var(--muted);
 }
 
-.holdem-app .holdem-log-street,
+.holdem-app .holdem-entry--latest {
+  color: var(--ink);
+  font-weight: 600;
+  animation: holdem-entry-in 180ms var(--ease-out);
+}
+
 .holdem-app .holdem-empty-log,
 .holdem-app .holdem-shortcuts {
   color: var(--muted);
@@ -691,16 +866,109 @@
   font-size: 0.75rem;
 }
 
+@keyframes holdem-card-deal {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes holdem-winner-lift {
+  from {
+    translate: 0 0;
+    border-color: var(--card-edge);
+    box-shadow: var(--card-shadow);
+  }
+}
+
+@keyframes holdem-seat-settle {
+  from {
+    border-color: var(--line);
+    box-shadow: none;
+  }
+  45% {
+    box-shadow: 0 0 0 3px var(--line-strong);
+  }
+}
+
+@keyframes holdem-status-settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes holdem-callout-pop {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.85);
+  }
+  65% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes holdem-think-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px var(--ink);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--ink),
+      0 0 0 5px var(--line);
+  }
+}
+
+@keyframes holdem-think-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.45;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes holdem-value-pulse {
+  35% {
+    transform: scale(1.075);
+    color: var(--muted);
+  }
+}
+
+@keyframes holdem-table-impact {
+  30% {
+    transform: scale(0.996);
+    border-color: var(--ink);
+    box-shadow: 0 0 0 2px var(--line);
+  }
+}
+
+@keyframes holdem-entry-in {
+  from {
+    opacity: 0;
+    transform: translateX(-5px);
+  }
+}
+
 @media (max-width: 960px) {
   .holdem-app .holdem-player-panel {
-    grid-template-columns: 13rem 1fr;
+    grid-template-columns: 13rem minmax(0, 1fr);
   }
 
   .holdem-app .holdem-log {
     grid-column: 1 / -1;
     padding: 0.625rem 0 0;
     border-inline-start: none;
-    border-top: 1px solid var(--wash);
+    border-top: 1px solid var(--line);
   }
 }
 
@@ -720,19 +988,31 @@
     gap: 0.375rem;
   }
 
-  .holdem-app button {
-    min-height: 44px;
+  .holdem-app .holdem-toolbar {
+    justify-content: space-between;
+    padding-block-end: 0.625rem;
   }
 
-  .holdem-app .holdem-toolbar-extra,
+  .holdem-app .holdem-prefs,
   .holdem-app .holdem-mode-switch,
   .holdem-app .holdem-p2p-bar {
     width: 100%;
   }
 
-  .holdem-app .holdem-mode-switch button,
+  .holdem-app .holdem-toolbar-extra,
+  .holdem-app .holdem-seat-count,
+  .holdem-app .holdem-speed,
+  .holdem-app :is(.holdem-seat-count, .holdem-mode-switch, .holdem-speed) button,
   .holdem-app .holdem-p2p-bar button {
     flex: 1 1 auto;
+  }
+
+  .holdem-app .holdem-badges {
+    margin-inline: auto;
+    font-size: 0.75rem;
+  }
+
+  .holdem-app .holdem-badges span {
     padding-inline: 0.5rem;
   }
 
@@ -750,25 +1030,24 @@
     padding-inline: 0.5rem;
   }
 
-  .holdem-app .holdem-table {
-    padding: 0.875rem 0.5rem;
-    border-width: 3px;
-    gap: 0.875rem;
+  .holdem-app .holdem-stage {
+    gap: 0.625rem;
   }
 
-  .holdem-app .holdem-opponents {
-    justify-content: center;
+  .holdem-app .holdem-table {
+    padding: 0.875rem 0.5rem;
+    gap: 0.875rem;
   }
 
   .holdem-app .holdem-opponents .holdem-seat {
     flex: 1 1 28%;
     max-width: 9rem;
-    padding: 0.375rem 0.125rem;
-    gap: 0.375rem;
-    border-radius: 0.625rem;
+    padding: 0.5rem 0.25rem;
+    gap: 0.5rem;
     font-size: 0.75rem;
   }
 
+  .holdem-app .holdem-seat-info,
   .holdem-app .holdem-seat-heading,
   .holdem-app .holdem-hole {
     gap: 0.25rem;
@@ -792,12 +1071,13 @@
 
   .holdem-app .holdem-player-panel {
     grid-template-columns: minmax(0, 1fr);
+    padding: 0.625rem;
     gap: 0.625rem;
   }
 
   .holdem-app .holdem-player .holdem-seat {
     min-height: 0;
-    padding: 0.5rem;
+    padding: 0.625rem;
     gap: 1.25rem;
   }
 
@@ -817,5 +1097,19 @@
 
   .holdem-app .holdem-controls:empty {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holdem-app,
+  .holdem-app *,
+  .holdem-app *::before,
+  .holdem-app *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .holdem-app button:enabled:active {
+    transform: none;
   }
 }
