@@ -1,5 +1,4 @@
 ---
-import "../styles/article.css";
 import type { Locale } from "../../i18n/consts";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
 import BaseHead from "../components/base-head.astro";
@@ -22,6 +21,8 @@ interface Props {
 const { lang, isNotFound, alternateLocales, ...headProps } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const hasAside = Astro.slots.has("aside");
+const mainClasses =
+  "box-border w-[min(100%,calc(var(--content-width)+2rem))] px-4 pt-12 pb-16 mobile:pt-8 mobile:pb-12";
 ---
 
 <!doctype html>
@@ -39,13 +40,18 @@ const hasAside = Astro.slots.has("aside");
     <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
     {hasAside ? (
       <div class="article-frame flex tablet:flex-col tablet:items-center [&>*]:min-w-0">
-        <main class="article-main order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 tablet:ms-0">
+        <main
+          class:list={[
+            mainClasses,
+            "order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 tablet:ms-0",
+          ]}
+        >
           <slot />
         </main>
         <slot name="aside" />
       </div>
     ) : (
-      <main class="article-main mx-auto">
+      <main class:list={[mainClasses, "mx-auto"]}>
         <slot />
       </main>
     )}

@@ -44,7 +44,7 @@ const t = useTranslations(locale);
     {heroImage && (
       <div class="w-full">
         <img
-          class="mx-auto box-border block rounded-lg border border-line"
+          class="mx-auto box-border block h-auto max-w-full rounded-lg border border-line"
           width={1020}
           height={510}
           src={heroImage}
@@ -61,7 +61,12 @@ const t = useTranslations(locale);
           </div>
         )}
       </div>
-      <h1 id={t("blog.overview")}>{title}</h1>
+      <h1
+        id={t("blog.overview")}
+        class="text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep"
+      >
+        {title}
+      </h1>
     </div>
     <div class="markdown">
       <slot />

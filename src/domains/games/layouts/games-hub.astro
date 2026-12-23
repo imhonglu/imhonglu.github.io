@@ -13,7 +13,9 @@ const games = getCatalogApps("game");
 
 <ArticleShell title={`${t("play.title")} | ${t("title")}`} description={t("play.description")}>
   <header class="mb-8">
-    <h1>{t("play.title")}</h1>
+    <h1 class="text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep">
+      {t("play.title")}
+    </h1>
     <p class="mt-2 text-pretty break-keep text-ink-muted">{t("play.description")}</p>
   </header>
 
@@ -28,7 +30,9 @@ const games = getCatalogApps("game");
         return (
           <li class="flex items-baseline justify-between gap-8 border-t border-line py-6 mobile:flex-col mobile:gap-2 mobile:py-4">
             <div>
-              <h2 class="text-h3 leading-[1.32] tracking-[-0.02em]">{app.title[locale]}</h2>
+              <h2 class="text-h3 leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep">
+                {app.title[locale]}
+              </h2>
               <p class="mt-2 text-pretty break-keep text-ink-muted">{app.summary[locale]}</p>
               {app.tags.length > 0 && (
                 <div class="mt-3 flex flex-wrap gap-2">

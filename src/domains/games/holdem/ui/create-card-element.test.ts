@@ -37,7 +37,11 @@ describe("createCardElement", () => {
   it("leaves a normal face at full size without a winner highlight", () => {
     const card = createCardElement({ rank: 10, suit: "clubs" });
 
-    expect(card.className).toBe("holdem-card");
+    expect(card.classList.contains("holdem-card")).toBe(true);
+    expect(card.classList.contains("holdem-card--compact")).toBe(false);
+    expect(card.classList.contains("holdem-card--back")).toBe(false);
+    expect(card.classList.contains("holdem-card--red")).toBe(false);
+    expect(card.classList.contains("holdem-card--winner")).toBe(false);
     expect(card.getAttribute("aria-label")).toBe("10 of clubs");
   });
 });

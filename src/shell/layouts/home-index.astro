@@ -26,7 +26,9 @@ const games = getCatalogApps("game");
 
 <ArticleShell title={t("title")} description={t("description")}>
   <header>
-    <h1>{t("home.name")}</h1>
+    <h1 class="text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep">
+      {t("home.name")}
+    </h1>
     <p class="mt-3 max-w-[55ch] leading-[var(--leading-body)] text-pretty break-keep text-ink-muted">
       {t("home.intro")}
     </p>
@@ -34,7 +36,9 @@ const games = getCatalogApps("game");
 
   <section class="mt-12 mobile:mt-8">
     <header class="flex items-baseline justify-between gap-6 border-b border-line">
-      <h2 class="text-h4 leading-[1.35] tracking-[-0.015em]">{t("home.writingHeading")}</h2>
+      <h2 class="text-h4 leading-[1.35] font-semibold tracking-[-0.015em] text-balance break-keep">
+        {t("home.writingHeading")}
+      </h2>
       <InternalLink class="inline-block py-2.5 text-sm leading-[inherit]" href="/blog/">
         {t("home.viewAll")}
       </InternalLink>
@@ -58,7 +62,9 @@ const games = getCatalogApps("game");
 
   <section class="mt-12 mobile:mt-8">
     <header class="flex items-baseline justify-between gap-6 border-b border-line">
-      <h2 class="text-h4 leading-[1.35] tracking-[-0.015em]">{t("home.playHeading")}</h2>
+      <h2 class="text-h4 leading-[1.35] font-semibold tracking-[-0.015em] text-balance break-keep">
+        {t("home.playHeading")}
+      </h2>
       <InternalLink class="inline-block py-2.5 text-sm leading-[inherit]" href="/play/">
         {t("home.viewAll")}
       </InternalLink>

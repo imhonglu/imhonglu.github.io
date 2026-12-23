@@ -5,16 +5,18 @@ import { useTranslations } from "../../i18n/utils/use-translations";
 import Select from "./select.astro";
 
 interface Props {
+  compactMobile?: boolean;
   alternateLocales?: readonly Locale[];
 }
 
-const { alternateLocales } = Astro.props;
+const { alternateLocales, compactMobile } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 ---
 
 <language-select data-alternate-locales={alternateLocales?.join(",")}>
   <Select
+    compactMobile={compactMobile}
     icon="translate"
     label={t("languageSelect.accessibleLabel")}
     width="7.5rem"

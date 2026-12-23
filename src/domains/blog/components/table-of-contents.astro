@@ -16,16 +16,26 @@ const t = useTranslations(Astro.currentLocale);
 const { headings, class: className, ...props } = Astro.props;
 ---
 
-<div class:list={["toc-container", className]} {...props}>
+<div
+  class:list={[
+    "sticky top-0 order-2 box-border h-full max-h-dvh w-aside flex-[0_0_var(--aside-width)] overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 tablet:order-0 tablet:max-h-none tablet:w-full tablet:flex-none tablet:overflow-visible tablet:border-b tablet:border-line tablet:p-0",
+    className,
+  ]}
+  {...props}
+>
   <nav>
     <table-of-contents>
-      <details>
-        <summary>
-          <h2>
+      <details class="group">
+        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal tablet:py-2 tablet:focus-visible:-outline-offset-2">
+          <h2 class="relative inline-flex items-center text-xs leading-[1.4] font-semibold tracking-[0.08em] text-ink-subtle uppercase tablet:ml-3 tablet:box-border tablet:min-h-[44px] tablet:min-w-28 tablet:rounded-md tablet:border tablet:border-control tablet:py-2 tablet:ps-2 tablet:pe-8 tablet:text-[length:inherit] tablet:font-medium tablet:tracking-[inherit] tablet:text-ink-muted tablet:normal-case tablet:hover:border-current tablet:hover:text-ink">
             {t("blog.tableOfContents")}
-            <Icon name="right-caret" class="icon" />
+            <Icon
+              name="right-caret"
+              size="var(--text-h3)"
+              class="hidden tablet:pointer-events-none tablet:absolute tablet:top-1/2 tablet:right-1 tablet:block tablet:-translate-y-1/2 tablet:text-h3 tablet:transition-transform tablet:duration-(--duration-normal) tablet:ease-out tablet:group-open:rotate-90 motion-reduce:tablet:transition-none"
+            />
           </h2>
-          <span class="mobile-label">{t("blog.overview")}</span>
+          <span class="mobile-label hidden tablet:inline tablet:ps-2">{t("blog.overview")}</span>
         </summary>
         <TableOfContentList items={createTocItems(headings)} />
       </details>
@@ -198,120 +208,3 @@ const { headings, class: className, ...props } = Astro.props;
 
   customElements.define("table-of-contents", TableOfContents);
 </script>
-
-<style>
-  .toc-container {
-    position: sticky;
-    top: 0;
-    flex: 0 0 var(--aside-width);
-    height: 100%;
-    max-height: 100dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    order: 2;
-    box-sizing: border-box;
-    width: var(--aside-width);
-    padding-top: 3rem;
-    padding-bottom: 2rem;
-    padding-inline: 1rem;
-    background-color: hsl(var(--color-bg));
-  }
-
-  summary {
-    cursor: pointer;
-    list-style: none;
-    padding-bottom: 0.5rem;
-    font-size: var(--text-sm);
-    line-height: 1.5;
-    letter-spacing: 0;
-  }
-
-  h2 {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    font-size: var(--text-xs);
-    font-weight: 600;
-    line-height: 1.4;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: hsl(var(--color-text-subtle));
-  }
-
-  .icon {
-    display: none;
-  }
-
-  .mobile-label {
-    display: none;
-  }
-
-  @media (max-width: 79em) {
-    .toc-container {
-      flex: none;
-      max-height: none;
-      overflow-y: visible;
-      order: 0;
-      width: 100%;
-      padding: 0;
-      border-bottom: 1px solid hsl(var(--color-border));
-    }
-
-    summary {
-      padding-block: 0.5rem;
-    }
-
-    summary:focus-visible {
-      outline-offset: -2px;
-    }
-
-    h2 {
-      min-width: 7rem;
-      min-height: 44px;
-      box-sizing: border-box;
-      padding-block: 0.5rem;
-      padding-inline: 0.5rem;
-      padding-inline-end: 2rem;
-      margin-left: 0.75rem;
-      border: 1px solid hsl(var(--color-control-border));
-      border-radius: var(--radius-md);
-      font-size: inherit;
-      font-weight: 500;
-      text-transform: none;
-      letter-spacing: inherit;
-      color: hsl(var(--color-text-muted));
-    }
-
-    h2:hover {
-      color: hsl(var(--color-text));
-      border-color: currentColor;
-    }
-
-    .icon {
-      display: block;
-      position: absolute;
-      top: 50%;
-      right: 0.25rem;
-      transform-origin: center;
-      transform: translateY(-50%);
-      pointer-events: none;
-      transition: transform var(--duration-normal) var(--ease-out);
-      font-size: var(--text-h3);
-    }
-
-    .mobile-label {
-      display: unset;
-      padding-inline-start: 0.5rem;
-    }
-
-    details[open] .icon {
-      transform: translateY(-50%) rotate(90deg);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .icon {
-      transition: none;
-    }
-  }
-</style>
