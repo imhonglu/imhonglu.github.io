@@ -22,10 +22,10 @@ const viewerSeat = [
 ].join(" ");
 // Reserve the 5:7 card sizes from createCardElement even when the seat sits out.
 const opponentCards =
-  "h-[3.15rem] w-[4.875rem] max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
+  "h-[3.15rem] w-19.5 max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
 const viewerCards = [
   "h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)] w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]",
-  "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-[calc(3.625rem*2+0.25rem)]",
+  "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-30",
 ].join(" ");
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
@@ -42,8 +42,11 @@ export function renderSeat(
   const isWinner = view.result?.winners.includes(seat.id) ?? false;
   const seatLayout = isOpponent ? opponentSeat : viewerSeat;
   const isActive = seat.id === view.actingSeatId;
-  const emphasis =
-    isActive || isWinner ? "border-ink [box-shadow:0_0_0_1px_var(--ink)]" : "border-line";
+  const emphasis = isWinner
+    ? "border-positive [box-shadow:0_0_0_1px_var(--positive)]"
+    : isActive
+      ? "border-caution [box-shadow:0_0_0_1px_var(--caution)]"
+      : "border-line";
   const root = createElement(
     "div",
     `holdem-seat items-center rounded-lg border bg-elevated ${seatLayout} ${emphasis}`,
@@ -64,7 +67,11 @@ export function renderSeat(
   heading.append(createElement("strong", "holdem-name truncate", seat.name));
   if (view.seats[view.buttonIndex]?.id === seat.id) {
     heading.append(
-      createElement("span", `holdem-dealer ${marker} bg-ink text-canvas`, labels.dealer),
+      createElement(
+        "span",
+        `holdem-dealer ${marker} border border-caution bg-caution-surface text-caution`,
+        labels.dealer,
+      ),
     );
   }
   if (seat.id === view.smallBlindSeatId) {
@@ -121,7 +128,7 @@ export function renderSeat(
     );
     const thinking = createElement(
       "span",
-      "holdem-thinking inline-flex items-center gap-[3px] p-1 text-ink-muted",
+      "holdem-thinking inline-flex items-center gap-[3px] p-1 text-caution",
     );
     for (const delay of ["", "[animation-delay:160ms]", "[animation-delay:320ms]"]) {
       const dot = createElement(
@@ -139,12 +146,12 @@ export function renderSeat(
     root.classList.add("holdem-seat--acted");
     const calloutStyle =
       latestAction.action.type === "all-in"
-        ? "holdem-callout--allin scale-[1.06] border border-canvas font-extrabold ring-1 ring-ink"
-        : "font-bold";
+        ? "holdem-callout--allin scale-106 border border-danger bg-danger font-extrabold text-canvas ring-1 ring-danger"
+        : "bg-ink font-bold text-canvas";
     actionSlot.append(
       createElement(
         "span",
-        `holdem-callout inline-block max-w-full truncate rounded-pill bg-ink px-[0.55rem] py-[0.15rem] text-[0.72rem] leading-tight text-canvas motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
+        `holdem-callout inline-block max-w-full truncate rounded-pill px-[0.55rem] py-[0.15rem] text-[0.72rem] leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
         formatDecisionText(latestAction, labels),
         "action-callout",
       ),
@@ -168,7 +175,7 @@ export function renderSeat(
     metaSlot.append(
       createElement(
         "strong",
-        "holdem-winnings truncate text-xs/[1.4] motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+        "holdem-winnings truncate text-xs/[1.4] text-positive motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
         `${labels.winner} +${view.result?.payouts[seat.id]}`,
       ),
     );
@@ -178,8 +185,10 @@ export function renderSeat(
       : seat.hasFolded
         ? labels.folded
         : labels.actions["all-in"];
+    const stateStyle =
+      seat.isSittingOut || seat.hasFolded ? "text-ink-muted" : "font-semibold text-danger";
     metaSlot.append(
-      createElement("span", "holdem-seat-state shrink-0 text-xs/[1.4] text-ink-muted", state),
+      createElement("span", `holdem-seat-state shrink-0 text-xs/[1.4] ${stateStyle}`, state),
     );
   }
 
@@ -188,7 +197,7 @@ export function renderSeat(
     "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-y-0.5",
   );
   // The four mobile rows total 80px, just below the viewer's 81.2px cards.
-  info.classList.toggle("min-h-[5.375rem]", !isOpponent);
+  info.classList.toggle("min-h-21.5", !isOpponent);
   info.append(heading, stack, actionSlot, metaSlot);
   root.append(info, cards);
   return root;

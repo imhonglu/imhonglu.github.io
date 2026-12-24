@@ -40,10 +40,10 @@ const mainClasses =
     />
     <slot name="head" />
   </head>
-  <body class="bg-canvas font-sans text-base/[var(--leading-body)] tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
+  <body class="bg-canvas font-sans text-base/(--leading-body) tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
     <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
     {hasAside ? (
-      <div class="article-frame flex max-xl:flex-col max-xl:items-center [&>*]:min-w-0">
+      <div class="article-frame flex *:min-w-0 max-xl:flex-col max-xl:items-center">
         <main
           class:list={[
             mainClasses,

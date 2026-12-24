@@ -22,7 +22,7 @@
     box-shadow: none;
   }
   45% {
-    box-shadow: 0 0 0 3px var(--line-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--positive) 35%, transparent);
   }
 }
 @keyframes holdem-status-settle {
@@ -43,8 +43,8 @@
 @keyframes holdem-think-ring {
   50% {
     box-shadow:
-      0 0 0 1px var(--ink),
-      0 0 0 5px var(--line);
+      0 0 0 1px var(--caution),
+      0 0 0 5px color-mix(in srgb, var(--caution) 28%, transparent);
   }
 }
 @keyframes holdem-think-dot {
@@ -68,8 +68,8 @@
 @keyframes holdem-table-impact {
   30% {
     transform: scale(0.996);
-    border-color: var(--ink);
-    box-shadow: 0 0 0 2px var(--line);
+    border-color: var(--danger);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 28%, transparent);
   }
 }
 @keyframes holdem-entry-in {

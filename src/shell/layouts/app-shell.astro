@@ -46,7 +46,7 @@ const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
     />
     <slot name="head" />
   </head>
-  <body class="flex min-h-dvh flex-col bg-canvas font-sans text-base/[var(--leading-body)] tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
+  <body class="flex min-h-dvh flex-col bg-canvas font-sans text-base/(--leading-body) tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
     <SiteHeader
       variant="app"
       alternateLocales={alternateLocales}

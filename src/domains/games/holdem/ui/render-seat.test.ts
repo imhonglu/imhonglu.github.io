@@ -97,7 +97,7 @@ describe("renderSeat", () => {
       const { cards } = expectSeatLayout("B");
 
       expect(cards.classList).toContain("h-[3.15rem]");
-      expect(cards.classList).toContain("w-[4.875rem]");
+      expect(cards.classList).toContain("w-19.5");
       expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
       expect(cards.classList).toContain("max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]");
     });
@@ -108,10 +108,10 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("grid");
       expect(root.classList).not.toContain("flex");
       expect(root.classList).toContain("grid-cols-[minmax(0,1fr)_auto]");
-      expect(info.classList).toContain("min-h-[5.375rem]");
+      expect(info.classList).toContain("min-h-21.5");
       expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
       expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");
-      expect(cards.classList).toContain("max-sm:w-[calc(3.625rem*2+0.25rem)]");
+      expect(cards.classList).toContain("max-sm:w-30");
       expect(cards.classList).toContain("max-sm:h-[calc(3.625rem*7/5)]");
     });
   });
@@ -121,6 +121,11 @@ describe("renderSeat", () => {
     const root = renderSeat(opening.seats[0], opening, labels, new Set(), transition);
 
     expect(root.classList).toContain("holdem-seat--active");
+    expect(root.classList).toContain("border-caution");
+    const dealer = root.querySelector(".holdem-dealer");
+    expect(dealer?.classList).toContain("bg-caution-surface");
+    expect(dealer?.classList).toContain("text-caution");
+    expect(root.querySelector(".holdem-thinking")?.classList).toContain("text-caution");
     expect(root.classList).toContain("holdem-seat--thinking");
     expect(root.classList).toContain(
       "motion-safe:animate-[holdem-think-ring_1.5s_ease-in-out_infinite]",
@@ -165,6 +170,7 @@ describe("renderSeat", () => {
     const root = renderSeat(view.seats[1], view, labels, new Set(["2s", "3s"]), transition);
 
     expect(root.classList).toContain("holdem-seat--winner");
+    expect(root.classList).toContain("border-positive");
     expect(root.classList).toContain(
       "motion-safe:animate-[holdem-seat-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
@@ -172,6 +178,7 @@ describe("renderSeat", () => {
     const delay = `${transition.settlementDelayMs}ms`;
     expect(root.style.getPropertyValue("--settle-delay")).toBe(delay);
     const winnings = root.querySelector(".holdem-seat-meta > .holdem-winnings");
+    expect(winnings?.classList).toContain("text-positive");
     expect(winnings?.textContent).toBe("Winner +2000");
     expect(winnings?.classList).toContain(
       "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
@@ -204,6 +211,11 @@ describe("renderSeat", () => {
       const callout = actor.querySelector('.holdem-callout[data-testid="holdem-action-callout"]');
       expect(callout?.textContent).toBe(text);
       expect(callout?.classList.contains("holdem-callout--allin")).toBe(isAllIn);
+      expect(callout?.classList.contains("bg-ink")).toBe(!isAllIn);
+      expect(callout?.classList.contains("bg-danger")).toBe(isAllIn);
+      expect(callout?.classList.contains("border-danger")).toBe(isAllIn);
+      expect(callout?.classList.contains("ring-danger")).toBe(isAllIn);
+      expect(actor.querySelector(".holdem-seat-state.text-danger") !== null).toBe(isAllIn);
       expect(callout?.classList).toContain(
         "motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both]",
       );

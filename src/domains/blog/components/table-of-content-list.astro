@@ -17,8 +17,8 @@ const { items, depth = 0 } = Astro.props;
         href={"#" + heading.slug}
         style={`--depth: ${depth}`}
         class:list={[
-          "group block border-s-2 border-transparent py-1 ps-[calc(1rem*var(--depth)+0.5rem)] pe-2 text-sm leading-normal tracking-normal text-ink-muted no-underline hover:text-ink aria-[current=true]:border-ink aria-[current=true]:font-semibold aria-[current=true]:text-ink",
-          "max-xl:box-border max-xl:flex max-xl:min-h-[44px] max-xl:items-center max-xl:justify-between max-xl:gap-8 max-xl:border-s-0 max-xl:border-t max-xl:border-line max-xl:py-2 max-xl:ps-[calc(1rem*var(--depth)+2rem)] max-xl:pe-8 max-xl:focus-visible:-outline-offset-2 max-xl:aria-[current=true]:border-s-0 max-xl:aria-[current=true]:border-line",
+          "group block border-s-2 border-transparent py-1 ps-[calc(1rem*var(--depth)+0.5rem)] pe-2 text-sm leading-normal tracking-normal text-ink-muted no-underline hover:text-ink aria-current:border-ink aria-current:font-semibold aria-current:text-ink",
+          "max-xl:box-border max-xl:flex max-xl:min-h-[44px] max-xl:items-center max-xl:justify-between max-xl:gap-8 max-xl:border-s-0 max-xl:border-t max-xl:border-line max-xl:py-2 max-xl:ps-[calc(1rem*var(--depth)+2rem)] max-xl:pe-8 max-xl:focus-visible:-outline-offset-2 max-xl:aria-current:border-s-0 max-xl:aria-current:border-line",
           depth === 0 && index === 0 && "max-xl:border-t-0",
         ]}
       >
@@ -26,7 +26,7 @@ const { items, depth = 0 } = Astro.props;
         <Icon
           name="approve-check"
           size="1rem"
-          class="pointer-events-none hidden size-4 shrink-0 text-ink max-xl:group-aria-[current=true]:inline-block"
+          class="pointer-events-none hidden size-4 shrink-0 text-ink max-xl:group-aria-current:inline-block"
         />
       </a>
       {heading.children.length > 0 && <Astro.self items={heading.children} depth={depth + 1} />}

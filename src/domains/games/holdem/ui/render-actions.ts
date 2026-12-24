@@ -110,7 +110,7 @@ export function renderActions(
       button(
         "action-allin",
         labels.actions["all-in"],
-        `${holdemButtons.action} border-2 border-ink bg-panel font-extrabold text-ink shadow-[inset_0_0_0_2px_var(--panel),inset_0_0_0_3px_var(--ink)]`,
+        `${holdemButtons.action} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
         () => onAction({ type: "all-in" }),
       ),
     );

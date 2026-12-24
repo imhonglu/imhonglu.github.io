@@ -11,9 +11,6 @@
   --font-mono:
     ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 1rem;
   --text-h1: clamp(1.75rem, 3.2vw, 2.25rem);
   --text-h2: 1.5rem;
   --text-h3: 1.25rem;
@@ -40,6 +37,13 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-control: var(--control);
+  --color-positive: var(--positive);
+  --color-positive-surface: var(--positive-surface);
+  --color-caution: var(--caution);
+  --color-caution-surface: var(--caution-surface);
+  --color-danger: var(--danger);
+  --color-danger-surface: var(--danger-surface);
+  --color-suit-red: var(--suit-red);
 
   --shadow-card: var(--card-shadow);
   --shadow-modal: var(--modal-shadow);
@@ -62,7 +66,15 @@
   --line-strong: hsl(220 11% 74%);
   --control: hsl(220 10% 50%);
 
-  --leading-tight: 1.25;
+  /* Semantic functional accents */
+  --positive: hsl(152 56% 28%);
+  --positive-surface: hsl(152 38% 94%);
+  --caution: hsl(32 78% 32%);
+  --caution-surface: hsl(36 56% 93%);
+  --danger: hsl(354 68% 41%);
+  --danger-surface: hsl(354 48% 95%);
+  --suit-red: hsl(354 72% 42%);
+
   --leading-body: 1.7;
   --leading-code: 1.65;
 
@@ -91,6 +103,14 @@
   --line: hsl(224 11% 21%);
   --line-strong: hsl(224 10% 34%);
   --control: hsl(220 10% 54%);
+
+  --positive: hsl(152 52% 58%);
+  --positive-surface: hsl(152 28% 17%);
+  --caution: hsl(36 76% 62%);
+  --caution-surface: hsl(34 30% 18%);
+  --danger: hsl(354 76% 67%);
+  --danger-surface: hsl(354 30% 18%);
+  --suit-red: hsl(354 72% 42%);
 
   --card-shadow: 0 2px 8px rgb(0 0 0 / 28%), 0 1px 2px rgb(0 0 0 / 20%);
   --modal-shadow: 0 14px 36px rgb(0 0 0 / 42%);
