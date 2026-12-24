@@ -19,9 +19,5 @@ const blog = defineCollection({
   schema: blogSchema,
 });
 
-const about = defineCollection({
-  loader: glob({ base: "./src/content/about", pattern: "**/*.md" }),
-});
-
-/** Astro에 등록할 블로그 글과 소개 페이지 컬렉션입니다. */
-export const collections = { blog, about };
+/** Astro에 등록할 블로그 글 컬렉션입니다. */
+export const collections = { blog };
