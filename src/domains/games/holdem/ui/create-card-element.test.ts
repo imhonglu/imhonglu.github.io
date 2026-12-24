@@ -28,6 +28,11 @@ describe("createCardElement", () => {
 
     expect(card.classList.contains("holdem-card--red")).toBe(isRed);
     expect(card.classList).toContain(isRed ? "text-suit-red" : "text-[#14171f]");
+    expect(card.classList).toContain("font-bold");
+    expect(card.classList).not.toContain("font-[750]");
+    expect(card.classList).toContain("leading-[1.1]");
+    expect(card.classList).toContain("max-sm:text-xs");
+    expect(card.className).not.toMatch(/text-\[[\d.]+(?:rem|px)\]/u);
     expect(card.classList).toContain("border-positive");
     expect(card.classList.contains("holdem-card--winner")).toBe(true);
     expect(card.classList.contains("holdem-card--compact")).toBe(true);

@@ -23,7 +23,32 @@ const match = createMatch(
 );
 const opening = projectTableView(match, "B");
 
+function expectSeatLabel(element: Element | null, leading: "leading-none" | "leading-tight") {
+  expect(element?.classList).toContain("text-xs");
+  expect(element?.classList).toContain(leading);
+  expect(element?.className).not.toMatch(/text-\[[\d.]+(?:rem|px)\]/u);
+  expect(element?.classList).not.toContain("font-[750]");
+}
+
 describe("renderSeat", () => {
+  it("fits the dealer and both blind markers in the mobile heading", () => {
+    const transition = describeTableTransition(null, opening, normal);
+    const markers = opening.seats.flatMap((seat) => {
+      const root = renderSeat(seat, opening, labels, new Set(), transition);
+      return Array.from(
+        root.querySelectorAll(".holdem-seat-heading :is(.holdem-dealer, .holdem-blind)"),
+      );
+    });
+
+    expect(markers.map((marker) => marker.textContent)).toEqual(["D", "SB", "BB"]);
+    for (const marker of markers) {
+      expectSeatLabel(marker, "leading-none");
+      expect(marker.classList).toContain("font-bold");
+      expect(marker.classList).not.toContain("font-extrabold");
+      expect(marker.classList).toContain("max-sm:size-5");
+    }
+  });
+
   const table = createMatch(
     ["A", "B", "C", "D", "E", "F"].map((id) => ({
       id,
@@ -63,7 +88,7 @@ describe("renderSeat", () => {
       expect(action.matches(".holdem-seat-action.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(meta.matches(".holdem-seat-meta.flex-nowrap.whitespace-nowrap")).toBe(true);
       for (const [row, height, mobileHeight] of [
-        [heading, "h-5.5", "h-4.5"],
+        [heading, "h-5.5", "h-5"],
         [stack, "h-5", "h-4.5"],
         [action, "h-6", "h-5.5"],
         [meta, "h-4.5", "h-4"],
@@ -156,6 +181,7 @@ describe("renderSeat", () => {
 
     expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(5);
     const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    expectSeatLabel(badge, "leading-none");
     expect(badge?.textContent).toBe("Pair");
     expect(badge?.classList).toContain("holdem-hand-badge--made");
     expect(badge?.classList).toContain("text-caution");
@@ -173,6 +199,7 @@ describe("renderSeat", () => {
     });
 
     const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    expectSeatLabel(badge, "leading-none");
     expect(badge?.textContent).toBe("High");
     expect(badge?.classList).toContain("holdem-hand-badge");
     expect(badge?.classList).toContain("text-ink-muted");
@@ -285,6 +312,7 @@ describe("renderSeat", () => {
 
       expect(actor.classList).toContain("holdem-seat--acted");
       const callout = actor.querySelector('.holdem-callout[data-testid="holdem-action-callout"]');
+      expectSeatLabel(callout, "leading-tight");
       expect(callout?.textContent).toBe(text);
       expect(callout?.classList.contains("holdem-callout--allin")).toBe(isAllIn);
       expect(callout?.classList.contains("bg-ink")).toBe(!isAllIn);

@@ -735,8 +735,10 @@ describe("HoldemTableUi", () => {
         expect(classes).toContain("w-full");
         expect(classes).toContain("max-w-92");
       }
-      expect(center?.querySelector(".holdem-status")?.classList).toContain("min-h-9.5");
-      expect(center?.querySelector(".holdem-status")?.classList).toContain("leading-5");
+      const status = center?.querySelector(".holdem-status");
+      expect(status?.classList).toContain("min-h-9.5");
+      expect(status?.classList).toContain("text-sm");
+      expect(status?.classList).toContain("leading-snug");
       const player = center?.nextElementSibling;
       expect(player?.classList).toContain("holdem-player");
       expect(player?.classList).toContain("w-full");
@@ -845,13 +847,14 @@ describe("HoldemTableUi", () => {
 
     const title = container.querySelector(".holdem-log-title");
     expect(title?.classList).toContain("block");
-    expect(title?.classList).toContain("text-[0.8125rem]/[1.4]");
+    expect(title?.classList).toContain("text-sm");
+    expect(title?.classList).toContain("leading-snug");
     const history = container.querySelector(".holdem-history");
     expect(history?.classList).toContain("h-25");
     expect(history?.classList).toContain("content-start");
     expect(history?.classList).toContain("gap-0.5");
     expect(history?.classList).toContain("overflow-hidden");
-    expect(history?.classList).toContain("text-[0.8125rem]/[1.4]");
+    expect(history?.classList).toContain("text-xs/[1.4]");
     const entries = container.querySelectorAll(".holdem-history .holdem-entry");
     expect(entries).toHaveLength(count);
     const placeholders = history?.querySelectorAll(".holdem-empty-log.truncate");

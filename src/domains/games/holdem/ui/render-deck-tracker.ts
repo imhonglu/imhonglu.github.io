@@ -11,11 +11,11 @@ const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } 
   string
 >;
 const chipClasses =
-  "inline-flex items-center rounded-xs border border-line bg-canvas px-1 py-0.5 font-mono text-[0.6875rem] leading-none font-semibold";
+  "inline-flex items-center rounded-xs border border-line bg-canvas px-1 py-0.5 font-mono text-xs leading-none font-semibold";
 const chipLimit = 12;
 
 function suitColor(suit: Suit) {
-  return suit === "hearts" || suit === "diamonds" ? "text-suit-red" : "text-ink";
+  return suit === "hearts" || suit === "diamonds" ? "text-danger" : "text-ink";
 }
 
 function odds(count: number, probability: number, labels: HoldemLabels) {
@@ -113,7 +113,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
   header.append(
     createElement(
       "strong",
-      "holdem-tracker-title text-[0.8125rem]/[1.4] font-bold text-ink",
+      "holdem-tracker-title text-sm leading-snug font-bold text-ink",
       copy.trackerTitle,
     ),
     createElement(
