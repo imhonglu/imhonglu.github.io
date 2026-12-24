@@ -1,4 +1,4 @@
-// cspell:words allin prefs
+// cspell:words allin haspopup prefs
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
 import {
   DEFAULT_HOLDEM_SPEED,
@@ -26,6 +26,7 @@ import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import { renderActions, type RenderedActions } from "./render-actions.ts";
 import { renderDeckTracker } from "./render-deck-tracker.ts";
+import { renderRulesGuide } from "./render-rules-guide.ts";
 import { renderSeat } from "./render-seat.ts";
 
 import "./holdem.css";
@@ -114,11 +115,20 @@ const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
 const emptySet: ReadonlySet<string> = new Set();
 
 const compactRow = "flex flex-wrap items-center gap-2 max-sm:gap-1.5";
-const toolbarBadge = "rounded-pill bg-panel px-3 py-[0.35rem] max-sm:px-2";
-const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2.5 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink`;
+const toolbarBadge = "rounded-pill bg-panel px-2 py-[0.35rem]";
+const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink`;
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
+
+function toolbarDivider() {
+  const divider = createElement(
+    "span",
+    "holdem-toolbar-divider h-5 w-px shrink-0 bg-line max-sm:hidden",
+  );
+  divider.setAttribute("aria-hidden", "true");
+  return divider;
+}
 
 function button(
   name: string,
@@ -236,12 +246,18 @@ function playTransition(
   }
 }
 
+function isInputField(target: EventTarget | null) {
+  return (
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    (target instanceof Element && Boolean(target.closest("input, textarea, select")))
+  );
+}
+
 /** Leaves keyboard input to the focused control or toolbar extension. */
 function ownsKeyboard(target: EventTarget | null) {
   return (
-    (target instanceof HTMLElement && target.isContentEditable) ||
-    (target instanceof Element &&
-      Boolean(target.closest("input, textarea, select, button, a, .holdem-toolbar-extra")))
+    isInputField(target) ||
+    (target instanceof Element && Boolean(target.closest("button, a, .holdem-toolbar-extra")))
   );
 }
 
@@ -249,6 +265,7 @@ function ownsKeyboard(target: EventTarget | null) {
 export class HoldemTableUi {
   readonly #lifetime = new AbortController();
   #turn = new AbortController();
+  #dialogAbort?: AbortController;
   readonly #turnShortcuts = new Map<string, HTMLButtonElement>();
   readonly #labels: HoldemLabels;
   readonly #callbacks: HoldemTableUiCallbacks;
@@ -280,10 +297,12 @@ export class HoldemTableUi {
   );
   readonly #choices;
   readonly #restart: HTMLButtonElement;
+  readonly #matchDivider = toolbarDivider();
   readonly #prefs = createElement(
     "div",
-    "holdem-prefs flex flex-wrap items-center gap-2 max-sm:w-full",
+    "holdem-prefs flex flex-wrap items-center gap-1.5 max-sm:w-full",
   );
+  readonly #rulesToggle: HTMLButtonElement;
   readonly #speedPicker = createElement(
     "div",
     `holdem-speed ${holdemButtons.track} max-sm:flex-auto`,
@@ -358,13 +377,19 @@ export class HoldemTableUi {
   );
   readonly #history = createElement(
     "ol",
-    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-hidden text-xs/[1.4]",
+    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-y-auto pr-0.5 text-xs/[1.4]",
   );
   readonly #overlay = createElement(
     "div",
     "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-lg bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
     "",
     "overlay",
+  );
+  readonly #dialog = createElement(
+    "div",
+    "holdem-dialog-backdrop fixed inset-0 z-20 grid place-items-center bg-ink/45 p-4 backdrop-blur-xs empty:hidden motion-safe:animate-[holdem-overlay-in_var(--duration-normal)_var(--ease-out)]",
+    "",
+    "dialog-backdrop",
   );
 
   /** Mounts the table and registers shortcuts until disposal. */
@@ -452,6 +477,24 @@ export class HoldemTableUi {
       preferenceToggle,
     );
     this.setMuted(initialMuted);
+    this.#rulesToggle = button(
+      "rules-toggle",
+      `? ${labels.rules.toggle}`,
+      () => this.#toggleRulesGuide(),
+      signal,
+      preferenceToggle,
+    );
+    this.#rulesToggle.setAttribute("aria-haspopup", "dialog");
+    this.#rulesToggle.setAttribute("aria-expanded", "false");
+    this.#dialog.addEventListener(
+      "click",
+      (event) => {
+        if (event.target === this.#dialog) {
+          this.#closeRulesGuide();
+        }
+      },
+      { signal },
+    );
     this.#hintToggle = button(
       "hint-toggle",
       labels.hint.hintToggle,
@@ -479,8 +522,22 @@ export class HoldemTableUi {
       ["t", this.#trackerToggle],
       ["m", this.#soundToggle],
     ]);
-    this.#prefs.append(this.#speedPicker, this.#soundToggle, this.#hintToggle, this.#trackerToggle);
-    toolbar.append(this.#picker, this.#restart, this.#prefs, this.#badges, this.#extra);
+    this.#prefs.append(
+      this.#rulesToggle,
+      this.#hintToggle,
+      this.#trackerToggle,
+      this.#speedPicker,
+      this.#soundToggle,
+    );
+    toolbar.append(
+      this.#picker,
+      this.#restart,
+      this.#matchDivider,
+      this.#prefs,
+      toolbarDivider(),
+      this.#badges,
+      this.#extra,
+    );
 
     // The overlay content sets the stage height while the table stays behind it.
     const stage = createElement(
@@ -529,6 +586,7 @@ export class HoldemTableUi {
         `holdem-shortcuts ${hideInLobby} text-center text-xs/[1.4] text-ink-muted`,
         labels.shortcuts,
       ),
+      this.#dialog,
     );
 
     container.append(this.#root);
@@ -630,6 +688,7 @@ export class HoldemTableUi {
 
     this.#picker.hidden = showSoloControls === false;
     this.#restart.hidden = showSoloControls === false;
+    this.#matchDivider.hidden = this.#restart.hidden;
     this.#restart.disabled = this.#restart.hidden || canStartNewMatch === false;
     for (const { count, choice } of this.#choices) {
       choice.setAttribute("aria-pressed", String(count === view.seats.length));
@@ -780,6 +839,8 @@ export class HoldemTableUi {
     this.#turn.abort();
     this.#turnShortcuts.clear();
     this.#lifetime.abort();
+    this.#dialogAbort?.abort();
+    this.#dialog.replaceChildren();
     this.#root.remove();
     this.#lastRender = null;
     this.#lastHint = null;
@@ -1014,7 +1075,43 @@ export class HoldemTableUi {
     this.#trySound(() => this.#sound.playUiClick());
   };
 
-  /** Dispatches a shortcut only when the current turn offers its action. */
+  /** Keeps guide interactions independent of turn changes and lobby updates. */
+  #toggleRulesGuide(open = this.#dialog.childElementCount === 0) {
+    if (!open) {
+      this.#closeRulesGuide();
+      return;
+    }
+
+    this.#dialogAbort = new AbortController();
+    const guide = renderRulesGuide(
+      this.#labels,
+      () => this.#closeRulesGuide(),
+      this.#dialogAbort.signal,
+    );
+    this.#dialog.replaceChildren(guide);
+    this.#rulesToggle.setAttribute("aria-expanded", "true");
+    guide.querySelector("button")?.focus();
+  }
+
+  #closeRulesGuide() {
+    this.#dialogAbort?.abort();
+    this.#dialogAbort = undefined;
+    this.#dialog.replaceChildren();
+    this.#rulesToggle.setAttribute("aria-expanded", "false");
+    this.#rulesToggle.focus();
+  }
+
+  /** Keeps Tab and Shift+Tab inside the guide while the table is covered. */
+  #wrapGuideFocus(event: KeyboardEvent) {
+    const first = this.#dialog.querySelector("button");
+    const last = this.#dialog.querySelector<HTMLElement>('[role="tabpanel"]');
+    if (document.activeElement === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
+
+  /** Gives the rules guide priority over lobby and table shortcuts. */
   #handleShortcut(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
@@ -1022,7 +1119,27 @@ export class HoldemTableUi {
       event.isComposing ||
       event.ctrlKey ||
       event.metaKey ||
-      event.altKey ||
+      event.altKey
+    ) {
+      return;
+    }
+
+    if (event.key === "?" && !isInputField(event.target) && !isInputField(document.activeElement)) {
+      event.preventDefault();
+      this.#toggleRulesGuide();
+      return;
+    }
+    if (this.#dialog.childElementCount > 0) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.#closeRulesGuide();
+      } else if (event.key === "Tab") {
+        this.#wrapGuideFocus(event);
+      }
+      return;
+    }
+
+    if (
       this.#overlay.childElementCount > 0 ||
       ownsKeyboard(event.target) ||
       ownsKeyboard(document.activeElement)
@@ -1046,7 +1163,7 @@ export class HoldemTableUi {
     }
   }
 
-  /** Lists the five most recent decisions with their street and chip amount. */
+  /** Lists the twelve most recent decisions with their street and chip amount. */
   #renderHistory(log: SeatTableView["log"], latestAction: ActionLogEntry | null) {
     const labels = this.#labels;
     this.#history.replaceChildren();
@@ -1056,7 +1173,7 @@ export class HoldemTableUi {
       );
     }
 
-    for (const [index, entry] of log.slice(-5).reverse().entries()) {
+    for (const [index, entry] of log.slice(-12).reverse().entries()) {
       const entryStyle =
         index === 0 && latestAction !== null
           ? "holdem-entry--latest font-semibold text-ink motion-safe:animate-[holdem-entry-in_var(--duration-normal)_var(--ease-out)]"

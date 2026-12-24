@@ -1,7 +1,7 @@
 // Load the CSS module declarations for standalone UI checks before Astro generates its types.
 /// <reference types="astro/client" />
 // @vitest-environment happy-dom
-// cspell:words allin preflop
+// cspell:words allin haspopup preflop prefs
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
@@ -179,13 +179,142 @@ function mountTable(
   };
 }
 
-function press(key: string) {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+function press(key: string, modifiers: KeyboardEventInit = {}) {
+  const event = new KeyboardEvent("keydown", {
+    ...modifiers,
+    key,
+    bubbles: true,
+    cancelable: true,
+  });
   window.dispatchEvent(event);
   return event.defaultPrevented;
 }
 
 describe("HoldemTableUi", () => {
+  it("groups the learning tools before speed and sound between the toolbar dividers", () => {
+    const { container, button } = mountTable();
+    const prefs = container.querySelector(".holdem-prefs");
+    expect(Array.from(prefs?.children ?? [])).toEqual([
+      button("rules-toggle"),
+      button("hint-toggle"),
+      button("tracker-toggle"),
+      container.querySelector(".holdem-speed"),
+      button("sound-toggle"),
+    ]);
+    for (const divider of [prefs?.previousElementSibling, prefs?.nextElementSibling]) {
+      expect(divider?.classList).toContain("holdem-toolbar-divider");
+      expect(divider?.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("opens the rules by button or shortcut and restores focus after each dismissal", () => {
+    const { container, button } = mountTable();
+    const toggle = button("rules-toggle");
+    const backdrop = container.querySelector<HTMLElement>('[data-testid="holdem-dialog-backdrop"]');
+    expect(toggle.textContent).toBe("? Rules");
+    expect(toggle.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    toggle.click();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(button("rules-close"));
+    const dialog = backdrop?.querySelector('[role="dialog"]');
+    expect(dialog).toBeTruthy();
+    expect(press("Tab", { shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(dialog?.querySelector('[role="tabpanel"]'));
+    expect(press("Tab")).toBe(true);
+    expect(document.activeElement).toBe(button("rules-close"));
+    button("rules-tab-hands").click();
+    expect(button("rules-tab-hands").getAttribute("aria-selected")).toBe("true");
+    expect(press("Escape")).toBe(true);
+    expect(backdrop?.childElementCount).toBe(0);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+
+    expect(press("?")).toBe(true);
+    const close = button("rules-close");
+    close.click();
+    expect(backdrop?.childElementCount).toBe(0);
+    expect(document.activeElement).toBe(toggle);
+
+    toggle.click();
+    close.click();
+    expect(document.activeElement).toBe(button("rules-close"));
+    backdrop?.click();
+    expect(backdrop?.childElementCount).toBe(0);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("suspends turn and preference shortcuts until the guide closes across renders", () => {
+    const {
+      ui,
+      container,
+      button,
+      onAction,
+      onNextHand,
+      onHintChange,
+      onTrackerChange,
+      onMuteChange,
+    } = mountTable();
+    ui.render(facingBet, raising);
+    expect(press("?")).toBe(true);
+    const panel = container.querySelector<HTMLElement>('[role="tabpanel"]');
+    panel?.focus();
+    expect(document.activeElement).toBe(panel);
+    for (const key of ["f", "c", "r", "h", "t", "m"]) {
+      expect(press(key)).toBe(false);
+    }
+    expect(onAction).not.toHaveBeenCalled();
+    expect(onHintChange).not.toHaveBeenCalled();
+    expect(onTrackerChange).not.toHaveBeenCalled();
+    expect(onMuteChange).not.toHaveBeenCalled();
+
+    ui.render(finished, raising);
+    expect(press("n")).toBe(false);
+    expect(press("Enter")).toBe(false);
+    expect(onNextHand).not.toHaveBeenCalled();
+    expect(press("?")).toBe(true);
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(button("rules-toggle"));
+    expect(press("n")).toBe(false);
+    button("rules-toggle").blur();
+    expect(press("n")).toBe(true);
+    expect(onNextHand).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the lobby intact and leaves modified shortcuts and text input alone", () => {
+    const { ui, button } = mountTable();
+    const overlay = ui.getStageOverlaySlot();
+    const nickname = document.createElement("input");
+    overlay.append(nickname);
+    nickname.focus();
+    expect(press("?")).toBe(false);
+    nickname.blur();
+    expect(press("?", { ctrlKey: true })).toBe(false);
+    expect(press("?", { metaKey: true })).toBe(false);
+    expect(press("?", { altKey: true })).toBe(false);
+    expect(press("?", { shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(button("rules-close"));
+    expect(press("?")).toBe(true);
+    expect(document.activeElement).toBe(button("rules-toggle"));
+    expect(overlay.firstElementChild).toBe(nickname);
+    expect(press("h")).toBe(false);
+  });
+
+  it("removes the guide and retires its controls on disposal", () => {
+    const { ui, container, button } = mountTable();
+    const backdrop = container.querySelector(".holdem-dialog-backdrop");
+    const toggle = button("rules-toggle");
+    toggle.click();
+    const hands = button("rules-tab-hands");
+    ui.dispose();
+    hands.click();
+    expect(hands.getAttribute("aria-selected")).toBe("false");
+    expect(press("?")).toBe(false);
+    toggle.click();
+    expect(backdrop?.childElementCount).toBe(0);
+  });
+
   it("toggles only the viewer's made cards and badge without replaying the deal", () => {
     const sound = createSoundPlayer();
     const { ui, container, button, onHintChange } = mountTable(sound);
@@ -1008,7 +1137,7 @@ describe("HoldemTableUi", () => {
     expect(status()).toBe("Reconnecting...");
   });
 
-  it.each([0, 1, 5])("reserves five single-line history rows with %i decisions", (count) => {
+  it.each([0, 1, 5, 12])("keeps the scrollable history height fixed with %i decisions", (count) => {
     const { ui, container } = mountTable();
     const log = Array.from({ length: count }, () => ({
       ...opening.log[0],
@@ -1024,7 +1153,8 @@ describe("HoldemTableUi", () => {
     expect(history?.classList).toContain("h-25");
     expect(history?.classList).toContain("content-start");
     expect(history?.classList).toContain("gap-0.5");
-    expect(history?.classList).toContain("overflow-hidden");
+    expect(history?.classList).toContain("overflow-y-auto");
+    expect(history?.classList).toContain("pr-0.5");
     expect(history?.classList).toContain("text-xs/[1.4]");
     const entries = container.querySelectorAll(".holdem-history .holdem-entry");
     expect(entries).toHaveLength(count);
@@ -1037,6 +1167,19 @@ describe("HoldemTableUi", () => {
       expect(entry.querySelector(".holdem-name")?.classList).toContain("truncate");
       expect(entry.querySelector(".holdem-decision")?.classList).toContain("shrink-0");
     }
+  });
+
+  it("retains only the twelve most recent decisions in newest-first order", () => {
+    const { ui, container } = mountTable();
+    const log = Array.from({ length: 13 }, (_, index) => ({
+      ...opening.log[0],
+      actorName: String(index + 1),
+    }));
+    ui.render({ ...opening, log }, betting);
+    const names = container.querySelectorAll(".holdem-history .holdem-name");
+    expect(Array.from(names, (name) => Number(name.textContent))).toEqual([
+      13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2,
+    ]);
   });
 
   it("lists the main pot and two side pots and hides solo controls on request", () => {
