@@ -1,10 +1,18 @@
----
-import HoldemPage from "../../../domains/games/layouts/holdem-page.astro";
----
-
-<HoldemPage
-  locale="en"
-  title="Texas Hold'em | imhonglu"
-  appTitle="Texas Hold'em"
-  description="Play 2-to-6 player No-Limit Texas Hold'em directly in your browser"
-/>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <noscript>
+      <meta http-equiv="refresh" content="0; url=/en/holdem/" />
+    </noscript>
+    <link rel="canonical" href={new URL("/en/holdem/", Astro.site)} />
+    <title>Texas Hold'em | imhonglu</title>
+    <script is:inline>
+      window.location.replace(`/en/holdem/${window.location.search}${window.location.hash}`);
+    </script>
+  </head>
+  <body>
+    <a href="/en/holdem/">Texas Hold'em</a>
+  </body>
+</html>

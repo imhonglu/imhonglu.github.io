@@ -1,8 +1,11 @@
 ---
 import type { Locale } from "../../i18n/consts";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
+import { useTranslations } from "../../i18n/utils/use-translations";
 import BaseHead from "../components/base-head.astro";
-import SiteHeader from "../components/site-header.astro";
+import InternalLink from "../components/internal-link.astro";
+import LanguageSelect from "../components/language-select.astro";
+import ThemeSelect from "../components/theme-select.astro";
 
 interface Props {
   title: string;
@@ -25,9 +28,10 @@ const {
   omitCanonical,
   canonicalPath,
   alternateLocales,
-  showLanguageSelect,
+  showLanguageSelect = true,
 } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const t = useTranslations(locale);
 ---
 
 <!doctype html>
@@ -47,13 +51,25 @@ const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
     <slot name="head" />
   </head>
   <body class="flex min-h-dvh flex-col bg-canvas font-sans text-base/(--leading-body) tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
-    <SiteHeader
-      variant="app"
-      alternateLocales={alternateLocales}
-      showLanguageSelect={showLanguageSelect}
-    />
-    <main class="app-stage flex min-h-[calc(100dvh-var(--nav-height))] w-full flex-1 flex-col">
-      <h1 class="sr-only">{appTitle ?? title}</h1>
+    <header class="app-bar relative z-1 box-border flex h-app-bar items-center justify-between border-b border-line bg-canvas px-4 max-md:px-2">
+      <div class="flex min-w-0 items-center gap-2.5 max-md:gap-1.5">
+        <InternalLink
+          class="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm font-semibold tracking-tight text-ink-muted hover:text-ink focus-visible:-outline-offset-3"
+          href="/"
+          data-astro-reload
+        >
+          <span aria-hidden="true">&larr;</span>
+          <span>{t("title")}</span>
+        </InternalLink>
+        <span class="h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
+        <h1 class="truncate text-sm font-bold tracking-tight text-ink">{appTitle ?? title}</h1>
+      </div>
+      <div class="flex shrink-0 items-center gap-1">
+        <ThemeSelect compactMobile />
+        {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} compactMobile />}
+      </div>
+    </header>
+    <main class="app-stage flex min-h-[calc(100dvh-var(--app-bar-height))] w-full flex-1 flex-col">
       <slot />
     </main>
   </body>

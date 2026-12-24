@@ -1,10 +1,18 @@
----
-import HoldemPage from "../../../domains/games/layouts/holdem-page.astro";
----
-
-<HoldemPage
-  locale="ko"
-  title="Texas Hold'em | imhonglu"
-  appTitle="Texas Hold'em"
-  description="브라우저에서 바로 플레이하는 2~6인 노리밋 텍사스 홀덤"
-/>
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <noscript>
+      <meta http-equiv="refresh" content="0; url=/ko/holdem/" />
+    </noscript>
+    <link rel="canonical" href={new URL("/ko/holdem/", Astro.site)} />
+    <title>Texas Hold'em | imhonglu</title>
+    <script is:inline>
+      window.location.replace(`/ko/holdem/${window.location.search}${window.location.hash}`);
+    </script>
+  </head>
+  <body>
+    <a href="/ko/holdem/">Texas Hold'em</a>
+  </body>
+</html>

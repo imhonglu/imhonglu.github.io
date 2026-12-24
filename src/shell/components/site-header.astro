@@ -10,26 +10,14 @@ import SocialLinks from "./social-links.astro";
 import ThemeSelect from "./theme-select.astro";
 
 interface Props {
-  variant?: "article" | "app";
   showLanguageSelect?: boolean;
   isNotFound?: boolean;
   alternateLocales?: readonly Locale[];
 }
 
-const {
-  variant = "article",
-  showLanguageSelect = true,
-  isNotFound = false,
-  alternateLocales,
-} = Astro.props;
-const isApp = variant === "app";
-const linkClasses = [
-  "inline-flex h-full items-center px-4 focus-visible:-outline-offset-3 max-md:min-h-[44px]",
-  isApp
-    ? "max-md:box-border max-md:min-w-[44px] max-md:justify-center max-md:px-[clamp(0.25rem,3vw-0.35rem,0.875rem)]"
-    : "max-md:px-3",
-];
-const reload = isApp ? true : undefined;
+const { showLanguageSelect = true, isNotFound = false, alternateLocales } = Astro.props;
+const linkClasses =
+  "inline-flex h-full items-center px-4 focus-visible:-outline-offset-3 max-md:min-h-[44px] max-md:px-3";
 const t = useTranslations(Astro.currentLocale);
 const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathname);
 ---
@@ -37,38 +25,25 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
 <header class="relative z-1 box-border h-nav border-b border-line max-md:h-auto max-md:min-h-nav max-md:content-center">
   <nav class="flex h-full items-center justify-between max-md:flex-wrap max-md:gap-y-1">
     <h2 class="flex h-full flex-1 items-center text-h5 font-bold tracking-[-0.02em] max-md:flex-none">
-      <InternalLink class:list={linkClasses} href="/" data-astro-reload={reload}>
+      <InternalLink class={linkClasses} href="/">
         {t("title")}
       </InternalLink>
     </h2>
-    <div
-      class:list={[
-        "nav-links flex h-full flex-1 items-center justify-center",
-        !isApp && "max-md:justify-end",
-      ]}
-    >
+    <div class="nav-links flex h-full flex-1 items-center justify-center max-md:justify-end">
       {SITE_SECTIONS.map((section) => (
         <HeaderLink
-          class:list={linkClasses}
+          class={linkClasses}
           href={section.href}
           isActive={() => activeSection === section.id}
-          data-astro-reload={reload}
         >
           {t(section.labelKey)}
         </HeaderLink>
       ))}
     </div>
-    <div
-      class:list={[
-        "controls flex h-full flex-1 items-center justify-end gap-x-2",
-        isApp ? "max-md:flex-none max-md:gap-0" : "max-md:hidden",
-      ]}
-    >
-      <ThemeSelect compactMobile={isApp} />
-      {showLanguageSelect && (
-        <LanguageSelect alternateLocales={alternateLocales} compactMobile={isApp} />
-      )}
-      <SocialLinks class:list={[isApp && "max-md:hidden"]} reload={isApp} />
+    <div class="controls flex h-full flex-1 items-center justify-end gap-x-2 max-md:hidden">
+      <ThemeSelect />
+      {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} />}
+      <SocialLinks />
     </div>
   </nav>
 </header>

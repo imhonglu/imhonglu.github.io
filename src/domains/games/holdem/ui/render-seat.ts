@@ -12,14 +12,11 @@ const marker =
   "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold max-sm:size-4.5 max-sm:text-[0.625rem]";
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
-  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-2 px-1.5 py-2.5",
-  "max-sm:max-w-36 max-sm:basis-[28%] max-sm:gap-1.5",
-  "max-sm:px-1 max-sm:py-2 max-sm:text-xs/[1.4]",
+  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-2",
+  "max-sm:max-w-36 max-sm:basis-[28%] max-sm:px-1 max-sm:text-xs/[1.4]",
 ].join(" ");
-const viewerSeat = [
-  "grid min-h-32 grid-cols-[minmax(0,1fr)_auto] gap-2.5 p-3",
-  "max-sm:min-h-0 max-sm:gap-3 max-sm:p-2.5",
-].join(" ");
+const viewerSeat =
+  "grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3.5 py-2 max-sm:gap-2.5 max-sm:p-2.5";
 // Reserve the 5:7 card sizes from createCardElement even when the seat sits out.
 const opponentCards =
   "h-[3.15rem] w-19.5 max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
