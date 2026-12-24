@@ -84,8 +84,7 @@ const neutralTransition: TableTransition = {
 const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
 
 const compactRow = "flex flex-wrap items-center gap-2 [@media(max-width:640px)]:gap-1.5";
-const badge = "rounded-pill px-3 py-[0.35rem]";
-const toolbarBadge = `${badge} bg-panel [@media(max-width:640px)]:px-2`;
+const toolbarBadge = "rounded-pill bg-panel px-3 py-[0.35rem] [@media(max-width:640px)]:px-2";
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 
@@ -218,7 +217,7 @@ export class HoldemTableUi {
   readonly #root = createElement(
     "div",
     [
-      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--nav-height))] w-full max-w-app min-w-0 flex-col gap-3.5",
+      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--nav-height))] w-full max-w-app min-w-0 flex-col gap-3",
       "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-[clamp(0.625rem,1.5vw,1rem)]",
       "text-sm/[1.4] wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
       "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-2.5",
@@ -256,7 +255,12 @@ export class HoldemTableUi {
   );
   readonly #table = createElement(
     "div",
-    `holdem-table ${panelFrame} flex flex-1 flex-col justify-evenly gap-4 bg-panel p-[clamp(0.875rem,2vw,1.5rem)] text-center [@media(max-width:640px)]:gap-3.5 [@media(max-width:640px)]:px-2 [@media(max-width:640px)]:py-3.5 motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]`,
+    [
+      `holdem-table ${panelFrame} grid flex-1 grid-rows-[auto_1fr] items-start gap-3 bg-panel`,
+      "px-[clamp(0.875rem,2vw,1.5rem)] py-[clamp(0.75rem,1.5vw,1.125rem)] text-center",
+      "[@media(max-width:640px)]:gap-3.5 [@media(max-width:640px)]:px-2 [@media(max-width:640px)]:py-3.5",
+      "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
+    ].join(" "),
   );
   readonly #opponents = createElement(
     "div",
@@ -276,22 +280,25 @@ export class HoldemTableUi {
   );
   readonly #pots = createElement(
     "div",
-    "holdem-pots flex flex-wrap items-center justify-center gap-2 empty:hidden",
+    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center gap-1.5 overflow-x-auto",
   );
   readonly #board = createElement(
     "div",
-    "holdem-board my-2.5 grid w-full max-w-100 grid-cols-5 gap-[clamp(0.375rem,1vw,0.75rem)] [@media(max-width:640px)]:my-1.5",
+    "holdem-board my-1 grid w-full max-w-100 grid-cols-5 gap-[clamp(0.375rem,1vw,0.75rem)]",
   );
   readonly #status = createElement(
     "div",
-    "holdem-status rounded-lg border border-line bg-elevated px-5 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:bg-ink [&.holdem-status--settled]:text-canvas motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-[2.375rem] w-full max-w-100 rounded-lg border border-line bg-elevated px-4 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:bg-ink [&.holdem-status--settled]:text-canvas motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
   readonly #player = createElement("div", "holdem-player empty:hidden");
   readonly #controls = createElement(
     "div",
-    "holdem-controls [@media(max-width:640px)]:empty:hidden [.holdem-player:empty+&]:empty:hidden",
+    "holdem-controls grid min-h-[104px] grid-cols-1 content-center [@media(max-width:640px)]:min-h-[98px] [.holdem-player:empty+&]:empty:hidden",
   );
-  readonly #history = createElement("ol", "holdem-history mt-2 grid gap-1");
+  readonly #history = createElement(
+    "ol",
+    "holdem-history mt-1.5 grid h-[6.25rem] content-start gap-0.5 overflow-hidden text-[0.8125rem]/[1.4]",
+  );
   readonly #overlay = createElement(
     "div",
     "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-lg bg-ink/35 p-3 backdrop-blur-[4px] empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
@@ -396,7 +403,7 @@ export class HoldemTableUi {
     );
     const center = createElement(
       "div",
-      "holdem-center grid grid-cols-1 justify-items-center gap-1.5",
+      "holdem-center grid w-full grid-cols-1 justify-items-center gap-1.5 self-center",
     );
     this.#status.setAttribute("role", "status");
     center.append(this.#street, this.#pot, this.#pots, this.#board, this.#status);
@@ -421,7 +428,10 @@ export class HoldemTableUi {
         "[@media(max-width:960px)]:ps-0 [@media(max-width:960px)]:pt-2.5",
       ].join(" "),
     );
-    log.append(createElement("strong", "holdem-log-title", labels.log), this.#history);
+    log.append(
+      createElement("strong", "holdem-log-title block text-[0.8125rem]/[1.4]", labels.log),
+      this.#history,
+    );
     panel.append(this.#player, this.#controls, log);
     stage.append(this.#table, panel, this.#overlay);
     this.#root.append(
@@ -551,7 +561,7 @@ export class HoldemTableUi {
         this.#pots.append(
           createElement(
             "span",
-            `holdem-pot-share ${badge} bg-elevated text-ink-muted`,
+            "holdem-pot-share rounded-pill shrink-0 bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted",
             `${name} ${amount}`,
           ),
         );
@@ -695,7 +705,9 @@ export class HoldemTableUi {
     const labels = this.#labels;
     this.#history.replaceChildren();
     if (log.length === 0) {
-      this.#history.append(createElement("li", "holdem-empty-log text-ink-muted", labels.emptyLog));
+      this.#history.append(
+        createElement("li", "holdem-empty-log truncate text-ink-muted", labels.emptyLog),
+      );
     }
 
     for (const [index, entry] of log.slice(-5).reverse().entries()) {
@@ -705,12 +717,12 @@ export class HoldemTableUi {
           : "text-ink-muted";
       const line = createElement(
         "li",
-        `holdem-entry grid grid-cols-[4.5rem_1fr_auto] gap-1 ${entryStyle}`,
+        `holdem-entry grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-1 whitespace-nowrap ${entryStyle}`,
       );
       line.append(
-        createElement("span", "holdem-log-street", labels.streets[entry.street]),
+        createElement("span", "holdem-log-street truncate", labels.streets[entry.street]),
         createElement("span", "holdem-name truncate", entry.actorName),
-        createElement("span", "holdem-decision", formatDecisionText(entry, labels)),
+        createElement("span", "holdem-decision shrink-0", formatDecisionText(entry, labels)),
       );
       this.#history.append(line);
     }

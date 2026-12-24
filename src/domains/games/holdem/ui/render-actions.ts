@@ -4,8 +4,6 @@ import { createElement } from "./create-element.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
-const compactRow = "flex flex-wrap items-center gap-2 [@media(max-width:640px)]:gap-1.5";
-
 /** Controls for one turn and the buttons its keyboard shortcuts can activate. */
 export interface RenderedActions {
   readonly element: HTMLElement;
@@ -25,7 +23,10 @@ export function renderActions(
     "div",
     "holdem-actions grid grid-cols-1 gap-3 [@media(max-width:640px)]:gap-1.5",
   );
-  const row = createElement("div", `holdem-buttons ${compactRow}`);
+  const row = createElement(
+    "div",
+    "holdem-buttons flex flex-wrap items-center gap-2 [@media(max-width:640px)]:gap-1.5",
+  );
   const shortcuts: RenderedActions["shortcuts"] = {};
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
 
@@ -57,7 +58,7 @@ export function renderActions(
     const title = canBet ? labels.actions.bet : labels.raiseTo;
     const slider = createElement(
       "input",
-      "holdem-slider h-[44px] flex-[1_1_5rem] cursor-pointer accent-ink",
+      "holdem-slider h-[44px] min-w-0 flex-1 cursor-pointer accent-ink",
     );
     slider.type = "range";
     slider.min = String(minBetTo);
@@ -77,7 +78,10 @@ export function renderActions(
     slider.addEventListener("input", update, { signal });
     update();
 
-    const sizing = createElement("div", `holdem-sizing ${compactRow}`);
+    const sizing = createElement(
+      "div",
+      "holdem-sizing flex flex-nowrap items-center gap-2 [@media(max-width:640px)]:gap-1.5",
+    );
     sizing.append(slider);
     const potAfterCall = view.pot + callAmount;
     const presets: readonly [string, string, number][] = [
@@ -90,7 +94,7 @@ export function renderActions(
         button(
           `quick-${key}`,
           label,
-          `${holdemButtons.base} min-h-[44px] min-w-[44px] rounded-md border border-transparent bg-panel px-2.5 font-semibold text-ink`,
+          `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-md border border-transparent bg-panel px-2.5 font-semibold text-ink`,
           () => {
             onPreset();
             slider.value = String(Math.min(maxBetTo, Math.max(minBetTo, amount)));

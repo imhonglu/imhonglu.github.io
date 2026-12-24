@@ -12,13 +12,23 @@ const marker =
   "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold [@media(max-width:640px)]:size-4.5 [@media(max-width:640px)]:text-[0.625rem]";
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
-  "max-w-48 flex-[1_1_6.5rem] flex-col gap-2.5 px-1.5 py-3",
-  "[@media(max-width:640px)]:max-w-36 [@media(max-width:640px)]:basis-[28%] [@media(max-width:640px)]:gap-2",
+  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-2 px-1.5 py-2.5",
+  "[@media(max-width:640px)]:max-w-36 [@media(max-width:640px)]:basis-[28%] [@media(max-width:640px)]:gap-1.5",
   "[@media(max-width:640px)]:px-1 [@media(max-width:640px)]:py-2 [@media(max-width:640px)]:text-xs/[1.4]",
 ].join(" ");
+const viewerSeat = [
+  "grid min-h-32 grid-cols-[minmax(0,1fr)_auto] gap-2.5 p-3",
+  "[@media(max-width:640px)]:min-h-0 [@media(max-width:640px)]:gap-3 [@media(max-width:640px)]:p-2.5",
+].join(" ");
+// Reserve the 5:7 card sizes from createCardElement even when the seat sits out.
+const opponentCards =
+  "h-[3.15rem] w-[4.875rem] [@media(max-width:640px)]:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] [@media(max-width:640px)]:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
+const viewerCards = [
+  "h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)] w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]",
+  "[@media(max-width:640px)]:h-[calc(3.625rem*7/5)] [@media(max-width:640px)]:w-[calc(3.625rem*2+0.25rem)]",
+].join(" ");
 const seatRow =
-  "flex max-w-full items-center justify-center gap-1.5 [@media(max-width:640px)]:gap-1";
-const seatDetails = `${seatRow} flex-wrap gap-y-1`;
+  "flex max-w-full flex-nowrap items-center justify-center gap-1.5 [@media(max-width:640px)]:gap-1";
 
 /** Renders one seat without inferring cards that the projection withheld. */
 export function renderSeat(
@@ -31,15 +41,13 @@ export function renderSeat(
   const { settlementDelayMs, latestAction } = transition;
   const isOpponent = seat.id !== view.viewerSeatId;
   const isWinner = view.result?.winners.includes(seat.id) ?? false;
-  const seatLayout = isOpponent
-    ? opponentSeat
-    : "min-h-32 gap-2.5 p-3 [@media(max-width:640px)]:min-h-0 [@media(max-width:640px)]:gap-5 [@media(max-width:640px)]:p-2.5";
+  const seatLayout = isOpponent ? opponentSeat : viewerSeat;
   const isActive = seat.id === view.actingSeatId;
   const emphasis =
     isActive || isWinner ? "border-ink [box-shadow:0_0_0_1px_var(--ink)]" : "border-line";
   const root = createElement(
     "div",
-    `holdem-seat flex items-center justify-center rounded-lg border bg-elevated ${seatLayout} ${emphasis}`,
+    `holdem-seat items-center rounded-lg border bg-elevated ${seatLayout} ${emphasis}`,
   );
   root.classList.toggle("holdem-seat--active", isActive);
   root.classList.toggle("holdem-seat--folded", seat.hasFolded);
@@ -53,7 +61,10 @@ export function renderSeat(
     }
   }
 
-  const heading = createElement("div", `holdem-seat-heading ${seatDetails} w-full`);
+  const heading = createElement(
+    "div",
+    `holdem-seat-heading ${seatRow} h-5.5 w-full [@media(max-width:640px)]:h-4.5`,
+  );
   heading.append(createElement("strong", "holdem-name truncate", seat.name));
   if (view.seats[view.buttonIndex]?.id === seat.id) {
     heading.append(
@@ -67,8 +78,10 @@ export function renderSeat(
     heading.append(createElement("span", blind, labels.bigBlind));
   }
 
-  const cards = createElement("div", `holdem-hole ${seatRow}`);
-  cards.classList.toggle("flex-none", !isOpponent);
+  const cards = createElement(
+    "div",
+    `holdem-hole ${seatRow} ${isOpponent ? opponentCards : viewerCards}`,
+  );
   cards.classList.toggle("opacity-40", seat.hasFolded);
   for (let index = 0; index < seat.holeCardCount; index++) {
     const card = seat.holeCards?.[index] ?? null;
@@ -90,7 +103,7 @@ export function renderSeat(
 
   const stack = createElement(
     "strong",
-    `holdem-stack ${holdemButtons.chipAmount}`,
+    `holdem-stack h-5 w-full justify-center whitespace-nowrap [@media(max-width:640px)]:h-4.5 ${holdemButtons.chipAmount}`,
     String(seat.stack),
   );
   if (transition.changedStackSeatIds.includes(seat.id)) {
@@ -100,9 +113,11 @@ export function renderSeat(
     );
   }
   stack.setAttribute("aria-label", `${labels.stack} ${seat.stack}`);
-  const info = createElement("div", `holdem-seat-info ${seatDetails}`);
-  info.classList.toggle("flex-col", !isOpponent);
-  info.append(heading, stack);
+
+  const actionSlot = createElement(
+    "div",
+    "holdem-seat-action flex h-6 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap [@media(max-width:640px)]:h-5.5",
+  );
   if (isActive && isOpponent && view.result === null) {
     root.classList.add(
       "holdem-seat--thinking",
@@ -121,7 +136,7 @@ export function renderSeat(
       thinking.append(dot);
     }
     thinking.append(createElement("span", "holdem-sr-only sr-only", labels.thinking));
-    info.append(thinking);
+    actionSlot.append(thinking);
   }
 
   if (latestAction?.actorId === seat.id) {
@@ -130,29 +145,34 @@ export function renderSeat(
       latestAction.action.type === "all-in"
         ? "holdem-callout--allin scale-[1.06] border border-canvas font-extrabold ring-1 ring-ink"
         : "font-bold";
-    info.append(
+    actionSlot.append(
       createElement(
         "span",
-        `holdem-callout inline-block max-w-full rounded-pill bg-ink px-[0.55rem] py-[0.15rem] text-[0.72rem] text-canvas motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
+        `holdem-callout inline-block max-w-full truncate rounded-pill bg-ink px-[0.55rem] py-[0.15rem] text-[0.72rem] leading-tight text-canvas motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
         formatDecisionText(latestAction, labels),
         "action-callout",
       ),
     );
   }
+
+  const metaSlot = createElement(
+    "div",
+    "holdem-seat-meta flex h-4.5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap [@media(max-width:640px)]:h-4",
+  );
   if (seat.streetBet > 0 && view.result === null) {
-    info.append(
+    metaSlot.append(
       createElement(
         "span",
-        "holdem-commitment text-xs/[1.4] text-ink-muted",
+        "holdem-commitment truncate text-xs/[1.4] text-ink-muted",
         `${labels.actions.bet} ${seat.streetBet}`,
       ),
     );
   }
   if (isWinner) {
-    info.append(
+    metaSlot.append(
       createElement(
         "strong",
-        "holdem-winnings text-xs/[1.4] motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+        "holdem-winnings truncate text-xs/[1.4] motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
         `${labels.winner} +${view.result?.payouts[seat.id]}`,
       ),
     );
@@ -162,9 +182,18 @@ export function renderSeat(
       : seat.hasFolded
         ? labels.folded
         : labels.actions["all-in"];
-    info.append(createElement("span", "holdem-seat-state text-xs/[1.4] text-ink-muted", state));
+    metaSlot.append(
+      createElement("span", "holdem-seat-state shrink-0 text-xs/[1.4] text-ink-muted", state),
+    );
   }
 
+  const info = createElement(
+    "div",
+    "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-y-0.5",
+  );
+  // The four mobile rows total 80px, just below the viewer's 81.2px cards.
+  info.classList.toggle("min-h-[5.375rem]", !isOpponent);
+  info.append(heading, stack, actionSlot, metaSlot);
   root.append(info, cards);
   return root;
 }

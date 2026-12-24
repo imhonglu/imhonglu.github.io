@@ -68,6 +68,22 @@ function renderTurn(view = opening, legal = raising) {
 }
 
 describe("renderActions", () => {
+  it("keeps all presets on one line and lets the slider shrink to fit", () => {
+    const { element, slider } = renderTurn();
+    const sizing = element.querySelector(".holdem-sizing");
+    expect(sizing?.classList).toContain("flex-nowrap");
+    expect(sizing?.classList).not.toContain("flex-wrap");
+    const input = slider();
+    expect(input.parentElement).toBe(sizing);
+    expect(input.classList).toContain("min-w-0");
+    expect(input.classList).toContain("flex-1");
+    const presets = element.querySelectorAll(".holdem-sizing button");
+    expect(presets).toHaveLength(3);
+    for (const preset of presets) {
+      expect(preset.classList).toContain("shrink-0");
+    }
+  });
+
   it("maps fold, call and raise to the rendered buttons and leaves all-in click-only", () => {
     const { button, shortcuts, decisions, element } = renderTurn();
 
