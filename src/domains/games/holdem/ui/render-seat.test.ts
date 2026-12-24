@@ -70,7 +70,7 @@ describe("renderSeat", () => {
         [meta, "h-4.5", "h-4"],
       ] as const) {
         expect(row.classList).toContain(height);
-        expect(row.classList).toContain(`[@media(max-width:640px)]:${mobileHeight}`);
+        expect(row.classList).toContain(`max-sm:${mobileHeight}`);
       }
 
       const isThinking = state === "active" && viewerId !== view.seats[index].id;
@@ -98,12 +98,8 @@ describe("renderSeat", () => {
 
       expect(cards.classList).toContain("h-[3.15rem]");
       expect(cards.classList).toContain("w-[4.875rem]");
-      expect(cards.classList).toContain(
-        "[@media(max-width:640px)]:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]",
-      );
-      expect(cards.classList).toContain(
-        "[@media(max-width:640px)]:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]",
-      );
+      expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
+      expect(cards.classList).toContain("max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]");
     });
 
     it("keeps the viewer's two-column grid and reserves both cards", () => {
@@ -115,8 +111,8 @@ describe("renderSeat", () => {
       expect(info.classList).toContain("min-h-[5.375rem]");
       expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
       expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");
-      expect(cards.classList).toContain("[@media(max-width:640px)]:w-[calc(3.625rem*2+0.25rem)]");
-      expect(cards.classList).toContain("[@media(max-width:640px)]:h-[calc(3.625rem*7/5)]");
+      expect(cards.classList).toContain("max-sm:w-[calc(3.625rem*2+0.25rem)]");
+      expect(cards.classList).toContain("max-sm:h-[calc(3.625rem*7/5)]");
     });
   });
 

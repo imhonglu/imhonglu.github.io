@@ -44,8 +44,10 @@ layout:
   aside-width: "16rem"
   app-width: "70rem"
   breakpoints:
-    mobile: "768px"
-    tablet: "79em"
+    sm: "40rem"
+    md: "48rem"
+    lg: "64rem"
+    xl: "80rem"
 radii:
   xs: "0.25rem"
   sm: "0.375rem"
@@ -187,14 +189,15 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 - **반응 임계치**: 직접 조작(버튼·토글)은 `80ms` 이내 촉감 전환, UI 전환은 `160ms`, 카드·모달 등장은 `260ms` + `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`)을 사용합니다.
 - **컬러·배경 동시 전환**: 반전 토글(세그먼트 등)은 반드시 `color`와 `background-color`를 같은 시간으로 전환해 흰 글자 깜박임을 방지합니다.
-- **모션 감소 존중**: `@media (prefers-reduced-motion: reduce)`에서 모든 비필수 애니메이션과 전환을 비활성화하되 최종 상태(선택·승리 강조)는 유지합니다.
+- **모션 감소**는 Tailwind CSS의 기본 변형인 `motion-reduce:`로 처리합니다. CSS에서는 `@variant motion-reduce`를 사용합니다. 사용자가 모션 감소를 설정하면 비필수 애니메이션과 전환을 모두 끄고 선택이나 승리를 강조하는 최종 상태는 유지합니다.
 - **절제된 오디오**: 게임 앱은 외부 음원 없이 Web Audio API로 합성하며, 첫 사용자 입력 후에만 활성화하고 즉시 음소거(`M`)할 수 있어야 합니다.
 
 ## 9. Responsive Behavior, Accessibility & Agent Prompt Guide
 
-- **반응형 변형**은 `mobile:`(`max-width: 768px`)과 `tablet:`(`max-width: 79em`)을 사용합니다. 일반 CSS에서는 같은 조건을 `@media`에 직접 씁니다.
-  - 본문 `45rem`, 좌우 패딩 합계 `2rem`, 양쪽 여백 각 `16rem`을 합치면 `79rem`입니다. 뷰포트가 `79em`을 넘으면 오른쪽 여백에 목차를 표시하고, 그 이하에서는 본문 위에 접이식 목차를 표시합니다.
-  - 브라우저 기본 글꼴이 `16px`이면 기준 폭은 `1264px`입니다. `1025px`에서는 접이식 목차를, `1280px`에서는 데스크톱 목차를 표시합니다. 기본 글꼴이 `20px`이면 기준 폭이 `1580px`로 늘어나 `1280px`에서도 접이식 목차를 표시합니다.
+- **반응형 변형**은 Tailwind CSS v4의 기본 브레이크포인트만 사용합니다. 뷰포트 너비에 따라 `max-sm:`(`< 40rem`), `max-md:`(`< 48rem`), `max-lg:`(`< 64rem`), `max-xl:`(`< 80rem`)을 적용합니다.
+  - 본문 `45rem`, 좌우 패딩 합계 `2rem`, 양쪽 여백 합계 `32rem`을 더하면 `79rem`입니다. `xl` 기준인 `80rem`에서는 `1rem`의 여유가 있습니다.
+  - 뷰포트 너비가 `80rem` 이상이면 오른쪽 여백에 데스크톱 목차를, 그 미만이면 본문 위에 접이식 목차를 표시합니다. 목차 스크립트는 `max-xl:`과 같은 조건인 `matchMedia("(width < 80rem)")`을 사용합니다.
+  - 브라우저 기본 글꼴 크기가 `16px`이면 `1280px` 이상에서 데스크톱 목차를, `1279px` 이하에서 접이식 목차를 표시합니다. 기본 글꼴 크기가 `20px`이면 `1600px` 미만에서 접이식 목차를 표시합니다.
 - **다크 모드**에서는 시맨틱 색상이 자동으로 바뀝니다. `[data-theme="dark"]` 요소와 그 하위 요소에만 적용할 추가 스타일은 `dark:` 변형으로 지정합니다.
 - **터치 타겟**: 모바일 인터랙티브 컨트롤은 최소 `44×44px` 이상을 보장합니다.
 - **전역 포커스 링 (WCAG 2.2 Focus Appearance)**: `tokens.css`에 `:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-xs); }`를 전역 선언하고 어떤 컴포넌트도 대체 표시 없이 `outline: none`으로 숨기지 않습니다.

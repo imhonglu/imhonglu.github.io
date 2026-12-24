@@ -19,9 +19,9 @@ const { compactMobile = false, width, label, icon, options } = Astro.props;
 
 <label
   class:list={[
-    "relative flex items-center gap-1 text-ink-muted hover:text-ink",
+    "relative flex items-center text-ink-muted hover:text-ink",
     compactMobile &&
-      "mobile:focus-within:outline-2 mobile:focus-within:-outline-offset-2 mobile:focus-within:outline-ink",
+      "max-md:focus-within:outline-2 max-md:focus-within:-outline-offset-2 max-md:focus-within:outline-ink",
   ]}
   style={`--select-width: ${width}`}
 >
@@ -29,14 +29,14 @@ const { compactMobile = false, width, label, icon, options } = Astro.props;
   <Icon
     name={icon}
     class:list={[
-      "pointer-events-none absolute start-0 top-1/2 -translate-y-1/2 text-[0.875rem]",
-      compactMobile && "mobile:start-1/2 mobile:-translate-x-1/2",
+      "pointer-events-none absolute start-1.5 top-1/2 -translate-y-1/2 text-[0.875rem]",
+      compactMobile && "max-md:start-1/2 max-md:-translate-x-1/2",
     ]}
   />
   <select
     class:list={[
-      "-mx-2 box-border min-w-[calc(var(--select-width)+1rem)] cursor-pointer appearance-none truncate border-0 bg-transparent bg-none py-2.5 ps-[1.625rem] pe-8 text-sm leading-[inherit] whitespace-nowrap text-inherit mobile:min-h-[44px] [&::picker-icon]:hidden",
-      compactMobile && "mobile:m-0 mobile:size-11 mobile:min-w-0 mobile:p-0 mobile:opacity-0",
+      "box-border min-w-(--select-width) cursor-pointer appearance-none truncate border-0 bg-transparent bg-none py-2.5 ps-7 pe-7 text-sm leading-[inherit] whitespace-nowrap text-inherit max-md:min-h-[44px] [&::picker-icon]:hidden",
+      compactMobile && "max-md:size-11 max-md:min-w-0 max-md:p-0 max-md:opacity-0",
     ]}
     autocomplete="off"
   >
@@ -47,8 +47,8 @@ const { compactMobile = false, width, label, icon, options } = Astro.props;
   <Icon
     name="down-caret"
     class:list={[
-      "pointer-events-none absolute end-0 top-1/2 -translate-y-1/2 text-[1.25rem]",
-      compactMobile && "mobile:hidden",
+      "pointer-events-none absolute end-1 top-1/2 -translate-y-1/2 text-[1.25rem]",
+      compactMobile && "max-md:hidden",
     ]}
   />
 </label>

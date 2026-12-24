@@ -18,7 +18,7 @@ const { headings, class: className, ...props } = Astro.props;
 
 <div
   class:list={[
-    "sticky top-0 order-2 box-border h-full max-h-dvh w-aside flex-[0_0_var(--aside-width)] overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 tablet:order-0 tablet:max-h-none tablet:w-full tablet:flex-none tablet:overflow-visible tablet:border-b tablet:border-line tablet:p-0",
+    "sticky top-0 order-2 box-border h-full max-h-dvh w-aside flex-[0_0_var(--aside-width)] overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-none max-xl:w-full max-xl:flex-none max-xl:overflow-visible max-xl:border-b max-xl:border-line max-xl:p-0",
     className,
   ]}
   {...props}
@@ -26,16 +26,16 @@ const { headings, class: className, ...props } = Astro.props;
   <nav>
     <table-of-contents>
       <details class="group">
-        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal tablet:py-2 tablet:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
-          <h2 class="relative inline-flex items-center text-xs leading-[1.4] font-semibold tracking-[0.08em] text-ink-subtle uppercase tablet:ml-3 tablet:box-border tablet:min-h-[44px] tablet:min-w-28 tablet:rounded-md tablet:border tablet:border-control tablet:py-2 tablet:ps-2 tablet:pe-8 tablet:text-[length:inherit] tablet:font-medium tablet:tracking-[inherit] tablet:text-ink-muted tablet:normal-case tablet:hover:border-current tablet:hover:text-ink">
+        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+          <h2 class="relative inline-flex items-center text-xs leading-[1.4] font-semibold tracking-[0.08em] text-ink-subtle uppercase max-xl:ml-3 max-xl:box-border max-xl:min-h-[44px] max-xl:min-w-28 max-xl:rounded-md max-xl:border max-xl:border-control max-xl:py-2 max-xl:ps-2 max-xl:pe-8 max-xl:text-[length:inherit] max-xl:font-medium max-xl:tracking-[inherit] max-xl:text-ink-muted max-xl:normal-case max-xl:hover:border-current max-xl:hover:text-ink">
             {t("blog.tableOfContents")}
             <Icon
               name="right-caret"
               size="var(--text-h3)"
-              class="hidden tablet:pointer-events-none tablet:absolute tablet:top-1/2 tablet:right-1 tablet:block tablet:-translate-y-1/2 tablet:text-h3 tablet:transition-transform tablet:duration-(--duration-normal) tablet:ease-out tablet:group-open:rotate-90 motion-reduce:tablet:transition-none"
+              class="hidden max-xl:pointer-events-none max-xl:absolute max-xl:top-1/2 max-xl:right-1 max-xl:block max-xl:-translate-y-1/2 max-xl:text-h3 max-xl:transition-transform max-xl:duration-(--duration-normal) max-xl:ease-out max-xl:group-open:rotate-90 motion-reduce:max-xl:transition-none"
             />
           </h2>
-          <span class="mobile-label hidden tablet:inline tablet:ps-2">{t("blog.overview")}</span>
+          <span class="mobile-label hidden max-xl:inline max-xl:ps-2">{t("blog.overview")}</span>
         </summary>
         <TableOfContentList items={createTocItems(headings)} />
       </details>
@@ -47,7 +47,7 @@ const { headings, class: className, ...props } = Astro.props;
   import { unwrap } from "@imhonglu/toolkit";
 
   class TableOfContents extends HTMLElement {
-    readonly #tabletMedia = matchMedia("(max-width: 79em)");
+    readonly #tabletMedia = matchMedia("(width < 80rem)");
 
     #observer?: IntersectionObserver;
     #isOpen = false;

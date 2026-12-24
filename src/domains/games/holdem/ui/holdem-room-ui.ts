@@ -53,7 +53,7 @@ export interface HoldemRoomLiveBarState {
 const roomCard = [
   "holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 rounded-lg border border-line-strong",
   "bg-elevated p-[clamp(1rem,3vw,1.75rem)] text-ink shadow-modal",
-  "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-3.5",
+  "max-sm:gap-2.5 max-sm:p-3.5",
 ].join(" ");
 const roomTitle = "holdem-p2p-title text-[1.375rem] leading-[1.2]";
 const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
@@ -84,8 +84,8 @@ export class HoldemRoomUi {
     "div",
     [
       "holdem-p2p-bar flex flex-auto flex-wrap items-center justify-end gap-2",
-      "[@media(max-width:640px)]:w-full [@media(max-width:640px)]:justify-start",
-      "[@media(max-width:640px)]:gap-1.5 [@media(max-width:640px)]:[&>button]:flex-auto",
+      "max-sm:w-full max-sm:justify-start",
+      "max-sm:gap-1.5 max-sm:[&>button]:flex-auto",
     ].join(" "),
   );
   readonly #badge = createElement(
@@ -150,7 +150,7 @@ export class HoldemRoomUi {
 
     const modes = createElement(
       "div",
-      `holdem-mode-switch ${holdemButtons.track} [@media(max-width:640px)]:w-full`,
+      `holdem-mode-switch ${holdemButtons.track} max-sm:w-full`,
       "",
       "mode-switch",
     );
@@ -234,7 +234,7 @@ export class HoldemRoomUi {
     this.#leave = this.#button("leave-room", labels.leaveRoom, callbacks.onLeaveRoom);
     const actions = createElement(
       "div",
-      "holdem-p2p-actions flex flex-wrap items-center gap-2 *:flex-auto [@media(max-width:640px)]:gap-1.5 [@media(max-width:640px)]:*:basis-[45%] [@media(max-width:640px)]:*:px-2",
+      "holdem-p2p-actions flex flex-wrap items-center gap-2 *:flex-auto max-sm:gap-1.5 max-sm:*:basis-[45%] max-sm:*:px-2",
     );
     actions.append(
       this.#add,

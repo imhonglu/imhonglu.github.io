@@ -34,7 +34,7 @@ const games = getCatalogApps("game");
     </p>
   </header>
 
-  <section class="mt-12 mobile:mt-8">
+  <section class="mt-12 max-md:mt-8">
     <header class="flex items-baseline justify-between gap-6 border-b border-line">
       <h2 class="text-h4 leading-[1.35] font-semibold tracking-[-0.015em] text-balance break-keep">
         {t("home.writingHeading")}
@@ -47,7 +47,7 @@ const games = getCatalogApps("game");
       {writingItems.map((item) => (
         <li>
           <InternalLink
-            class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel mobile:flex-wrap mobile:gap-x-4 mobile:gap-y-1"
+            class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
             href={item.href}
           >
             <span>{item.title}</span>
@@ -60,7 +60,7 @@ const games = getCatalogApps("game");
     </ul>
   </section>
 
-  <section class="mt-12 mobile:mt-8">
+  <section class="mt-12 max-md:mt-8">
     <header class="flex items-baseline justify-between gap-6 border-b border-line">
       <h2 class="text-h4 leading-[1.35] font-semibold tracking-[-0.015em] text-balance break-keep">
         {t("home.playHeading")}
@@ -80,13 +80,13 @@ const games = getCatalogApps("game");
           return (
             <li>
               <a
-                class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel mobile:flex-wrap mobile:gap-x-4 mobile:gap-y-1"
+                class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
                 href={app.external ? app.href : `/${appLocale}${app.href}`}
                 data-astro-reload={app.external ? undefined : true}
                 target={app.external ? "_blank" : undefined}
                 rel={app.external ? "noopener noreferrer" : undefined}
               >
-                <span class="min-w-0 mobile:flex-1">
+                <span class="min-w-0 max-md:flex-1">
                   {app.title[locale]}
                   <span class="block truncate text-sm leading-[inherit] text-ink-muted">
                     {app.summary[locale]}
