@@ -274,7 +274,7 @@ export class HoldemTableUi {
   );
   readonly #pot = createElement(
     "strong",
-    `holdem-pot ${holdemButtons.chipAmount} text-[clamp(1.5rem,3vw,2rem)] leading-[1.2] tabular-nums motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    `holdem-pot ${holdemButtons.chipAmount} text-[clamp(1.5rem,3vw,2rem)] leading-[1.2] tabular-nums text-ink before:text-caution motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );
@@ -288,7 +288,7 @@ export class HoldemTableUi {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-[2.375rem] w-full max-w-100 rounded-lg border border-line bg-elevated px-4 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:bg-ink [&.holdem-status--settled]:text-canvas motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-[2.375rem] w-full max-w-100 rounded-lg border border-line bg-elevated px-4 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
   readonly #player = createElement("div", "holdem-player empty:hidden");
   readonly #controls = createElement(
@@ -591,8 +591,15 @@ export class HoldemTableUi {
       this.#board.append(face);
     }
 
+    const isViewerTurn =
+      result === null &&
+      options.statusMessage === undefined &&
+      view.viewerSeatId !== null &&
+      view.viewerSeatId === view.actingSeatId;
+
     this.#status.textContent = options.statusMessage ?? tableStatus(view, labels);
     this.#status.classList.toggle("holdem-status--settled", result !== null);
+    this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
     // Winner styles also start animations when the restored seats and cards enter the DOM.
     this.#status.style.animationName = suppressTransition ? "none" : "";
     if (suppressTransition && result !== null) {

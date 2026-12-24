@@ -571,6 +571,28 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector('[data-testid="holdem-pot"]')?.textContent).toBe("Pot 160");
   });
 
+  it("highlights only the viewer's turn and switches to the settlement color", () => {
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+    const status = container.querySelector(".holdem-status")?.classList;
+    expect(status).toContain("holdem-status--your-turn");
+
+    ui.render({ ...opening, actingSeatId: "B" }, betting);
+    expect(status).not.toContain("holdem-status--your-turn");
+
+    ui.render(opening, betting);
+    expect(status).toContain("holdem-status--your-turn");
+    ui.render(opening, betting, { statusMessage: "Waiting" });
+    expect(status).not.toContain("holdem-status--your-turn");
+
+    ui.render(facingBet, raising);
+    expect(status).toContain("holdem-status--your-turn");
+    ui.render(finished, raising);
+    expect(status).not.toContain("holdem-status--your-turn");
+    expect(status).toContain("holdem-status--settled");
+    expect(status).toContain("[&.holdem-status--settled]:bg-positive");
+  });
+
   it("keeps the status as wide as the board in a separate row from the opponents", () => {
     const { ui, container } = mountTable();
     for (const view of [opening, finished]) {
@@ -726,6 +748,7 @@ describe("HoldemTableUi", () => {
     const next = button("next-hand");
     expect(next.textContent).toBe("Next Hand");
     expect(container.querySelector(".holdem-status")?.textContent).toBe("Winner - Bob");
+    expect(container.querySelector(".holdem-pot")?.classList).toContain("before:text-caution");
     expect(container.querySelector(".holdem-pot")?.textContent).toBe("Pot 160");
 
     ui.render(finished, raising, { canAdvanceHand: false });

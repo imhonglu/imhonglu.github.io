@@ -79,8 +79,8 @@ export function createCardElement(
   if (isWinner) {
     face.classList.add(
       "-translate-y-[6px]",
-      "border-ink",
-      "shadow-[0_0_0_2px_var(--ink),0_8px_18px_rgb(0_0_0/16%)]",
+      "border-positive",
+      "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
     );
   } else {
     face.classList.add("border-[#14171f]/16", "shadow-card");
@@ -88,7 +88,7 @@ export function createCardElement(
 
   const isRed = card.suit === "hearts" || card.suit === "diamonds";
   if (isRed) {
-    face.classList.add("holdem-card--red", "text-[#525866]");
+    face.classList.add("holdem-card--red", "text-suit-red");
   } else {
     face.classList.add("text-[#14171f]");
   }
@@ -99,14 +99,7 @@ export function createCardElement(
   icon.setAttribute("aria-hidden", "true");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", suitPaths[card.suit]);
-  if (isRed) {
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", "2.15");
-    path.setAttribute("stroke-linejoin", "round");
-  } else {
-    path.setAttribute("fill", "currentColor");
-  }
+  path.setAttribute("fill", "currentColor");
   icon.append(path);
   face.append(icon);
   return face;

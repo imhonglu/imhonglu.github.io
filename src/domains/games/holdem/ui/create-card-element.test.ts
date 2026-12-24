@@ -27,6 +27,8 @@ describe("createCardElement", () => {
     const card = createCardElement({ rank: 14, suit }, { isWinner: true, isCompact: true });
 
     expect(card.classList.contains("holdem-card--red")).toBe(isRed);
+    expect(card.classList).toContain(isRed ? "text-suit-red" : "text-[#14171f]");
+    expect(card.classList).toContain("border-positive");
     expect(card.classList.contains("holdem-card--winner")).toBe(true);
     expect(card.classList.contains("holdem-card--compact")).toBe(true);
     expect(card.classList.contains("holdem-card--back")).toBe(false);
@@ -34,10 +36,10 @@ describe("createCardElement", () => {
     expect(card.textContent).toBe("A");
     const path = card.querySelector("svg > path");
     expect(path?.getAttribute("d")).toMatch(/^M.+Z$/u);
-    expect(path?.getAttribute("fill")).toBe(isRed ? "none" : "currentColor");
-    expect(path?.getAttribute("stroke")).toBe(isRed ? "currentColor" : null);
-    expect(path?.getAttribute("stroke-width")).toBe(isRed ? "2.15" : null);
-    expect(path?.getAttribute("stroke-linejoin")).toBe(isRed ? "round" : null);
+    expect(path?.getAttribute("fill")).toBe("currentColor");
+    expect(path?.getAttribute("stroke")).toBeNull();
+    expect(path?.getAttribute("stroke-width")).toBeNull();
+    expect(path?.getAttribute("stroke-linejoin")).toBeNull();
   });
 
   it("deals a hidden card without revealing its face", () => {

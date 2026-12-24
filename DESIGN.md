@@ -13,6 +13,13 @@ colors:
     line: "#dcdfe4"
     line-strong: "#b5bac4"
     control: "#737b8c"
+    positive: "#1f6f4a"
+    positive-surface: "#eaf6f0"
+    caution: "#915612"
+    caution-surface: "#f7efe3"
+    danger: "#b02130"
+    danger-surface: "#f8eced"
+    suit-red: "#b81e2d"
   dark:
     canvas: "#14151a"
     panel: "#1d1f25"
@@ -23,6 +30,13 @@ colors:
     line: "#30333b"
     line-strong: "#4e535f"
     control: "#7e8695"
+    positive: "#5ccc98"
+    positive-surface: "#1f372c"
+    caution: "#e8ad54"
+    caution-surface: "#3c3020"
+    danger: "#eb6b78"
+    danger-surface: "#3c2023"
+    suit-red: "#b81e2d"
 typography:
   sans: '"Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif'
   mono: 'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace'
@@ -115,6 +129,19 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 | `--panel`                 | `3.86:1` | `4.50:1` |
 | `--elevated`              | `4.25:1` | `3.97:1` |
 
+### 홀덤 시맨틱 강조색
+
+홀덤 화면의 90%는 모노톤으로 유지하고, 다음 기능적 신호에만 강조색을 씁니다.
+
+| 색상      | 전경 토큰    | 배경 토큰            | 용도                |
+| --------- | ------------ | -------------------- | ------------------- |
+| 에메랄드  | `--positive` | `--positive-surface` | 승리                |
+| 앰버      | `--caution`  | `--caution-surface`  | 현재 차례, 딜러, 팟 |
+| 크림슨    | `--danger`   | `--danger-surface`   | 올인, 경고          |
+| 수트 레드 | `--suit-red` | 흰색 카드 면         | 하트, 다이아몬드    |
+
+라이트와 다크에서 세 상태색을 각각 전용 배경과 `--canvas`, `--panel`, `--elevated`에 적용한 실측 대비는 `4.78:1~9.15:1`입니다. 모든 조합이 WCAG 2.1 AA 일반 텍스트 기준(`4.5:1`)을 충족합니다.
+
 ## 3. Typography Rules
 
 한글(네모꼴 밀도)과 영문(가변 선형)이 섞여도 줄 리듬이 깨지지 않도록 `rem` 기반 고정 스케일과 명시적 행간·자간을 사용합니다.
@@ -181,9 +208,10 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - **Primary** (`베팅/레이즈`, `다음 핸드`, `방 만들기`, 활성 세그먼트)에 `bg-ink text-canvas`를 적용합니다.
   - **Secondary** (`체크/콜`, `새 매치`, 일반 버튼)에 `border border-control bg-elevated`를 적용합니다.
   - **Ghost** (`폴드`, 보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
-  - **High-Emphasis Special** (`올인`): 이중 모노톤 보더와 굵은 타이포그래피.
-- **모노톤 플레잉 카드**:
-  - 스페이드·클럽은 솔리드 먹색(`#14171f`), 하트·다이아는 아웃라인 스트로크 그라파이트(`#525866`)로 색채 없이 즉시 판별합니다.
+  - **High-Emphasis Special** (`올인`)에는 크림슨 테두리와 굵은 글자를 적용합니다(`border-danger bg-danger-surface text-danger`).
+- **홀덤 상태 표시**에서 승리는 에메랄드, 현재 차례와 딜러, 팟은 앰버, 올인과 경고는 크림슨으로 강조합니다.
+- **2색 에디토리얼 플레잉 카드**는 두 테마 모두 흰색 카드 면에 수트를 단색으로 채웁니다.
+  - 스페이드(♠)와 클럽(♣)은 먹색(`#14171f`), 하트(♥)와 다이아몬드(♦)는 크림슨(`--suit-red`, `#b81e2d`)을 씁니다.
 
 ## 8. Motion, Sound & Game Feel
 

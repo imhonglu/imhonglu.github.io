@@ -96,7 +96,11 @@ describe("renderActions", () => {
     shortcuts.f?.click();
     shortcuts.c?.click();
     shortcuts.r?.click();
-    button("action-allin").click();
+    const allIn = button("action-allin");
+    expect(allIn.classList).toContain("border-danger");
+    expect(allIn.classList).toContain("bg-danger-surface");
+    expect(allIn.classList).toContain("text-danger");
+    allIn.click();
     expect(decisions).toEqual([
       { type: "fold" },
       { type: "call" },
