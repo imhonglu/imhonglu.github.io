@@ -11,7 +11,7 @@ export type PreflopShape =
   | "high-card";
 
 /** Cards of each suit still unseen by the viewer. */
-export type RemainingSuitCounts = Readonly<Record<Suit, number>>;
+type RemainingSuitCounts = Readonly<Record<Suit, number>>;
 
 /** Unseen cards grouped by the strongest category they complete. */
 export interface HandHintDraw {

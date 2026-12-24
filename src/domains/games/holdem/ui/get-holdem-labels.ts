@@ -56,7 +56,7 @@ export interface HoldemP2pLabels {
 }
 
 /** Hand hints and deck tracker copy for the viewer. */
-export interface HoldemHintLabels {
+interface HoldemHintLabels {
   readonly hintToggle: string;
   readonly trackerToggle: string;
   readonly trackerTitle: string;

@@ -28,6 +28,10 @@ export interface HoldemMountOptions extends Pick<
   readonly initialSpeed?: HoldemSpeed;
   /** Overrides the saved mute setting, which defaults to sound on. */
   readonly initialMuted?: boolean;
+  /** Overrides the saved hint setting, which defaults to enabled. */
+  readonly initialHintEnabled?: boolean;
+  /** Overrides the saved deck tracker setting, which defaults to visible. */
+  readonly initialTrackerVisible?: boolean;
   /** An optional player whose lifetime stays with the caller. */
   readonly sound?: HoldemSoundPlayer;
   /** Overrides speed-based bot pacing with a fixed delay in milliseconds. */
@@ -54,6 +58,12 @@ function readPreference(key: string) {
   } catch {
     return null;
   }
+}
+
+/** Only an explicit opt-out disables a viewer aid. */
+function readEnabledPreference(key: string) {
+  const value = readPreference(key);
+  return value !== "0" && value !== "false";
 }
 
 function savePreference(key: string, value: string) {
@@ -103,6 +113,10 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     initialSeatCount,
     initialSpeed,
     initialMuted,
+    initialHintEnabled:
+      options.initialHintEnabled ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.hint),
+    initialTrackerVisible:
+      options.initialTrackerVisible ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.tracker),
     sound: options.sound,
     callbacks: {
       onAction: (action) => activeSession()?.submitAction(action),
@@ -115,6 +129,9 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         savePreference(HOLDEM_STORAGE_KEYS.speed, speed);
       },
       onMuteChange: (muted) => savePreference(HOLDEM_STORAGE_KEYS.muted, muted ? "1" : "0"),
+      onHintChange: (enabled) => savePreference(HOLDEM_STORAGE_KEYS.hint, enabled ? "1" : "0"),
+      onTrackerChange: (visible) =>
+        savePreference(HOLDEM_STORAGE_KEYS.tracker, visible ? "1" : "0"),
     },
   });
 
