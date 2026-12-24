@@ -13,7 +13,7 @@ const pair = {
 const fold = { title: "Fold", badge: "Action", summary: "Give up your hand." };
 
 /** 테스트마다 교체 가능한 테이블 영역과 독립된 툴팁을 제공합니다. */
-function setup(delays: Omit<HoldemTermTooltipOptions, "root" | "resolve"> = {}) {
+function setup(options: Partial<Omit<HoldemTermTooltipOptions, "root">> = {}) {
   vi.useFakeTimers();
   onTestFinished(() => {
     vi.useRealTimers();
@@ -38,7 +38,7 @@ function setup(delays: Omit<HoldemTermTooltipOptions, "root" | "resolve"> = {}) 
   const tooltip = new HoldemTermTooltip({
     root,
     resolve: (key) => (key === "pair" ? pair : key === "fold" ? fold : null),
-    ...delays,
+    ...options,
   });
   onTestFinished(() => tooltip.dispose());
   const layer = root.querySelector<HTMLElement>(':scope > .holdem-term-tooltip[role="tooltip"]');
@@ -59,6 +59,61 @@ function escapeFrom(target: Element) {
 }
 
 describe("HoldemTermTooltip", () => {
+  it.each(["pinned", "hover"])("%s 상태를 유지하면서 새 언어와 위치를 반영한다", (mode) => {
+    let content = pair;
+    const { term, tooltip, layer } = setup({
+      resolve: (key) => (key === "pair" ? content : null),
+    });
+    const bounds = vi.spyOn(term, "getBoundingClientRect");
+    onTestFinished(() => bounds.mockRestore());
+    bounds.mockReturnValue(new DOMRect(200, 150, 40, 20));
+
+    if (mode === "pinned") {
+      term.click();
+    } else {
+      pointer(term, "pointerover");
+      vi.advanceTimersByTime(100);
+    }
+
+    expect(layer.querySelector("strong")?.textContent).toBe("One pair");
+    const left = parseInt(layer.style.left, 10);
+    content = {
+      ...pair,
+      title: "원 페어",
+      badge: "족보",
+      summary: "숫자가 같은 카드 두 장입니다.",
+    };
+    bounds.mockReturnValue(new DOMRect(240, 150, 40, 20));
+    tooltip.refresh();
+
+    expect(tooltip.isOpen()).toBe(true);
+    expect(layer.querySelector("strong")?.textContent).toBe(content.title);
+    expect(layer.textContent).toContain(content.badge);
+    expect(layer.querySelector("p")?.textContent).toBe(content.summary);
+    expect(layer.style.left).toBe(`${left + 40}px`);
+    expect(term.getAttribute("aria-describedby")).toBe(layer.id);
+    expect(term.getAttribute("aria-expanded")).toBe(mode === "pinned" ? "true" : null);
+    pointer(term, "pointerout");
+    vi.advanceTimersByTime(120);
+    expect(tooltip.isOpen()).toBe(mode === "pinned");
+  });
+
+  it("갱신할 설명이 없으면 툴팁을 닫고 기존 접근성 속성을 복원한다", () => {
+    const resolve = vi
+      .fn<HoldemTermTooltipOptions["resolve"]>()
+      .mockReturnValueOnce(pair)
+      .mockReturnValue(null);
+    const { term, tooltip } = setup({ resolve });
+    term.setAttribute("aria-describedby", "hint");
+    term.setAttribute("aria-expanded", "false");
+    term.click();
+    expect(tooltip.isOpen()).toBe(true);
+    tooltip.refresh();
+    expect(tooltip.isOpen()).toBe(false);
+    expect(term.getAttribute("aria-describedby")).toBe("hint");
+    expect(term.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("describes a hovered hand with highlighted core cards until the leave delay expires", () => {
     const { term, tooltip, layer } = setup({ hoverDelayMs: 40, leaveDelayMs: 60 });
     expect(layer.hidden).toBe(true);

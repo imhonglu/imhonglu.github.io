@@ -72,6 +72,21 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
   return { container, events, dispose, click, startHostMatch };
 }
 
+/** 페이지에서 받은 언어 변경 알림을 재현하고 구독 해제 여부를 확인합니다. */
+function mountLocalizedTable(
+  options: Omit<HoldemMountOptions, "onEvent" | "subscribeLocale"> = {},
+) {
+  const unsubscribe = vi.fn<() => void>();
+  const subscribeLocale = vi.fn<NonNullable<HoldemMountOptions["subscribeLocale"]>>(
+    () => unsubscribe,
+  );
+  const table = mountTable({ ...options, subscribeLocale });
+  expect(subscribeLocale).toHaveBeenCalledOnce();
+  const [[changeLocale]] = subscribeLocale.mock.calls;
+
+  return { ...table, changeLocale, unsubscribe };
+}
+
 /** 두 명이 참가한 매치에서 봇이 첫 올인에 콜하고 쇼다운에서 승리합니다. */
 async function finishMatch(mode: "solo" | "host") {
   const hub = new MockP2pHub();
@@ -232,6 +247,91 @@ describe("mountHoldem", () => {
       container.querySelectorAll(".holdem-player .holdem-card:not(.holdem-card--back)"),
     ).toHaveLength(2);
     expect(events).toMatchObject([{ type: "match-started", seatCount: 2, handNumber: 1 }]);
+  });
+
+  it("솔로 매치의 두 번째 핸드에서 스택과 카드를 유지하며 언어를 바꾼다", async () => {
+    const { container, click, events, changeLocale } = mountLocalizedTable();
+    click(".holdem-action-allin");
+    await vi.advanceTimersByTimeAsync(botDelayMs);
+    click(".holdem-next-hand");
+
+    const stacks = () =>
+      Array.from(container.querySelectorAll(".holdem-stack"), (node) => node.textContent);
+    const cards = () =>
+      Array.from(container.querySelectorAll(".holdem-player .holdem-card"), (card) =>
+        card.getAttribute("aria-label"),
+      );
+    const initialStacks = stacks();
+    const initialCards = cards();
+    expect(initialStacks).toHaveLength(2);
+    expect(initialCards).toEqual([expect.any(String), expect.any(String)]);
+    expect(container.querySelector(".holdem-hand")?.textContent).toBe("Hand #2");
+
+    changeLocale("ko");
+
+    expect(container.querySelector(".holdem-hand")?.textContent).toBe("핸드 #2");
+    expect(stacks()).toEqual(initialStacks);
+    expect(cards()).toEqual(initialCards);
+    expect(events.filter(({ type }) => type === "match-started")).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(botDelayMs);
+    expect(events.at(-1)?.type).toBe("bot-acted");
+  });
+
+  it("방을 유지하며 변경된 주소로 초대 링크를 갱신한다", async () => {
+    const hub = new MockP2pHub();
+    let url = "https://example.com/en/holdem/";
+    const { container, click, changeLocale } = mountLocalizedTable({
+      generateCode: () => hub.roomCode,
+      getLocationUrl: () => url,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+    });
+    click(".holdem-mode-p2p");
+    click(".holdem-create-room");
+    const invite = () =>
+      container.querySelector<HTMLInputElement>('[data-testid="holdem-invite-url"]')?.value;
+    await vi.waitFor(() => expect(invite()).toBe("https://example.com/en/holdem/?room=PLAY23"));
+
+    url = "https://example.com/ko/holdem/#table";
+    changeLocale("ko");
+
+    expect(invite()).toBe("https://example.com/ko/holdem/?room=PLAY23");
+    expect(hub.departures).toEqual([]);
+  });
+
+  it("테이블 정리 시 한 번만 구독을 해제하고 이후 언어 변경 알림을 무시한다", () => {
+    const setTableLocale = vi.spyOn(HoldemTableUi.prototype, "setLocale");
+    onTestFinished(() => setTableLocale.mockRestore());
+    const setRoomLocale = vi.spyOn(HoldemP2pController.prototype, "setLocale");
+    onTestFinished(() => setRoomLocale.mockRestore());
+    const { dispose, changeLocale, unsubscribe } = mountLocalizedTable();
+
+    dispose();
+    dispose();
+    changeLocale("ko");
+
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(setTableLocale).not.toHaveBeenCalled();
+    expect(setRoomLocale).not.toHaveBeenCalled();
+  });
+
+  it("구독 해제가 실패해도 테이블을 정리하고 세션 종료 오류까지 모아 전달한다", () => {
+    const container = document.createElement("div");
+    const unsubscribeError = new Error("Failed to unsubscribe");
+    const sessionError = new Error("Failed to report session closure");
+    const dispose = mountHoldem(container, {
+      subscribeLocale: () => () => {
+        throw unsubscribeError;
+      },
+      onEvent(event) {
+        if (event.type === "session-closed") {
+          throw sessionError;
+        }
+      },
+    });
+    onTestFinished(dispose);
+
+    expect(dispose).toThrow(expect.objectContaining({ errors: [unsubscribeError, sessionError] }));
+    expect(container.childElementCount).toBe(0);
   });
 
   it("records solo events with the supplied clock before notifying the observer", () => {

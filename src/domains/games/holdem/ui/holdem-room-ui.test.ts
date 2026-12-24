@@ -75,6 +75,84 @@ function mountRoom(initialRoomCode?: string) {
 }
 
 describe("HoldemRoomUi", () => {
+  it("translates setup in place without losing input or closing diagnostics", () => {
+    const { ui, find, button, input, stageOverlay } = mountRoom(roomCode);
+    ui.setMode("p2p");
+    ui.showSetup();
+    const setup = find("p2p-lobby");
+    const name = input("p2p-nickname");
+    const code = input("room-code-input");
+    name.value = " 지민 ";
+    code.value = " abc1 ";
+    code.focus();
+    const details = find("p2p-diagnostics");
+    details?.setAttribute("open", "");
+    const ko = { ...getHoldemLabels("ko").p2p, roomCodePlaceholder: "ROOM42" };
+
+    ui.setLocale(ko);
+
+    expect(stageOverlay.firstElementChild).toBe(setup);
+    expect(find("mode-switch")?.getAttribute("aria-label")).toBe(ko.modeSwitch);
+    expect(button("mode-solo").textContent).toBe(ko.soloMode);
+    expect(button("mode-p2p").textContent).toBe(ko.p2pMode);
+    expect(button("mode-p2p").getAttribute("aria-pressed")).toBe("true");
+    expect(setup?.querySelector("h2")?.textContent).toBe(ko.title);
+    expect(setup?.querySelector(".holdem-p2p-subtitle")?.textContent).toBe(ko.subtitle);
+    expect(setup?.querySelector(".holdem-p2p-notice")?.textContent).toBe(ko.trustNotice);
+    expect(input("p2p-nickname").value).toBe(" 지민 ");
+    expect(name.closest("label")?.textContent).toBe(ko.nickname);
+    expect(name.placeholder).toBe(ko.nicknamePlaceholder);
+    expect(button("create-room").textContent).toBe(ko.createRoom);
+    expect(input("room-code-input").value).toBe(" abc1 ");
+    expect(document.activeElement).toBe(code);
+    expect(code.closest("label")?.textContent).toBe(ko.roomCode);
+    expect(code.placeholder).toBe(ko.roomCodePlaceholder);
+    expect(button("join-room").textContent).toBe(ko.joinRoom);
+    expect(details?.querySelector("summary")?.textContent).toBe(ko.diagnosticsTitle);
+    expect(details?.querySelector("li")?.textContent).toBe(ko.diagnosticsEmpty);
+    expect(details?.hasAttribute("open")).toBe(true);
+  });
+
+  it("translates room, live and recovery controls while retaining copy and badge state", () => {
+    const { ui, find, button, input } = mountRoom();
+    const ko = getHoldemLabels("ko").p2p;
+    ui.showRoom(lobby);
+    ui.renderDiagnostics(["[host] transport-error"]);
+    ui.setCopied(true);
+    ui.setLocale(ko);
+
+    expect(find("p2p-room")?.querySelector("h2")?.textContent).toBe(ko.roomCode);
+    expect(find("room-badge")?.textContent).toBe("호스트 / PLAY23");
+    expect(input("invite-url").closest("label")?.textContent).toBe(ko.inviteUrl);
+    expect(button("copy-invite").textContent).toBe(ko.copied);
+    expect(button("lobby-copy").textContent).toBe(ko.copied);
+    expect(find("p2p-room")?.querySelector(".holdem-p2p-heading")?.textContent).toBe(
+      ko.seatsHeading,
+    );
+    expect(button("add-bot").textContent).toBe(ko.addBot);
+    expect(button("remove-bot").textContent).toBe(ko.removeBot);
+    expect(button("start-match").textContent).toBe(ko.startMatch);
+    expect(button("lobby-leave").textContent).toBe(ko.leaveRoom);
+    expect(find("p2p-diagnostics")?.querySelector("li")?.textContent).toBe(
+      "[host] transport-error",
+    );
+
+    ui.setCopied(false);
+    ui.showLiveBar({ roomCode, isHost: false });
+    ui.setLocale(labels);
+    expect(ui.isOverlayOpen()).toBe(false);
+    expect(find("room-badge")?.textContent).toBe("Guest / PLAY23");
+    expect(button("copy-invite").textContent).toBe(labels.copyInvite);
+    expect(button("return-lobby").textContent).toBe(labels.returnToLobby);
+    expect(button("leave-room").textContent).toBe(labels.leaveRoom);
+
+    ui.showEnded("");
+    ui.setLocale(ko);
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.title);
+    expect(button("back-setup").textContent).toBe(ko.backToSetup);
+    expect(button("back-solo").textContent).toBe(ko.backToSolo);
+  });
+
   it("reports mode requests and reflects the controller's selected mode", () => {
     const { ui, callbacks, toolbarExtra, find, button } = mountRoom();
     const modes = find("mode-switch");

@@ -3,6 +3,8 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine } from "../audio/holdem-sound-engine.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
+import { GuestMatchSession } from "../net/guest-match-session.ts";
+import { HostMatchSession } from "../net/host-match-session.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
 import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
 import type { P2pTransport } from "../net/trystero-transport.ts";
@@ -15,6 +17,7 @@ import { HoldemTableUi } from "./holdem-table-ui.ts";
 type Connect = NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
 
 const labels = getHoldemLabels("en");
+const ko = getHoldemLabels("ko").p2p;
 const invitation = "https://example.com/holdem?lang=en&room=PLAY23";
 
 /** 포커스와 텍스트 선택, 실시간 진단 정보를 확인할 수 있도록 실제 테이블을 DOM에 추가합니다. */
@@ -44,6 +47,7 @@ function mountPeer(
   const onEvent = vi.fn<HoldemObserver>();
   const onModeChange = vi.fn<HoldemP2pControllerOptions["onModeChange"]>();
   const copyText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  const getLocationUrl = vi.fn<() => string>(() => "https://example.com/holdem?lang=en#local");
   const connectTransport = vi.fn<Connect>((roomCode, { onEvent, now }) => {
     const transport = hub.connect(peerId);
     onEvent?.({
@@ -66,7 +70,7 @@ function mountPeer(
     rng: () => 0.99,
     ...options,
     generateCode: () => hub.roomCode,
-    getLocationUrl: () => "https://example.com/holdem?lang=en#local",
+    getLocationUrl,
     copyText,
     connectTransport,
   });
@@ -101,8 +105,10 @@ function mountPeer(
 
   return {
     container,
+    ui,
     controller,
     connectTransport,
+    getLocationUrl,
     copyText,
     diagnostics,
     onEvent,
@@ -126,6 +132,109 @@ async function startHeadsUpMatch() {
 }
 
 describe("HoldemP2pController", () => {
+  it("refreshes the host lobby and invite URL without reopening the room", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const close = vi.spyOn(HostMatchSession.prototype, "close");
+    onTestFinished(() => close.mockRestore());
+    host.controller.setLocale("ko");
+    host.getLocationUrl.mockReturnValue("https://example.com/ko/holdem");
+    await host.enter();
+    const status = host.find("p2p-room")?.querySelector('[role="status"]');
+    expect(status?.textContent).toBe(ko.needMorePlayers);
+    expect(host.input("invite-url").value).toBe("https://example.com/ko/holdem?room=PLAY23");
+
+    host.getLocationUrl.mockReturnValue("https://example.com/holdem?lang=en#local");
+    host.controller.setLocale("en");
+    expect(host.input("invite-url").value).toBe(invitation);
+    expect(host.find("room-badge")?.textContent).toBe("Host / PLAY23");
+    expect(status?.textContent).toBe(labels.p2p.needMorePlayers);
+    expect(
+      Array.from(host.container.querySelectorAll(".holdem-p2p-tag"), (tag) => tag.textContent),
+    ).toEqual([labels.p2p.roleHost, labels.p2p.youBadge]);
+    expect(host.connectTransport).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(hub.departures).toEqual([]);
+    host.click("add-bot");
+    expect(host.find("lobby-seats")?.children).toHaveLength(2);
+  });
+
+  it("translates a live guest's waiting message and invite without interrupting play", async () => {
+    const { hub, host, guest } = await startHeadsUpMatch();
+    const close = vi.spyOn(GuestMatchSession.prototype, "close");
+    onTestFinished(() => close.mockRestore());
+    const render = vi.spyOn(guest.ui, "render");
+    onTestFinished(() => render.mockRestore());
+    guest.getLocationUrl.mockReturnValue("https://example.com/ko/holdem");
+    guest.controller.setLocale("ko");
+    host.click("action-fold");
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(ko.waitingForNextHand);
+    guest.click("copy-invite");
+    expect(guest.copyText).toHaveBeenCalledWith("https://example.com/ko/holdem?room=PLAY23");
+
+    guest.getLocationUrl.mockReturnValue("https://example.com/holdem?lang=en#local");
+    guest.controller.setLocale("en");
+    expect(render.mock.lastCall?.[2]?.isTransitionEnabled).toBe(false);
+    expect(guest.find("room-badge")?.textContent).toBe("Guest / PLAY23");
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.waitingForNextHand);
+    expect(guest.find("dock-status")?.textContent).toBe(labels.p2p.waitingForNextHand);
+    guest.click("copy-invite");
+    expect(guest.copyText).toHaveBeenLastCalledWith(invitation);
+    expect(guest.connectTransport).toHaveBeenCalledOnce();
+    expect(close).not.toHaveBeenCalled();
+    expect(hub.departures).toEqual([]);
+    host.click("next-hand");
+    expect(guest.controller.submitAction({ type: "all-in" })).toBe(true);
+    expect(host.find("action-call")).not.toBeNull();
+
+    hub.disconnect("host");
+    guest.controller.setLocale("ko");
+    expect(guest.find("p2p-ended")?.textContent).toContain(ko.hostDisconnected);
+  });
+
+  it("keeps setup feedback current during validation, connection and failure", async () => {
+    const peer = mountPeer(new MockP2pHub(), "guest", "?room=PLAY23");
+    const setup = peer.find("p2p-lobby");
+    const code = peer.input("room-code-input");
+    code.value = "12";
+    peer.click("join-room");
+    peer.controller.setLocale("ko");
+    expect(setup?.querySelector('[role="alert"]')?.textContent).toBe(ko.invalidRoomCode);
+    expect(code.value).toBe("12");
+
+    code.value = "PLAY23";
+    peer.connectTransport.mockRejectedValueOnce({ code: "relay-failed" });
+    peer.click("join-room");
+    peer.controller.setLocale("en");
+    expect(code.disabled).toBe(true);
+    expect(setup?.querySelector('[role="status"]')?.textContent).toBe(labels.p2p.connecting);
+    await vi.waitFor(() => expect(code.disabled).toBe(false));
+    expect(setup?.querySelector('[role="alert"]')?.textContent).toBe(labels.p2p.relayWarning);
+    peer.controller.setLocale("ko");
+    expect(setup?.querySelector('[role="alert"]')?.textContent).toBe(ko.relayWarning);
+    expect(peer.connectTransport).toHaveBeenCalledOnce();
+  });
+
+  it("uses the latest URL when a pending connection succeeds and ignores changes after disposal", async () => {
+    const host = mountPeer(new MockP2pHub(), "host");
+    host.click("mode-p2p");
+    host.click("create-room");
+    host.getLocationUrl.mockReturnValue("https://example.com/ko/holdem");
+    host.controller.setLocale("ko");
+    await vi.waitFor(() => expect(host.find("p2p-room")).not.toBeNull());
+    expect(host.input("invite-url").value).toBe("https://example.com/ko/holdem?room=PLAY23");
+    expect(host.find("room-badge")?.textContent).toBe("호스트 / PLAY23");
+    expect(host.connectTransport).toHaveBeenCalledOnce();
+
+    host.click("leave-room");
+    host.controller.setLocale("en");
+    expect(host.input("p2p-nickname").disabled).toBe(false);
+    expect(host.find("p2p-room")).toBeNull();
+    host.controller.dispose();
+    host.controller.setLocale("ko");
+    expect(host.find("p2p-lobby")).toBeNull();
+  });
+
   it("updates guest notices and deals hand one to both peers on rematch", async () => {
     const { host, guest } = await startHeadsUpMatch();
     host.click("action-fold");

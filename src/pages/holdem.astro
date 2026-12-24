@@ -2,33 +2,54 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL("/en/holdem/", Astro.site)} />
     <noscript>
       <meta http-equiv="refresh" content="0; url=/en/holdem/" />
     </noscript>
-    <link rel="canonical" href={new URL("/en/holdem/", Astro.site)} />
     <title>Texas Hold'em | imhonglu</title>
-    <script>
-      import { DEFAULT_LOCALE } from "../i18n/consts";
-      import { isValidLocale } from "../i18n/utils/is-valid-locale";
-
-      function getPreferredLocale() {
-        try {
-          const { language } = new Intl.Locale(navigator.language);
-          return isValidLocale(language) ? language : DEFAULT_LOCALE;
-        } catch {
-          return DEFAULT_LOCALE;
-        }
+    <style is:inline>
+      html {
+        background: hsl(224 15% 9%);
+        color: hsl(220 16% 94%);
       }
+      html[data-theme="light"] {
+        background: hsl(0 0% 99%);
+        color: hsl(222 24% 11%);
+      }
+    </style>
+    <script is:inline>
+      (() => {
+        let theme;
+        try {
+          theme = localStorage.getItem("theme");
+        } catch {
+          // 저장한 테마를 읽을 수 없으면 시스템 설정을 따릅니다.
+        }
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.dataset.theme = theme;
 
-      window.location.replace(
-        `/${getPreferredLocale()}/holdem/${window.location.search}${window.location.hash}`,
-      );
+        let language;
+        try {
+          language = new Intl.Locale(navigator.language).language;
+        } catch {
+          language = navigator.language.toLowerCase().split("-")[0];
+        }
+        const locale = language === "ko" ? "ko" : "en";
+        window.location.replace(
+          "/" + locale + "/holdem/" + window.location.search + window.location.hash,
+        );
+      })();
     </script>
   </head>
   <body>
-    <a href="/en/holdem/" data-astro-reload>
-      Texas Hold'em
-    </a>
+    <noscript>
+      <a href="/en/holdem/" data-astro-reload>
+        Texas Hold'em
+      </a>
+    </noscript>
   </body>
 </html>

@@ -22,9 +22,78 @@ const { locale, title, appTitle, description } = Astro.props;
 </AppShell>
 
 <script>
+  import type { Locale } from "../../../i18n/consts";
+  import { OG_LOCALES, UI } from "../../../i18n/consts";
+  import { isValidLocale } from "../../../i18n/utils/is-valid-locale";
   import { mountHoldem } from "../holdem";
 
+  const descriptions = {
+    ko: "브라우저에서 바로 플레이하는 2~6인 노리밋 텍사스 홀덤",
+    en: "Play 2-to-6 player No-Limit Texas Hold'em directly in your browser",
+  } satisfies Record<Locale, string>;
+
   let dispose: (() => void) | null = null;
+
+  /** 언어 선택기가 보낸 이벤트에서 지원하는 언어와 이동할 주소를 읽습니다. */
+  function readLocaleChange(event: Event) {
+    if (!(event instanceof CustomEvent)) {
+      return null;
+    }
+
+    const detail: unknown = event.detail;
+    if (
+      typeof detail !== "object" ||
+      detail === null ||
+      Array.isArray(detail) ||
+      !("locale" in detail) ||
+      !("url" in detail)
+    ) {
+      return null;
+    }
+
+    const { locale, url } = detail;
+    if (typeof locale !== "string" || !isValidLocale(locale) || typeof url !== "string") {
+      return null;
+    }
+
+    return { locale, url };
+  }
+
+  /** 현재 경로에 맞춰 문서 메타데이터와 앱 헤더의 언어를 갱신합니다. */
+  function updatePageLocale(root: HTMLElement, locale: Locale) {
+    document.documentElement.lang = locale;
+    root.dataset.locale = locale;
+
+    const canonical = new URL(window.location.pathname, window.location.origin).href;
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", canonical);
+    document
+      .querySelector('meta[property="og:locale"]')
+      ?.setAttribute("content", OG_LOCALES[locale]);
+    for (const meta of document.querySelectorAll<HTMLMetaElement>(
+      'meta[property="og:url"], meta[property="twitter:url"]',
+    )) {
+      meta.content = canonical;
+    }
+    for (const meta of document.querySelectorAll<HTMLMetaElement>(
+      'meta[name="description"], meta[property="og:description"], meta[property="twitter:description"]',
+    )) {
+      meta.content = descriptions[locale];
+    }
+
+    const labels = UI[locale];
+    document.querySelector("a[data-app-home]")?.setAttribute("href", `/${locale}/`);
+    document
+      .querySelector("theme-select span.sr-only")
+      ?.replaceChildren(labels["themeSelect.accessibleLabel"]);
+    for (const theme of ["dark", "light", "auto"] as const) {
+      document
+        .querySelector(`theme-select option[value="${theme}"]`)
+        ?.replaceChildren(labels[`themeSelect.${theme}`]);
+    }
+    document
+      .querySelector("language-select span.sr-only")
+      ?.replaceChildren(labels["languageSelect.accessibleLabel"]);
+  }
 
   function mount() {
     if (dispose !== null) {
@@ -32,10 +101,30 @@ const { locale, title, appTitle, description } = Astro.props;
     }
 
     const root = document.getElementById("holdem-root");
-    if (root) {
-      const { locale } = root.dataset;
-      dispose = mountHoldem(root, { locale });
+    if (!root) {
+      return;
     }
+
+    dispose = mountHoldem(root, {
+      locale: root.dataset.locale,
+      subscribeLocale(onChange) {
+        const handleLocaleChange = (event: Event) => {
+          const change = readLocaleChange(event);
+          if (!change) {
+            return;
+          }
+
+          event.preventDefault();
+          // 방 초대 링크가 새 언어의 주소를 사용하도록 테이블에 알리기 전에 URL을 바꿉니다.
+          window.history.replaceState(null, "", change.url);
+          updatePageLocale(root, change.locale);
+          onChange(change.locale);
+        };
+
+        window.addEventListener("locale-change", handleLocaleChange);
+        return () => window.removeEventListener("locale-change", handleLocaleChange);
+      },
+    });
   }
 
   function unmount() {

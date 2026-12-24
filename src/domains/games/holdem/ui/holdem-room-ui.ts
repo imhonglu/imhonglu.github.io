@@ -64,21 +64,30 @@ const badge = "rounded-pill bg-panel px-2.5 font-bold text-ink";
 const seatTag = `holdem-p2p-tag ${badge} border border-line-strong py-1 text-xs/[1.4]`;
 const primaryButton = `holdem-p2p-primary ${holdemButtons.primary}`;
 
-function field(title: string, input: HTMLInputElement) {
+/** 입력 요소를 교체하지 않고 라벨만 번역할 수 있도록 텍스트 노드를 분리합니다. */
+function field(title: Text, input: HTMLInputElement) {
   const label = createElement(
     "label",
     "holdem-p2p-field grid flex-[1_1_9rem] gap-1.5 font-semibold",
-    title,
   );
-  label.append(input);
+  label.append(title, input);
   return label;
 }
 
 /** 테이블의 두 슬롯에 모드 전환 버튼과 방 카드, 경기 중 사용할 컨트롤을 표시합니다. */
 export class HoldemRoomUi {
   readonly #slots: HoldemRoomUiSlots;
-  readonly #labels: HoldemP2pLabels;
+  #labels: HoldemP2pLabels;
+  #isCopied = false;
+  #lastDiagnostics: readonly string[] = [];
+  #lastBadge: Pick<HoldemRoomLiveBarState, "roomCode" | "isHost"> | undefined;
   readonly #lifetime = new AbortController();
+  readonly #modes = createElement(
+    "div",
+    `holdem-mode-switch ${holdemButtons.track} max-sm:w-full`,
+    "",
+    "mode-switch",
+  );
   readonly #solo: HTMLButtonElement;
   readonly #p2p: HTMLButtonElement;
   readonly #bar = createElement(
@@ -107,14 +116,27 @@ export class HoldemRoomUi {
     "",
     "p2p-diagnostics",
   );
+  readonly #summary = createElement(
+    "summary",
+    "holdem-p2p-summary list-none [&::-webkit-details-marker]:hidden flex min-h-[44px] items-center cursor-pointer font-semibold text-ink-muted",
+  );
   readonly #events = createElement(
     "ol",
     "holdem-p2p-events mt-2 grid max-h-32 grid-cols-1 gap-1 overflow-auto font-mono text-xs/[1.4]",
   );
   readonly #setup = createElement("section", roomCard, "", "p2p-lobby");
+  readonly #setupTitle = createElement("h2", roomTitle);
+  readonly #subtitle = createElement("p", "holdem-p2p-subtitle text-ink-muted");
+  readonly #nicknameLabel = document.createTextNode("");
   readonly #nickname = createElement("input", roomInput, "", "p2p-nickname");
+  readonly #codeLabel = document.createTextNode("");
   readonly #code = createElement("input", roomInput, "", "room-code-input");
+  readonly #trustNotice = createElement(
+    "p",
+    "holdem-p2p-notice rounded-sm bg-panel p-3 text-sm leading-normal text-ink-muted",
+  );
   readonly #room = createElement("section", roomCard, "", "p2p-room");
+  readonly #roomTitle = createElement("h2", roomTitle);
   readonly #roomCode = createElement(
     "strong",
     "holdem-p2p-code font-mono text-h1 leading-tight font-bold tracking-widest",
@@ -122,8 +144,10 @@ export class HoldemRoomUi {
     "lobby-room-code",
   );
   readonly #invite = createElement("input", roomInput, "", "invite-url");
-  readonly #inviteField: HTMLLabelElement;
+  readonly #inviteLabel = document.createTextNode("");
+  readonly #inviteField = field(this.#inviteLabel, this.#invite);
   readonly #inviteRow = createElement("div", roomRow);
+  readonly #seatsHeading = createElement("strong", "holdem-p2p-heading");
   readonly #seats = createElement("ol", "holdem-p2p-seats mt-2 grid gap-1.5", "", "lobby-seats");
   readonly #status = createElement("p", "holdem-p2p-status text-ink-muted empty:hidden");
   readonly #alert = createElement(
@@ -137,9 +161,13 @@ export class HoldemRoomUi {
   readonly #start: HTMLButtonElement;
   readonly #copy: HTMLButtonElement;
   readonly #lobbyCopy: HTMLButtonElement;
+  readonly #lobbyLeave: HTMLButtonElement;
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
   readonly #ended = createElement("section", roomCard, "", "p2p-ended");
+  readonly #endedTitle = createElement("h2", roomTitle);
+  readonly #backToSetup: HTMLButtonElement;
+  readonly #backToSolo: HTMLButtonElement;
 
   /** 솔로 모드에서 모드 전환 버튼을 배치하고 재사용할 방 컨트롤을 준비합니다. */
   constructor(
@@ -149,52 +177,29 @@ export class HoldemRoomUi {
     this.#slots = slots;
     this.#labels = labels;
 
-    const modes = createElement(
-      "div",
-      `holdem-mode-switch ${holdemButtons.track} max-sm:w-full`,
-      "",
-      "mode-switch",
-    );
-    modes.setAttribute("role", "group");
-    modes.setAttribute("aria-label", labels.modeSwitch);
+    this.#modes.setAttribute("role", "group");
     this.#solo = this.#button(
       "mode-solo",
-      labels.soloMode,
       () => callbacks.onSwitchMode("solo"),
       holdemButtons.segment,
     );
     this.#p2p = this.#button(
       "mode-p2p",
-      labels.p2pMode,
       () => callbacks.onSwitchMode("p2p"),
       holdemButtons.segment,
     );
-    modes.append(this.#solo, this.#p2p);
+    this.#modes.append(this.#solo, this.#p2p);
     this.#banner.setAttribute("role", "status");
     this.#alert.setAttribute("role", "alert");
     this.#status.setAttribute("role", "status");
-    this.#details.append(
-      createElement(
-        "summary",
-        "holdem-p2p-summary list-none [&::-webkit-details-marker]:hidden flex min-h-[44px] items-center cursor-pointer font-semibold text-ink-muted",
-        labels.diagnosticsTitle,
-      ),
-      this.#events,
-    );
+    this.#details.append(this.#summary, this.#events);
 
-    this.#nickname.placeholder = labels.nicknamePlaceholder;
     this.#nickname.maxLength = 24;
-    this.#code.placeholder = labels.roomCodePlaceholder;
     this.#code.value = initialRoomCode ?? "";
-    this.#create = this.#button(
-      "create-room",
-      labels.createRoom,
-      callbacks.onCreateRoom,
-      primaryButton,
-    );
-    this.#join = this.#button("join-room", labels.joinRoom, callbacks.onJoinRoom);
+    this.#create = this.#button("create-room", callbacks.onCreateRoom, primaryButton);
+    this.#join = this.#button("join-room", callbacks.onJoinRoom);
     const joinRow = createElement("div", roomRow);
-    joinRow.append(field(labels.roomCode, this.#code), this.#join);
+    joinRow.append(field(this.#codeLabel, this.#code), this.#join);
     this.#code.addEventListener(
       "keydown",
       (event) => {
@@ -206,60 +211,50 @@ export class HoldemRoomUi {
       { signal: this.#lifetime.signal },
     );
     this.#setup.append(
-      createElement("h2", roomTitle, labels.title),
-      createElement("p", "holdem-p2p-subtitle text-ink-muted", labels.subtitle),
-      field(labels.nickname, this.#nickname),
+      this.#setupTitle,
+      this.#subtitle,
+      field(this.#nicknameLabel, this.#nickname),
       this.#create,
       joinRow,
-      createElement(
-        "p",
-        "holdem-p2p-notice rounded-sm bg-panel p-3 text-sm leading-normal text-ink-muted",
-        labels.trustNotice,
-      ),
+      this.#trustNotice,
     );
 
     this.#invite.readOnly = true;
-    this.#inviteField = field(labels.inviteUrl, this.#invite);
-    this.#copy = this.#button("copy-invite", labels.copyInvite, callbacks.onCopyInvite);
-    this.#lobbyCopy = this.#button("lobby-copy", labels.copyInvite, callbacks.onCopyInvite);
+    this.#copy = this.#button("copy-invite", callbacks.onCopyInvite);
+    this.#lobbyCopy = this.#button("lobby-copy", callbacks.onCopyInvite);
     this.#inviteRow.append(this.#inviteField, this.#lobbyCopy);
-    this.#add = this.#button("add-bot", labels.addBot, callbacks.onAddBot);
-    this.#remove = this.#button("remove-bot", labels.removeBot, callbacks.onRemoveBot);
-    this.#start = this.#button(
-      "start-match",
-      labels.startMatch,
-      callbacks.onStartMatch,
-      primaryButton,
-    );
-    this.#return = this.#button("return-lobby", labels.returnToLobby, callbacks.onReturnToLobby);
-    this.#leave = this.#button("leave-room", labels.leaveRoom, callbacks.onLeaveRoom);
+    this.#add = this.#button("add-bot", callbacks.onAddBot);
+    this.#remove = this.#button("remove-bot", callbacks.onRemoveBot);
+    this.#start = this.#button("start-match", callbacks.onStartMatch, primaryButton);
+    this.#return = this.#button("return-lobby", callbacks.onReturnToLobby);
+    this.#leave = this.#button("leave-room", callbacks.onLeaveRoom);
+    this.#lobbyLeave = this.#button("lobby-leave", callbacks.onLeaveRoom);
     const actions = createElement(
       "div",
       "holdem-p2p-actions flex flex-wrap items-center gap-2 *:flex-auto max-sm:gap-1.5 max-sm:*:basis-[45%] max-sm:*:px-2",
     );
-    actions.append(
-      this.#add,
-      this.#remove,
-      this.#start,
-      this.#button("lobby-leave", labels.leaveRoom, callbacks.onLeaveRoom),
-    );
+    actions.append(this.#add, this.#remove, this.#start, this.#lobbyLeave);
     this.#room.append(
-      createElement("h2", roomTitle, labels.roomCode),
+      this.#roomTitle,
       this.#roomCode,
       this.#inviteRow,
-      createElement("strong", "holdem-p2p-heading", labels.seatsHeading),
+      this.#seatsHeading,
       this.#seats,
       actions,
     );
-    this.#ended.append(
-      createElement("h2", roomTitle, labels.title),
-      this.#button("back-setup", labels.backToSetup, callbacks.onLeaveRoom),
-      this.#button("back-solo", labels.backToSolo, () => callbacks.onSwitchMode("solo")),
-    );
+    this.#backToSetup = this.#button("back-setup", callbacks.onLeaveRoom);
+    this.#backToSolo = this.#button("back-solo", () => callbacks.onSwitchMode("solo"));
+    this.#ended.append(this.#endedTitle, this.#backToSetup, this.#backToSolo);
 
-    slots.toolbarExtra.replaceChildren(modes);
+    this.#applyLabels();
+    slots.toolbarExtra.replaceChildren(this.#modes);
     this.setMode("solo");
-    this.renderDiagnostics([]);
+  }
+
+  /** 현재 카드와 입력값, 진단 패널의 열림 상태를 유지하며 방 문구를 변경합니다. */
+  setLocale(labels: HoldemP2pLabels): void {
+    this.#labels = labels;
+    this.#applyLabels();
   }
 
   /** 컨트롤러의 모드를 반영하고 솔로로 돌아가면 방 UI가 쓰던 두 영역을 비웁니다. */
@@ -303,6 +298,7 @@ export class HoldemRoomUi {
 
   /** 로비와 경기 화면 사이를 전환해도 두 복사 버튼의 상태를 동일하게 유지합니다. */
   setCopied(isCopied: boolean): void {
+    this.#isCopied = isCopied;
     const text = isCopied ? this.#labels.copied : this.#labels.copyInvite;
     this.#copy.textContent = text;
     this.#lobbyCopy.textContent = text;
@@ -403,6 +399,7 @@ export class HoldemRoomUi {
 
   /** 진단 패널을 닫지 않고 공개 이벤트를 전달받은 순서대로 한 줄씩 표시합니다. */
   renderDiagnostics(lines: readonly string[]): void {
+    this.#lastDiagnostics = lines;
     const entries = lines.length === 0 ? [this.#labels.diagnosticsEmpty] : lines;
     this.#events.replaceChildren(
       ...entries.map((line) => createElement("li", "holdem-p2p-event", line)),
@@ -411,6 +408,7 @@ export class HoldemRoomUi {
 
   /** 모드 전환 버튼은 유지하고 세션 컨트롤과 복사 결과 표시를 지웁니다. */
   clearSessionUi(): void {
+    this.#lastBadge = undefined;
     this.#bar.remove();
     this.#bar.replaceChildren();
     this.setCopied(false);
@@ -426,16 +424,61 @@ export class HoldemRoomUi {
     this.#slots.stageOverlay.replaceChildren();
   }
 
-  #button(id: string, title: string, click: () => void, classes = holdemButtons.secondary) {
-    const button = createElement("button", `holdem-${id} ${classes}`, title, id);
+  /** 처음 표시할 때와 언어를 변경할 때 같은 컨트롤에 현재 상태에 맞는 문구를 적용합니다. */
+  #applyLabels() {
+    const labels = this.#labels;
+    this.#modes.setAttribute("aria-label", labels.modeSwitch);
+    this.#solo.textContent = labels.soloMode;
+    this.#p2p.textContent = labels.p2pMode;
+    this.#setupTitle.textContent = labels.title;
+    this.#subtitle.textContent = labels.subtitle;
+    this.#nicknameLabel.data = labels.nickname;
+    this.#nickname.placeholder = labels.nicknamePlaceholder;
+    this.#create.textContent = labels.createRoom;
+    this.#codeLabel.data = labels.roomCode;
+    this.#code.placeholder = labels.roomCodePlaceholder;
+    this.#join.textContent = labels.joinRoom;
+    this.#trustNotice.textContent = labels.trustNotice;
+
+    this.#roomTitle.textContent = labels.roomCode;
+    this.#inviteLabel.data = labels.inviteUrl;
+    this.setCopied(this.#isCopied);
+    this.#seatsHeading.textContent = labels.seatsHeading;
+    this.#add.textContent = labels.addBot;
+    this.#remove.textContent = labels.removeBot;
+    this.#start.textContent = labels.startMatch;
+    this.#lobbyLeave.textContent = labels.leaveRoom;
+    this.#return.textContent = labels.returnToLobby;
+    this.#leave.textContent = labels.leaveRoom;
+    this.#endedTitle.textContent = labels.title;
+    this.#backToSetup.textContent = labels.backToSetup;
+    this.#backToSolo.textContent = labels.backToSolo;
+    this.#summary.textContent = labels.diagnosticsTitle;
+    if (this.#lastDiagnostics.length === 0) {
+      this.renderDiagnostics(this.#lastDiagnostics);
+    }
+    this.#renderBadge();
+  }
+
+  #button(id: string, click: () => void, classes = holdemButtons.secondary) {
+    const button = createElement("button", `holdem-${id} ${classes}`, "", id);
     button.type = "button";
     button.addEventListener("click", () => click(), { signal: this.#lifetime.signal });
     return button;
   }
 
+  #renderBadge() {
+    if (!this.#lastBadge) {
+      return;
+    }
+    const { roomCode, isHost } = this.#lastBadge;
+    this.#badge.textContent = `${isHost ? this.#labels.roleHost : this.#labels.roleGuest} / ${roomCode}`;
+  }
+
   /** 로비와 경기 중 도구 모음에서 같은 역할 배지를 사용합니다. */
   #showBar(roomCode: string, isHost: boolean) {
-    this.#badge.textContent = `${isHost ? this.#labels.roleHost : this.#labels.roleGuest} / ${roomCode}`;
+    this.#lastBadge = { roomCode, isHost };
+    this.#renderBadge();
     if (this.#bar.parentElement === null) {
       this.#slots.toolbarExtra.append(this.#bar);
     }

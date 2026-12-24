@@ -1,7 +1,7 @@
 // Astro 타입 생성 전에도 UI를 단독으로 검사하려면 CSS 모듈 선언이 필요합니다.
 /// <reference types="astro/client" />
 // @vitest-environment happy-dom
-// cspell:words allin haspopup preflop prefs
+// cspell:words allin describedby haspopup preflop prefs
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
@@ -250,6 +250,216 @@ function expectSettlementDelay(container: HTMLElement, delay: string) {
 }
 
 describe("HoldemTableUi", () => {
+  it("언어가 바뀌어도 툴바 설정과 현재 스트리트를 유지하고 접근성 이름까지 갱신한다", () => {
+    const { ui, container, button } = mountTable(undefined, {}, "ko");
+    ui.setMuted(true);
+    ui.setSpeed("fast");
+    ui.setHintEnabled(false);
+    ui.render(facingBet, raising);
+
+    for (const locale of ["en", "ko"]) {
+      ui.setLocale(locale);
+      const labels = getHoldemLabels(locale);
+      expect(container.querySelector(".holdem-seat-count")?.getAttribute("aria-label")).toBe(
+        labels.seatCount,
+      );
+      for (const count of [2, 4, 6] as const) {
+        expect(button(`seat-count-${count}`).textContent).toBe(labels.seats[count]);
+      }
+      expect(button("new-match").textContent).toBe(labels.newMatch);
+      expect(container.querySelector(".holdem-speed")?.getAttribute("aria-label")).toBe(
+        labels.speed,
+      );
+      for (const speed of ["slow", "normal", "fast"] as const) {
+        expect(button(`speed-${speed}`).textContent).toBe(labels.speeds[speed]);
+      }
+      expect(button("speed-fast").getAttribute("aria-pressed")).toBe("true");
+      expect(button("sound-toggle").textContent).toBe(labels.soundOff);
+      expect(button("sound-toggle").getAttribute("aria-pressed")).toBe("false");
+      expect(button("rules-toggle").textContent).toBe(`? ${labels.rules.toggle}`);
+      expect(button("hint-toggle").textContent).toBe(labels.hint.hintToggle);
+      expect(button("hint-toggle").getAttribute("aria-pressed")).toBe("false");
+      expect(button("tracker-toggle").textContent).toBe(labels.hint.trackerToggle);
+      expect(button("tracker-toggle").getAttribute("aria-pressed")).toBe("true");
+      expect(container.querySelector(".holdem-tracker-title")?.textContent).toBe(
+        labels.hint.trackerTitle,
+      );
+      expect(container.querySelector(".holdem-streets")?.getAttribute("aria-label")).toBe(
+        labels.streetProgress,
+      );
+      const steps = container.querySelectorAll(".holdem-streets button");
+      expect(Array.from(steps, (step) => step.textContent)).toEqual(Object.values(labels.streets));
+      expect(Array.from(steps, (step) => step.getAttribute("aria-label"))).toEqual(
+        Object.values(labels.streets),
+      );
+      expect(button("street").textContent).toBe(labels.streets.flop);
+    }
+  });
+
+  it("핸드와 입력 중인 레이즈 금액을 유지하며 전환 연출 없이 언어를 바꾼다", () => {
+    const sound = createSoundPlayer();
+    const { ui, container, button, onAction } = mountTable(sound, {}, "ko");
+    ui.setMuted(true);
+    ui.setSpeed("fast");
+    ui.render({ ...facingBet, handNumber: 7 }, raising, { isNewHandForced: true });
+    const slider = container.querySelector("input");
+    expect.assert(slider);
+    slider.value = "240";
+    slider.dispatchEvent(new Event("input"));
+    slider.focus();
+    sound.setMuted.mockClear();
+    const cards = () =>
+      Array.from(
+        container.querySelectorAll(".holdem-board .holdem-card, .holdem-player .holdem-card"),
+        (card) => card.getAttribute("aria-label"),
+      );
+    const initialCards = cards();
+    expect(initialCards).toHaveLength(5);
+
+    for (const locale of ["en", "ko"]) {
+      ui.setLocale(locale);
+      const labels = getHoldemLabels(locale);
+      const app = container.querySelector<HTMLElement>(".holdem-app");
+      expect(app?.lang).toBe(locale);
+      expect(app?.dataset.speed).toBe("fast");
+      expect(container.querySelector(".holdem-hand")?.textContent).toBe(`${labels.hand} #7`);
+      expect(cards()).toEqual(initialCards);
+      expect(
+        Array.from(container.querySelectorAll(".holdem-stack"), (node) => node.textContent),
+      ).toEqual(["900", "940"]);
+      expect(container.querySelector(".holdem-status")?.textContent).toBe(labels.yourTurn);
+      expect(container.querySelector(".holdem-log-title")?.textContent).toBe(labels.log);
+      expect(container.querySelector(".holdem-history .holdem-decision")?.textContent).toBe(
+        `${labels.actions.bet} 40`,
+      );
+      expect(container.querySelector(".holdem-shortcuts")?.textContent).toBe(labels.shortcuts);
+      expect(button("action-fold").textContent).toBe(labels.actions.fold);
+      expect(button("action-call").textContent).toBe(`${labels.actions.call} 40`);
+      expect(button("action-bet").textContent).toBe(`${labels.raiseTo} 240`);
+      expect(button("action-allin").textContent).toBe(labels.actions["all-in"]);
+      const current = container.querySelector("input");
+      expect(current?.value).toBe("240");
+      expect(current?.getAttribute("aria-label")).toBe(labels.raiseTo);
+      expect(document.activeElement).toBe(current);
+      expect(container.querySelector(".holdem-card--dealt, .holdem-entry--latest")).toBeNull();
+    }
+
+    expect(sound.isMuted()).toBe(true);
+    expect(sound.setMuted).not.toHaveBeenCalled();
+    expect(sound.playShuffle).not.toHaveBeenCalled();
+    expect(sound.playDeal).not.toHaveBeenCalled();
+    expect(sound.playCheck).not.toHaveBeenCalled();
+    expect(sound.playFold).not.toHaveBeenCalled();
+    expect(sound.playChips).not.toHaveBeenCalled();
+    expect(sound.playTurnCue).not.toHaveBeenCalled();
+    expect(sound.playShowdown).not.toHaveBeenCalled();
+    expect(sound.playUiClick).not.toHaveBeenCalled();
+    expect(onAction).not.toHaveBeenCalled();
+    container.querySelector("input")?.blur();
+    expect(press("r")).toBe(true);
+    expect(onAction.mock.calls).toEqual([[{ type: "raise", amount: 240 }]]);
+  });
+
+  it("열린 규칙 가이드의 족보 탭과 포커스를 유지하며 내용을 번역한다", () => {
+    const { ui, container, button } = mountTable(undefined, {}, "ko");
+    ui.render(opening, betting);
+    button("rules-toggle").click();
+    button("rules-tab-hands").click();
+    button("rules-tab-hands").focus();
+
+    for (const locale of ["en", "ko"]) {
+      ui.setLocale(locale);
+      const labels = getHoldemLabels(locale);
+      expect(button("rules-toggle").getAttribute("aria-expanded")).toBe("true");
+      expect(container.querySelector('[role="dialog"] h2')?.textContent).toBe(labels.rules.title);
+      expect(button("rules-tab-hands").getAttribute("aria-selected")).toBe("true");
+      expect(button("rules-tab-hands").textContent).toBe(labels.rules.tabs.hands);
+      expect(document.activeElement).toBe(button("rules-tab-hands"));
+      expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain(
+        labels.categories["royal-flush"],
+      );
+    }
+
+    expect(press("Escape")).toBe(true);
+    expect(document.activeElement).toBe(button("rules-toggle"));
+  });
+
+  it.each([
+    [".holdem-pot", "table:pot"],
+    [".holdem-tracker-hand", "category:high-card"],
+  ] as const)("언어를 바꿔도 %s에 고정한 용어 설명을 유지한다", (selector, key) => {
+    const { ui, container } = mountTable(undefined, {}, "ko");
+    ui.render(opening, betting);
+    const tooltip = container.querySelector<HTMLElement>('[role="tooltip"]');
+    const trigger = container.querySelector<HTMLButtonElement>(selector);
+    expect.assert(tooltip);
+    expect.assert(trigger);
+    trigger.focus();
+    trigger.click();
+
+    for (const locale of ["en", "ko"]) {
+      ui.setLocale(locale);
+      const current = container.querySelector(selector);
+      expect(document.activeElement).toBe(current);
+      expect(current?.getAttribute("aria-expanded")).toBe("true");
+      expect(current?.getAttribute("aria-describedby")).toBe(tooltip.id);
+      expect(tooltip.hidden).toBe(false);
+      expect(tooltip.querySelector("p")?.textContent).toBe(
+        getHoldemLabels(locale).terms[key].summary,
+      );
+    }
+  });
+
+  it("언어 전환으로 교체한 체크 버튼에 호버 설명과 단축키를 연결한다", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { ui, container, button, onAction } = mountTable();
+    ui.render(opening, betting);
+    const tooltip = container.querySelector<HTMLElement>('[role="tooltip"]');
+    expect.assert(tooltip);
+    const check = button("action-check");
+    check.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(260);
+    expect(tooltip.hidden).toBe(false);
+
+    ui.setLocale("ko");
+    expect(button("action-check").textContent).toBe("체크");
+    expect(check.hasAttribute("aria-describedby")).toBe(false);
+    expect(button("action-check").getAttribute("aria-describedby")).toBe(tooltip.id);
+    expect(tooltip.hidden).toBe(false);
+    expect(tooltip.querySelector("p")?.textContent).toBe(
+      getHoldemLabels("ko").terms["action:check"].summary,
+    );
+    check.click();
+    expect(onAction).not.toHaveBeenCalled();
+    expect(press("c")).toBe(true);
+    expect(onAction.mock.calls).toEqual([[{ type: "check" }]]);
+    expect(tooltip.hidden).toBe(true);
+  });
+
+  it("첫 렌더 전에도 언어를 적용하고 같은 언어나 해제 후 요청은 무시한다", () => {
+    const sound = createSoundPlayer();
+    const { ui, button } = mountTable(sound);
+    ui.setLocale("ko");
+    expect(button("sound-toggle").textContent).toBe("소리 켬");
+    ui.setTrackerVisible(false);
+    ui.render(opening, betting);
+    ui.setLocale("en");
+    expect(button("tracker-toggle").getAttribute("aria-pressed")).toBe("false");
+    const check = button("action-check");
+    expect(check.textContent).toBe("Check");
+    const restart = button("new-match");
+    sound.cancelPending.mockClear();
+    ui.setLocale("fr");
+    expect(button("action-check")).toBe(check);
+    expect(sound.cancelPending).not.toHaveBeenCalled();
+    ui.dispose();
+    ui.setLocale("ko");
+    expect(restart.textContent).toBe("New Match");
+  });
+
   it("groups the learning tools before speed and sound between the toolbar dividers", () => {
     const { container, button } = mountTable();
     const prefs = container.querySelector(".holdem-prefs");

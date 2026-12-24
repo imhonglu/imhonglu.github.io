@@ -47,6 +47,13 @@ interface ActiveTerm {
   readonly expanded: string | null;
 }
 
+/** 같은 용어가 여러 곳에 있어도 교체 전과 같은 위치의 요소만 연결합니다. */
+function matchesTerm(node: HTMLElement, active: ActiveTerm) {
+  return (
+    node.dataset.term === active.key && node.dataset.focusKey === active.trigger.dataset.focusKey
+  );
+}
+
 let nextTooltipId = 0;
 
 function isWithin(element: HTMLElement, target: EventTarget | null) {
@@ -200,6 +207,38 @@ export class HoldemTermTooltip {
     this.#closeActive();
   }
 
+  /** 열린 방식을 유지하며 용어 설명과 위치를 갱신하고, 설명이 사라지면 닫습니다. */
+  refresh(): void {
+    const active = this.#active;
+
+    if (!active) {
+      return;
+    }
+
+    const { root, resolve } = this.#options;
+    const { key, mode } = active;
+    const content = resolve(key);
+    const trigger = root.contains(active.trigger)
+      ? active.trigger
+      : Array.from(root.querySelectorAll<HTMLElement>("[data-term]")).find((node) =>
+          matchesTerm(node, active),
+        );
+
+    if (!content || !trigger?.isConnected || trigger.dataset.term !== key) {
+      this.#closeActive();
+
+      return;
+    }
+
+    if (trigger !== active.trigger) {
+      this.#detachTrigger(active);
+      this.#attachTrigger(trigger, key, mode);
+    }
+
+    renderContent(this.#layer, content);
+    positionTooltip(this.#layer, trigger);
+  }
+
   /** 테이블 갱신 후 같은 용어를 따라 툴팁을 옮기고 사라지거나 바뀐 용어의 설명은 닫습니다. */
   sync(): void {
     const { root } = this.#options;
@@ -286,7 +325,13 @@ export class HoldemTermTooltip {
 
     this.#focusedTrigger = trigger;
 
-    if (this.#active?.mode === "pinned" && this.#active.trigger === trigger) {
+    const active = this.#active;
+
+    // 언어 전환으로 버튼을 교체한 직후에는 포커스 복원이 고정 상태를 덮어쓰지 않게 합니다.
+    if (
+      active?.mode === "pinned" &&
+      (active.trigger === trigger || (!active.trigger.isConnected && matchesTerm(trigger, active)))
+    ) {
       return;
     }
 
@@ -385,17 +430,30 @@ export class HoldemTermTooltip {
     }
 
     this.#closeActive();
-    const description = trigger.getAttribute("aria-describedby");
-    const expanded = trigger.getAttribute("aria-expanded");
-    this.#active = { trigger, key, mode, description, expanded };
+    this.#attachTrigger(trigger, key, mode);
     renderContent(this.#layer, content);
     this.#layer.hidden = false;
     positionTooltip(this.#layer, trigger);
+  }
+
+  /** 설명을 연결하기 전의 접근성 속성을 보관합니다. */
+  #attachTrigger(trigger: HTMLElement, key: string, mode: ActiveTerm["mode"]) {
+    const description = trigger.getAttribute("aria-describedby");
+    const expanded = trigger.getAttribute("aria-expanded");
+    this.#active = { trigger, key, mode, description, expanded };
     const id = this.#layer.id;
     trigger.setAttribute("aria-describedby", description ? `${description} ${id}` : id);
 
     if (mode === "pinned" && trigger instanceof HTMLButtonElement) {
       trigger.setAttribute("aria-expanded", "true");
+    }
+  }
+
+  #detachTrigger({ trigger, description, expanded, mode }: ActiveTerm) {
+    restoreAttribute(trigger, "aria-describedby", description);
+
+    if (mode === "pinned" && trigger instanceof HTMLButtonElement) {
+      restoreAttribute(trigger, "aria-expanded", expanded);
     }
   }
 
@@ -407,13 +465,7 @@ export class HoldemTermTooltip {
 
     clearTimeout(this.#leaveTimer);
     this.#layer.hidden = true;
-    const { trigger, description, expanded, mode } = this.#active;
-    restoreAttribute(trigger, "aria-describedby", description);
-
-    if (mode === "pinned" && trigger instanceof HTMLButtonElement) {
-      restoreAttribute(trigger, "aria-expanded", expanded);
-    }
-
+    this.#detachTrigger(this.#active);
     this.#active = null;
   }
 }

@@ -9,9 +9,9 @@ import { normalizeRoomCode } from "../net/normalize-room-code.ts";
 import { type P2pTransport, TrysteroTransport } from "../net/trystero-transport.ts";
 import type { PlayerAction } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
-import type { HoldemLabels, HoldemP2pLabels } from "./get-holdem-labels.ts";
+import { getHoldemLabels, type HoldemLabels, type HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { HoldemRoomUi } from "./holdem-room-ui.ts";
-import type { HoldemTableUi } from "./holdem-table-ui.ts";
+import type { HoldemTableRenderOptions, HoldemTableUi } from "./holdem-table-ui.ts";
 
 /** 공유 테이블과 방 관련 서비스, 공개 이벤트 관찰자를 제공합니다. */
 export interface HoldemP2pControllerOptions {
@@ -82,21 +82,27 @@ export interface HoldemP2pControllerOptions {
 
 type RoomSnapshot = HostSessionSnapshot | GuestSessionSnapshot;
 
+/** 언어를 변경해도 연결 중인 방과 설정 화면의 오류를 유지합니다. */
+type SetupState =
+  | { readonly status: "idle" }
+  | { readonly status: "connecting"; readonly roomCode: string }
+  | { readonly status: "error"; readonly alert: "invalidRoomCode" | ReturnType<typeof warningKey> };
+
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** 전송 오류의 세부 데이터를 노출하지 않고 오류에 맞는 경고 문구를 사용자 언어로 반환합니다. */
-function warning(labels: HoldemP2pLabels, code: unknown) {
+/** 전송 오류의 세부 데이터를 보관하지 않고 사용자에게 표시할 경고 문구의 키를 반환합니다. */
+function warningKey(code: unknown) {
   switch (code) {
     case "peer-connect-failed":
-      return labels.peerConnectWarning;
+      return "peerConnectWarning";
     case "relay-failed":
-      return labels.relayWarning;
+      return "relayWarning";
     case "send-failed":
-      return labels.sendWarning;
+      return "sendWarning";
     default:
-      return labels.connectFailed;
+      return "connectFailed";
   }
 }
 
@@ -127,7 +133,7 @@ async function copyInvitation(text: string) {
 export class HoldemP2pController {
   readonly #table: HoldemTableUi;
   readonly #room: HoldemRoomUi;
-  readonly #labels: HoldemP2pLabels;
+  #labels: HoldemP2pLabels;
   readonly #onModeChange: HoldemP2pControllerOptions["onModeChange"];
   readonly #diagnostics: HoldemDiagnostics;
   readonly #unsubscribe: () => void;
@@ -143,6 +149,8 @@ export class HoldemP2pController {
   #isDisposed = false;
   #mode: "solo" | "p2p" = "solo";
   #session: HostMatchSession | GuestMatchSession | undefined;
+  #lastSnapshot: RoomSnapshot | undefined;
+  #lastSetupState: SetupState = { status: "idle" };
   #generation = 0;
   #copyTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -198,6 +206,24 @@ export class HoldemP2pController {
   /** 테이블에서 선택한 행동을 처리할 현재 모드를 반환합니다. */
   getMode(): "solo" | "p2p" {
     return this.#mode;
+  }
+
+  /** 연결 시도와 현재 세션을 유지하면서 초대 링크와 방 안내를 새 언어로 갱신합니다. */
+  setLocale(locale: string): void {
+    if (this.#isDisposed) {
+      return;
+    }
+
+    this.#labels = getHoldemLabels(locale).p2p;
+    this.#room.setLocale(this.#labels);
+    if (this.#session && this.#lastSnapshot) {
+      this.#room.setInviteUrl(
+        buildRoomInviteUrl(this.#getLocationUrl(), this.#lastSnapshot.roomCode),
+      );
+      this.#render(this.#lastSnapshot, { isTransitionEnabled: false });
+    } else if (this.#mode === "p2p") {
+      this.#showSetup(this.#lastSetupState);
+    }
   }
 
   /** 현재 호스트가 제어하는 봇의 행동 속도를 변경하고 다음 방에서도 이 설정을 유지합니다. */
@@ -272,7 +298,7 @@ export class HoldemP2pController {
     if (mode === "solo") {
       this.#reset();
     } else {
-      this.#room.showSetup();
+      this.#showSetup();
       this.#refreshEvents();
     }
     this.#onModeChange(mode);
@@ -284,6 +310,7 @@ export class HoldemP2pController {
     clearTimeout(this.#copyTimer);
     const session = this.#session;
     this.#session = undefined;
+    this.#lastSnapshot = undefined;
     if (session) {
       void this.#close(session);
     }
@@ -309,7 +336,19 @@ export class HoldemP2pController {
     this.#table.cancelPendingAudio();
     this.#reset();
     this.#room.clearSessionUi();
-    this.#room.showSetup();
+    this.#showSetup();
+  }
+
+  /** 연결을 다시 시도하지 않고 현재 주소와 언어로 설정 화면을 표시합니다. */
+  #showSetup(state: SetupState = { status: "idle" }) {
+    this.#lastSetupState = state;
+    if (state.status === "connecting") {
+      this.#room.setInviteUrl(buildRoomInviteUrl(this.#getLocationUrl(), state.roomCode));
+    }
+    this.#room.showSetup({
+      isConnecting: state.status === "connecting",
+      alert: state.status === "error" ? this.#labels[state.alert] : "",
+    });
   }
 
   /** 세션을 열 때 이전 시도의 연결을 닫고 현재 시도에서 발생한 오류만 표시합니다. */
@@ -321,12 +360,11 @@ export class HoldemP2pController {
         role === "host" ? this.#generateCode() : this.#room.getRoomCodeInput(),
       );
       if (code === null) {
-        this.#room.showSetup({ alert: this.#labels.invalidRoomCode });
+        this.#showSetup({ status: "error", alert: "invalidRoomCode" });
         return;
       }
 
-      this.#room.showSetup({ isConnecting: true });
-      this.#room.setInviteUrl(buildRoomInviteUrl(this.#getLocationUrl(), code));
+      this.#showSetup({ status: "connecting", roomCode: code });
       const observers = { now: this.#now, onEvent: this.#emit };
       transport = await this.#connectTransport(code, observers);
       if (generation !== this.#generation) {
@@ -365,7 +403,7 @@ export class HoldemP2pController {
       if (generation === this.#generation) {
         const code =
           typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
-        this.#room.showSetup({ alert: warning(this.#labels, code) });
+        this.#showSetup({ status: "error", alert: warningKey(code) });
       }
     }
   }
@@ -390,7 +428,11 @@ export class HoldemP2pController {
   }
 
   /** 참가가 거부되거나 호스트와의 연결이 끊기지 않는 한 로비나 테이블을 갱신합니다. */
-  #render(snapshot: RoomSnapshot) {
+  #render(
+    snapshot: RoomSnapshot,
+    options: Pick<HoldemTableRenderOptions, "isTransitionEnabled"> = {},
+  ) {
+    this.#lastSnapshot = snapshot;
     const labels = this.#labels;
     const { view, legalActions, error, roomCode } = snapshot;
     const guest = "connectionState" in snapshot ? snapshot : null;
@@ -408,7 +450,7 @@ export class HoldemP2pController {
       return;
     }
 
-    const alert = error ? warning(labels, error.code) : "";
+    const alert = error ? labels[warningKey(error.code)] : "";
     const isOverlayPreviouslyOpen = this.#room.isOverlayOpen();
     if (view === null || legalActions === null) {
       if (!isOverlayPreviouslyOpen) {
@@ -437,6 +479,7 @@ export class HoldemP2pController {
     const canRematch = isHost && (snapshot.lobby?.seats.length ?? 0) >= MIN_SEATS;
     this.#room.showLiveBar({ roomCode, isHost, notice: liveNotice });
     this.#table.render(view, legalActions, {
+      ...options,
       isSoloControlsVisible: false,
       isNewHandForced: isOverlayPreviouslyOpen,
       canAdvanceHand: isHost,
