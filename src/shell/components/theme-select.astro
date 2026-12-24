@@ -55,7 +55,7 @@ const t = useTranslations(Astro.currentLocale);
       currentTheme = saved;
       window.__themePreference = saved;
     } catch {
-      // Keep the in-memory theme when storage is unavailable.
+      // 저장한 테마를 읽을 수 없으면 메모리에 있는 테마를 유지합니다.
     }
     return currentTheme;
   }

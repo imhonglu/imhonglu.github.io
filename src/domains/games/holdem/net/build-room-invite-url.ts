@@ -1,4 +1,4 @@
-import { ROOM_QUERY_PARAM } from "../constants/p2p.ts";
+import { ROOM_QUERY_PARAM } from "../constants/room-query-param.ts";
 import { normalizeRoomCode } from "./normalize-room-code.ts";
 
 /**

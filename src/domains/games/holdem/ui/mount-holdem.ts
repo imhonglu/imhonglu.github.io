@@ -4,9 +4,9 @@ import {
   HOLDEM_STORAGE_KEYS,
   type HoldemSpeed,
 } from "../constants/pacing.ts";
+import type { SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { isHoldemSpeed } from "../engine/is-holdem-speed.ts";
-import type { SoloSeatCount } from "../engine/solo-match-session.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
 import type { HoldemObserver } from "../types/observability.ts";

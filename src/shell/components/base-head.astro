@@ -44,7 +44,6 @@ const defaultLocale = availableLocales.includes("en") ? "en" : availableLocales[
 const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 ---
 
-<!-- Global Metadata -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <script is:inline>
@@ -55,7 +54,7 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
         try {
           theme = localStorage.getItem("theme");
         } catch {
-          // Use the system preference when storage is unavailable.
+          // 저장한 테마를 읽을 수 없으면 시스템 설정을 따릅니다.
         }
       }
       if (theme !== "light" && theme !== "dark") {
@@ -87,7 +86,6 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 )}
 <meta name="generator" content={Astro.generator} />
 
-<!-- Canonical URL -->
 {!omitCanonical && <link rel="canonical" href={canonicalURL} />}
 {localizedPath &&
   availableLocales.map((altLocale) => (
@@ -105,13 +103,11 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
   />
 )}
 
-<!-- Primary Meta Tags -->
 <title>{title}</title>
 <meta name="title" content={title} />
 <meta name="description" content={description} />
 {shouldNoIndex && <meta name="robots" content="noindex" />}
 
-<!-- Open Graph / Facebook -->
 <meta property="og:type" content={type} />
 <meta property="og:locale" content={ogLocale} />
 {!omitCanonical && <meta property="og:url" content={canonicalURL} />}
@@ -119,7 +115,6 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 <meta property="og:description" content={description} />
 <meta property="og:image" content={imageURL} />
 
-<!-- Twitter -->
 <meta property="twitter:card" content="summary_large_image" />
 {!omitCanonical && <meta property="twitter:url" content={canonicalURL} />}
 <meta property="twitter:title" content={title} />

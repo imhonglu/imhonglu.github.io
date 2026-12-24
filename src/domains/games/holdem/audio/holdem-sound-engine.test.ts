@@ -201,17 +201,18 @@ describe("HoldemSoundEngine", () => {
     onTestFinished(() => {
       vi.unstubAllGlobals();
     });
-    for (const player of [
-      new HoldemSoundEngine(),
-      new HoldemSoundEngine({ createAudioContext: () => null }),
-      new HoldemSoundEngine({
+    for (const options of [
+      undefined,
+      { createAudioContext: () => null },
+      {
         createAudioContext: () => {
           throw new Error("Blocked");
         },
-      }),
+      },
     ]) {
+      const player = new HoldemSoundEngine(options);
+      onTestFinished(() => player.dispose());
       expect(() => playAll(player)).not.toThrow();
-      player.dispose();
     }
   });
 

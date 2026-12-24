@@ -160,6 +160,7 @@ describe("createMatch", () => {
   it("ends without dealing when no seat has chips", () => {
     const empty = createMatch([player("A", 0), player("B", 0)]);
     expect(empty).toMatchObject({ actingSeatId: null, matchWinnerId: null, deck: [] });
+    expect(empty.seats.map((seat) => seat.id)).toEqual(["A", "B"]);
     expect(empty.seats.every((seat) => seat.isSittingOut)).toBe(true);
     expect(() => applyAction(empty, { type: "check" })).toThrow(Error);
   });
