@@ -11,6 +11,31 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels().locale).toBe("en");
   });
 
+  it.each(["ko", "en"])(
+    "offers conditional connection recovery steps without raw diagnostics in %s",
+    (locale) => {
+      const { p2p } = getHoldemLabels(locale);
+      const isKorean = locale === "ko";
+
+      expect(p2p).not.toHaveProperty("diagnosticsTitle");
+      expect(p2p).not.toHaveProperty("diagnosticsEmpty");
+      expect(p2p.peerConnectWarning).toContain(
+        isKorean ? "연결되지 않으면 한쪽 기기를" : "if it does not connect, switch one device",
+      );
+      expect(p2p.peerConnectWarning).toContain("Wi-Fi");
+      expect(p2p.peerConnectWarning).toContain("5G/LTE");
+      expect(p2p.peerConnectWarning).toContain(isKorean ? "사내망" : "corporate network");
+      expect(p2p.relayWarning).toContain(
+        isKorean ? "방에 참가할 수 없다면" : "If you cannot join the room",
+      );
+      expect(p2p.relayWarning).toContain(isKorean ? "방화벽" : "firewall");
+      expect(p2p.relayWarning).toContain(isKorean ? "다시 시도" : "try again");
+      expect(p2p.connectFailed).toContain(isKorean ? "다른 네트워크" : "switch networks");
+      expect(p2p.searchingHost).toContain(isKorean ? "방 코드" : "room code");
+      expect(p2p.searchingHost).toContain(isKorean ? "방을 계속 열어" : "room open");
+    },
+  );
+
   it("localizes match results, rematches and action dock states", () => {
     expect(getHoldemLabels("en")).toMatchObject({
       p2p: { waitingForRematch: "Waiting for host to start a rematch or return to lobby..." },
