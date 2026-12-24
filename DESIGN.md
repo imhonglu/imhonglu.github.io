@@ -73,7 +73,9 @@ motion:
 
 ## 2. Color Palette & Semantic Roles
 
-페이지와 앱의 스타일은 Tailwind CSS v4 유틸리티 클래스를 우선 사용합니다. 키프레임, 의사 요소, 마크다운에서 생성한 원시 HTML 등 유틸리티로 표현하기 어려운 부분에만 커스텀 CSS를 작성합니다.
+페이지와 앱의 스타일은 Tailwind CSS v4 유틸리티 클래스를 우선 사용합니다. 도메인 커스텀 CSS는 키프레임처럼 CSS 선언이 더 읽기 쉬운 경우에만 최소한으로 작성합니다.
+
+마크다운에서 생성한 원시 HTML에는 `satteri()`의 `hastPlugins`와 래퍼의 Tailwind 유틸리티 클래스로 스타일을 적용합니다. `tokens.css`에는 디자인 토큰, 전역 포커스 표시, 모션 감소 설정에 따른 스크롤 정책만 둡니다.
 
 `tokens.css`의 `:root`에서 색상마다 CSS 변수 하나에 완전한 `hsl()` 값을 지정합니다. `:root[data-theme="dark"]`에서는 같은 변수의 값만 바꿉니다. 커스텀 CSS에서는 `var(--panel)`처럼 색상을 직접 참조합니다.
 
@@ -169,7 +171,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **목록 행 (홈·블로그 목록·플레이 허브)**:
   - 항목 간 경계는 `border-t border-line`으로 통일합니다.
   - 호버 시 `hover:text-ink`로 글자를 강조하고 경계와 배경의 명도를 조금 바꿉니다.
-- **본문 링크 & 마크다운 (`.markdown`)**:
+- **마크다운 본문과 링크**:
   - 링크는 `text-decoration: underline`, `text-decoration-color: var(--line-strong)`, `text-underline-offset: 0.22em`을 기본으로 하고 호버 시 `text-decoration-color: currentColor`로 선명해집니다.
   - 제목 구분선은 `h2` 하단에만 둡니다(`h3`/`h4` 중복 선 금지).
   - 인용구(`blockquote`)는 `border-inline-start: 3px solid var(--line-strong)`과 `background-color: var(--panel)`을 사용합니다.

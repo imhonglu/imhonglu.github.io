@@ -81,7 +81,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
   let wasPaused = false;
-  let pendingNewMatch = false;
+  let hasPendingNewMatch = false;
 
   function activeSession() {
     return p2p?.getMode() === "p2p" ? p2p : solo;
@@ -89,11 +89,11 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
 
   function newSoloMatch(count?: SoloSeatCount) {
     if (p2p?.getMode() === "solo") {
-      pendingNewMatch = true;
+      hasPendingNewMatch = true;
       try {
         solo?.newMatch(count);
       } finally {
-        pendingNewMatch = false;
+        hasPendingNewMatch = false;
       }
     }
   }
@@ -158,17 +158,17 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         onEvent?.(event);
       },
       onUpdate: ({ view, legalActions, isPaused }) => {
-        const forceNewHand = pendingNewMatch;
-        pendingNewMatch = false;
+        const forceNewHand = hasPendingNewMatch;
+        hasPendingNewMatch = false;
         if (isPaused && wasPaused) {
           return;
         }
-        const modeChanged = isPaused !== wasPaused;
+        const hasModeChanged = isPaused !== wasPaused;
         wasPaused = isPaused;
         ui.render(view, legalActions, {
           showSoloControls: isPaused === false,
           forceNewHand,
-          suppressTransition: modeChanged,
+          suppressTransition: hasModeChanged,
         });
       },
     });

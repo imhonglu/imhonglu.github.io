@@ -1,0 +1,56 @@
+---
+import type { Locale } from "../../../i18n/consts";
+import AppShell from "../../../shell/layouts/app-shell.astro";
+
+interface Props {
+  locale: Locale;
+  title: string;
+  appTitle?: string;
+  description: string;
+}
+
+const { locale, title, appTitle, description } = Astro.props;
+---
+
+<AppShell
+  title={title}
+  appTitle={appTitle}
+  description={description}
+  alternateLocales={["ko", "en"]}
+>
+  <div id="holdem-root" data-locale={locale}></div>
+</AppShell>
+
+<script>
+  import { mountHoldem } from "../holdem";
+
+  let dispose: (() => void) | null = null;
+
+  function mount() {
+    if (dispose !== null) {
+      return;
+    }
+
+    const root = document.getElementById("holdem-root");
+    if (root) {
+      const { locale } = root.dataset;
+      dispose = mountHoldem(root, { locale });
+    }
+  }
+
+  function unmount() {
+    try {
+      dispose?.();
+    } finally {
+      dispose = null;
+    }
+  }
+
+  mount();
+  window.addEventListener("pagehide", unmount);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+      mount();
+    }
+  });
+</script>

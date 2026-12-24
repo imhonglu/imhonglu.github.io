@@ -16,7 +16,8 @@
 - 기본값과 최신 안정 버전을 우선합니다. 기본값을 바꾸거나 버전을 고정하면 주석에 목적, 이유, 공식 문서 링크를 적습니다. 버전 번호는 `mise.toml`, `package.json`, 잠금 파일에서만 관리합니다.
 - 의존 방향은 `src/pages/`(얇은 라우트) -> `src/domains/<도메인>/`(독립 도메인) -> `src/shell/`(공용 토큰, 테마, `ArticleShell`, `AppShell`) -> `src/catalog/`(내비게이션, 앱 레지스트리)로 제한합니다. 도메인은 카탈로그를 직접 참조할 수 있습니다.
 - `src/domains/games/*`와 `src/domains/tools/*`의 앱 모듈은 `astro:*`, `src/shell/`, 다른 도메인을 import하지 않고 순수 진입점 `mount(container, options) => dispose`를 노출합니다.
-- 앱을 포함한 모든 UI 스타일은 Tailwind CSS v4 유틸리티 클래스를 우선 사용합니다. 커스텀 CSS는 키프레임, 의사 요소, 마크다운에서 생성한 원시 HTML 등 유틸리티로 표현하기 어려운 부분에만 최소한으로 작성합니다.
+- 앱을 포함한 모든 UI 스타일은 Tailwind CSS v4 유틸리티 클래스를 우선 사용합니다. 도메인 커스텀 CSS는 키프레임처럼 CSS 선언이 더 읽기 쉬운 경우에만 최소한으로 작성합니다.
+- 마크다운에서 생성한 원시 HTML에는 `satteri()`의 `hastPlugins`와 래퍼의 Tailwind 유틸리티 클래스로 스타일을 적용합니다. `tokens.css`에는 디자인 토큰, 전역 포커스 표시, 모션 감소 설정에 따른 스크롤 정책만 둡니다.
 - 앱은 `AppShell`에서 실행하고 앱 경계를 넘는 링크에는 `data-astro-reload`를 붙입니다.
 
 ## Astro 예외

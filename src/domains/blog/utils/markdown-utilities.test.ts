@@ -1,0 +1,121 @@
+import { satteri } from "@astrojs/markdown-satteri";
+import { Window } from "happy-dom";
+import { afterAll, expect, test } from "vitest";
+
+import { createMarkdownUtilitiesPlugin } from "./markdown-utilities";
+
+const renderer = await satteri({
+  features: { smartPunctuation: false },
+  hastPlugins: [createMarkdownUtilitiesPlugin()],
+}).createRenderer({});
+
+const window = new Window();
+afterAll(() => window.happyDOM.close());
+
+async function renderBody(markdown: string) {
+  const { code } = await renderer.render(markdown);
+  return new window.DOMParser().parseFromString(code, "text/html").body;
+}
+
+/** DOM 파서가 중복 속성을 버리기 전에 원본 HTML에서 pre의 단일 class 속성을 검사합니다. */
+function getPreClasses(html: string) {
+  const pre = html.match(/<pre\b[^>]*>/)?.[0];
+  expect(pre?.match(/\sclass=/g)).toHaveLength(1);
+  return pre?.match(/\sclass="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+}
+
+test("merges Shiki and block utilities into one class attribute", async () => {
+  const { code } = await renderer.render("```js\nconst value = 1;\n```");
+  const classes = getPreClasses(code);
+
+  expect(classes).toEqual(
+    expect.arrayContaining([
+      "astro-code",
+      "github-dark",
+      "overflow-x-auto",
+      "border-line",
+      "font-mono",
+    ]),
+  );
+});
+
+test("deduplicates overlapping Shiki, HAST and utility classes", async () => {
+  const withClasses = await satteri({
+    features: { smartPunctuation: false },
+    hastPlugins: [
+      {
+        name: "existing-classes",
+        element: {
+          filter: ["pre"],
+          visit(node, ctx) {
+            ctx.setProperty(node, "className", ["example", "astro-code", "border-line"]);
+          },
+        },
+      },
+      createMarkdownUtilitiesPlugin(),
+    ],
+  }).createRenderer({});
+  const { code } = await withClasses.render("```js\nlet value\n```");
+  const classes = getPreClasses(code);
+
+  expect(classes).toEqual(
+    expect.arrayContaining(["example", "astro-code", "border-line", "font-mono"]),
+  );
+  expect(new Set(classes).size).toBe(classes.length);
+});
+
+test("applies the inline code box only outside pre", async () => {
+  const body = await renderBody("```js\nlet value\n```\n\nUse `value`.");
+  const block = body.querySelector("pre > code");
+
+  expect(block).not.toBeNull();
+  for (const token of ["bg-panel", "border-line", "px-1.5"]) {
+    expect(block?.classList.contains(token)).toBe(false);
+    expect(body.querySelector("p > code")?.classList.contains(token)).toBe(true);
+  }
+});
+
+test("keeps heading spacing and limits the divider to h2", async () => {
+  const body = await renderBody("# A\n\n## B\n\n### C\n\n#### D\n\n##### E\n\n###### F");
+
+  expect(body.querySelector("h1.text-h1.font-bold")).not.toBeNull();
+  expect(body.querySelector("h2.text-h2.mb-4.border-b.border-line")).not.toBeNull();
+  expect(body.querySelector("h3.text-h3.mb-3")).not.toBeNull();
+  expect(body.querySelector("h4.text-h4.mb-2")?.classList.contains("tracking-[-0.015em]")).toBe(
+    true,
+  );
+  expect(body.querySelector("h5.text-h5")).not.toBeNull();
+  expect(body.querySelector("h6.text-h6")).not.toBeNull();
+  expect(body.querySelector("h3.border-b, h4.border-b")).toBeNull();
+});
+
+test("styles paragraphs, links, images, lists, quotes and horizontal rules", async () => {
+  const body = await renderBody(`> [Link](/blog/) ![Image](/image.png)
+
+- [ ] Task
+
+1. Item
+
+---`);
+
+  expect(
+    body.querySelector("blockquote.bg-panel.border-line-strong > p.text-pretty"),
+  ).not.toBeNull();
+  expect(
+    body
+      .querySelector("a.underline.decoration-line-strong")
+      ?.classList.contains("hover:decoration-current"),
+  ).toBe(true);
+  expect(body.querySelector("img.rounded-md")).not.toBeNull();
+  expect(body.querySelector("ul.contains-task-list.list-disc.pl-5")).not.toBeNull();
+  expect(body.querySelector("ol.list-decimal.pl-5")).not.toBeNull();
+  expect(body.querySelector("hr.border-line")).not.toBeNull();
+});
+
+test("styles scrollable tables, headers and data cells", async () => {
+  const body = await renderBody("| Name |\n| --- |\n| Value |");
+
+  expect(body.querySelector("table.overflow-x-auto.max-w-full.tabular-nums")).not.toBeNull();
+  expect(body.querySelector("th.border-b.border-line.bg-panel.font-semibold")).not.toBeNull();
+  expect(body.querySelector("td.border-b.border-line")).not.toBeNull();
+});

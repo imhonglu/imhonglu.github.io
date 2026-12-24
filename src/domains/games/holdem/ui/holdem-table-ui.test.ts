@@ -9,6 +9,7 @@ import type { HoldemSpeed } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
+import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import type { LegalActions, PlayerAction, PublicSeatView, SeatTableView } from "../types/game.ts";
 import { HoldemTableUi } from "./holdem-table-ui.ts";
 
@@ -111,27 +112,6 @@ const betting: LegalActions = {
   minBetTo: 20,
 };
 
-function mockSound() {
-  let muted = false;
-  return {
-    isMuted: vi.fn<HoldemSoundPlayer["isMuted"]>(() => muted),
-    setMuted: vi.fn<HoldemSoundPlayer["setMuted"]>((value) => {
-      muted = value;
-    }),
-    cancelPending: vi.fn<HoldemSoundPlayer["cancelPending"]>(),
-    unlock: vi.fn<HoldemSoundPlayer["unlock"]>(),
-    playShuffle: vi.fn<HoldemSoundPlayer["playShuffle"]>(),
-    playDeal: vi.fn<HoldemSoundPlayer["playDeal"]>(),
-    playCheck: vi.fn<HoldemSoundPlayer["playCheck"]>(),
-    playFold: vi.fn<HoldemSoundPlayer["playFold"]>(),
-    playChips: vi.fn<HoldemSoundPlayer["playChips"]>(),
-    playTurnCue: vi.fn<HoldemSoundPlayer["playTurnCue"]>(),
-    playShowdown: vi.fn<HoldemSoundPlayer["playShowdown"]>(),
-    playUiClick: vi.fn<HoldemSoundPlayer["playUiClick"]>(),
-    dispose: vi.fn<HoldemSoundPlayer["dispose"]>(),
-  } satisfies HoldemSoundPlayer;
-}
-
 /** Each table owns a window listener and a connected container for focus tests. */
 function mountTable(sound?: HoldemSoundPlayer) {
   const container = document.createElement("div");
@@ -180,7 +160,7 @@ function press(key: string) {
 
 describe("HoldemTableUi", () => {
   it("keeps speed and sound controls in sync without echoing programmatic changes", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui, container, button, onSpeedChange, onMuteChange } = mountTable(sound);
     ui.render(opening, betting);
     expect(container.querySelectorAll("input")).toHaveLength(1);
@@ -225,7 +205,7 @@ describe("HoldemTableUi", () => {
   });
 
   it("unlocks on table gestures and acknowledges sizing and match controls", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui, button } = mountTable(sound);
     ui.render(opening, betting);
     button("quick-half").dispatchEvent(new Event("pointerdown", { bubbles: true }));
@@ -241,7 +221,7 @@ describe("HoldemTableUi", () => {
   });
 
   it("deals the first view silently and only cues fresh actions, cards and turns", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui, container } = mountTable(sound);
     ui.render(opening, betting);
     expect(container.querySelectorAll(".holdem-hole .holdem-card--dealt")).toHaveLength(4);
@@ -332,7 +312,7 @@ describe("HoldemTableUi", () => {
     { handNumber: 2, forceNewHand: false },
     { handNumber: 1, forceNewHand: true },
   ])("cancels pending cues before shuffling hand #$handNumber", ({ handNumber, forceNewHand }) => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui } = mountTable(sound);
     ui.render(opening, betting);
     sound.cancelPending.mockClear();
@@ -345,7 +325,7 @@ describe("HoldemTableUi", () => {
   });
 
   it("uses a suppressed view as the baseline for subsequent turns", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui, container } = mountTable(sound);
     ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
     sound.cancelPending.mockClear();
@@ -360,7 +340,7 @@ describe("HoldemTableUi", () => {
   });
 
   it("keeps rendering and handling gestures and shortcuts when audio fails", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const fail = () => {
       throw new Error("Audio unavailable");
     };
@@ -385,7 +365,7 @@ describe("HoldemTableUi", () => {
   });
 
   it("deals only newly revealed board cards across ordinary streets", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui, container } = mountTable(sound);
     ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
     ui.render(opening, betting);
@@ -413,7 +393,7 @@ describe("HoldemTableUi", () => {
     { viewerId: "A", won: false },
     { viewerId: "B", won: true },
   ])("synchronizes the runout and payout for viewer $viewerId", ({ viewerId, won }) => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui, container } = mountTable(sound);
     const match = createMatch([viewer, opponent], undefined, () => 0.5);
     const shoved = applyAction(match, { type: "all-in" });
@@ -465,7 +445,7 @@ describe("HoldemTableUi", () => {
   });
 
   it("plays a fold and immediate settlement, but never replays an initial result", () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { ui } = mountTable(sound);
     ui.render(finished, raising);
     expect(sound.playShowdown).not.toHaveBeenCalled();
@@ -493,7 +473,7 @@ describe("HoldemTableUi", () => {
   it("releases only the internally created player and only once", () => {
     const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
     onTestFinished(() => dispose.mockRestore());
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const borrowed = mountTable(sound);
     borrowed.ui.dispose();
     expect(sound.dispose).not.toHaveBeenCalled();
@@ -705,6 +685,20 @@ describe("HoldemTableUi", () => {
       [{ type: "raise", amount: 240 }],
       [{ type: "raise", amount: 940 }],
     ]);
+  });
+
+  it("keeps shortcuts bound to the current buttons without their styling classes", () => {
+    const { ui, button, onAction, onNextHand } = mountTable();
+    ui.render(facingBet, raising);
+    button("action-call").className = "";
+    expect(press("c")).toBe(true);
+    expect(onAction).toHaveBeenCalledWith({ type: "call" });
+
+    ui.render(finished, raising);
+    button("next-hand").className = "";
+    expect(press("c")).toBe(false);
+    expect(press("Enter")).toBe(true);
+    expect(onNextHand).toHaveBeenCalledOnce();
   });
 
   it("routes shortcuts to enabled decisions on the current turn", () => {

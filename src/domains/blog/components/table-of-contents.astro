@@ -26,7 +26,7 @@ const { headings, class: className, ...props } = Astro.props;
   <nav>
     <table-of-contents>
       <details class="group">
-        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal tablet:py-2 tablet:focus-visible:-outline-offset-2">
+        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal tablet:py-2 tablet:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
           <h2 class="relative inline-flex items-center text-xs leading-[1.4] font-semibold tracking-[0.08em] text-ink-subtle uppercase tablet:ml-3 tablet:box-border tablet:min-h-[44px] tablet:min-w-28 tablet:rounded-md tablet:border tablet:border-control tablet:py-2 tablet:ps-2 tablet:pe-8 tablet:text-[length:inherit] tablet:font-medium tablet:tracking-[inherit] tablet:text-ink-muted tablet:normal-case tablet:hover:border-current tablet:hover:text-ink">
             {t("blog.tableOfContents")}
             <Icon
@@ -47,13 +47,13 @@ const { headings, class: className, ...props } = Astro.props;
   import { unwrap } from "@imhonglu/toolkit";
 
   class TableOfContents extends HTMLElement {
-    private readonly tabletMedia = matchMedia("(max-width: 79em)");
+    readonly #tabletMedia = matchMedia("(max-width: 79em)");
 
-    private observer?: IntersectionObserver;
-    private isOpen = false;
-    private resizeTimer?: NodeJS.Timeout;
+    #observer?: IntersectionObserver;
+    #isOpen = false;
+    #resizeTimer?: NodeJS.Timeout;
 
-    private el = {
+    #el = {
       summary: unwrap(this.querySelector("summary")),
       details: unwrap(this.querySelector("details")),
       mobileLabel: unwrap(this.querySelector(".mobile-label")),
@@ -62,145 +62,142 @@ const { headings, class: className, ...props } = Astro.props;
     };
 
     connectedCallback() {
-      this.observe();
-      this.el.details.addEventListener("toggle", this.handleToggle);
-      window.addEventListener("click", this.handleClick);
-      window.addEventListener("resize", this.handleWindowResize);
-      window.addEventListener("keydown", this.handleKeyDown);
+      this.#observe();
+      this.#el.details.addEventListener("toggle", this.#handleToggle);
+      window.addEventListener("click", this.#handleClick);
+      window.addEventListener("resize", this.#handleWindowResize);
+      window.addEventListener("keydown", this.#handleKeyDown);
 
-      if (!this.isTablet) {
-        this.toggleDetails(true);
+      if (!this.#isTablet) {
+        this.#toggleDetails(true);
       }
     }
 
     disconnectedCallback() {
-      clearTimeout(this.resizeTimer);
-      this.unobserve();
-      this.el.details.removeEventListener("toggle", this.handleToggle);
-      window.removeEventListener("click", this.handleClick);
-      window.removeEventListener("resize", this.handleWindowResize);
-      window.removeEventListener("keydown", this.handleKeyDown);
+      clearTimeout(this.#resizeTimer);
+      this.#unobserve();
+      this.#el.details.removeEventListener("toggle", this.#handleToggle);
+      window.removeEventListener("click", this.#handleClick);
+      window.removeEventListener("resize", this.#handleWindowResize);
+      window.removeEventListener("keydown", this.#handleKeyDown);
     }
 
-    private observe() {
-      if (this.observer) {
+    #observe() {
+      if (this.#observer) {
         return;
       }
 
-      this.observer = new IntersectionObserver(this.handleIntersection.bind(this), {
-        rootMargin: this.rootMargin,
+      this.#observer = new IntersectionObserver(this.#handleIntersection.bind(this), {
+        rootMargin: this.#rootMargin,
       });
 
-      for (const heading of this.el.headings) {
-        this.observer.observe(heading);
+      for (const heading of this.#el.headings) {
+        this.#observer.observe(heading);
       }
     }
 
-    private unobserve() {
-      if (!this.observer) {
+    #unobserve() {
+      if (!this.#observer) {
         return;
       }
-      this.observer.disconnect();
-      this.observer = undefined;
+      this.#observer.disconnect();
+      this.#observer = undefined;
     }
 
-    private toggleDetails(condition?: boolean) {
+    #toggleDetails(condition?: boolean) {
       if (condition === undefined) {
-        this.el.details.open = !this.el.details.open;
+        this.#el.details.open = !this.#el.details.open;
         return;
       }
-      if (condition === this.el.details.open) {
+      if (condition === this.#el.details.open) {
         return;
       }
-      this.el.details.open = condition;
+      this.#el.details.open = condition;
     }
 
-    private readonly handleKeyDown = (event: KeyboardEvent) => {
+    readonly #handleKeyDown = (event: KeyboardEvent) => {
       if (!event.key.startsWith("Esc")) {
         return;
       }
-      this.toggleDetails(false);
+      this.#toggleDetails(false);
     };
 
-    private readonly handleClick = (event: Event) => {
+    readonly #handleClick = (event: Event) => {
       const { target } = event;
 
-      if (!this.isTablet || !(target instanceof Node)) {
+      if (!this.#isTablet || !(target instanceof Node)) {
         return;
       }
 
-      // Skip setting to false for summary element as it handles toggle behavior natively
-      if (!this.el.summary.contains(target)) {
-        this.toggleDetails(false);
+      // summary를 클릭하면 브라우저가 직접 details를 여닫습니다.
+      if (!this.#el.summary.contains(target)) {
+        this.#toggleDetails(false);
       }
 
       if (!(target instanceof HTMLAnchorElement)) {
         return;
       }
 
-      const heading = this.el.headings.find(
+      const heading = this.#el.headings.find(
         (heading) => encodeURIComponent(heading.id) === target.hash.slice(1),
       );
 
       if (heading) {
-        this.setActiveHeading(heading);
+        this.#setActiveHeading(heading);
       }
     };
 
-    private readonly handleToggle = () => {
-      if (!this.isTablet) {
+    readonly #handleToggle = () => {
+      if (!this.#isTablet) {
         return;
       }
 
-      // Store the open/closed state of TOC in mobile view
-      // This state will be used to restore the TOC state when window is resized
-      this.isOpen = this.el.details.open;
+      // 데스크톱에서 자동으로 열린 상태가 태블릿에서의 선택을 덮어쓰지 않도록 합니다.
+      this.#isOpen = this.#el.details.open;
     };
 
-    private readonly handleWindowResize = () => {
-      // Temporarily remove and recreate the IntersectionObserver
-      // This is necessary to recalculate rootMargin based on the new viewport dimensions
-      this.unobserve();
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = setTimeout(() => {
-        this.observe();
+    readonly #handleWindowResize = () => {
+      // rootMargin은 관찰자를 생성한 뒤 변경할 수 없습니다.
+      this.#unobserve();
+      clearTimeout(this.#resizeTimer);
+      this.#resizeTimer = setTimeout(() => {
+        this.#observe();
       }, 200);
 
-      // if switch to desktop view, open the TOC
-      this.toggleDetails(this.isTablet ? this.isOpen : true);
+      this.#toggleDetails(this.#isTablet ? this.#isOpen : true);
     };
 
-    private handleIntersection(entries: IntersectionObserverEntry[]) {
+    #handleIntersection(entries: IntersectionObserverEntry[]) {
       for (const { isIntersecting, target } of entries) {
         if (!isIntersecting) {
           continue;
         }
 
-        this.setActiveHeading(target);
+        this.#setActiveHeading(target);
       }
     }
 
-    private setActiveHeading(target: Element) {
+    #setActiveHeading(target: Element) {
       const targetHash = `#${encodeURIComponent(target.id)}`;
-      const link = this.el.anchors.find((anchor) => anchor.hash === targetHash);
+      const link = this.#el.anchors.find((anchor) => anchor.hash === targetHash);
 
       if (!link) {
         return;
       }
 
-      for (const anchor of this.el.anchors) {
+      for (const anchor of this.#el.anchors) {
         anchor.removeAttribute("aria-current");
       }
       link.setAttribute("aria-current", "true");
-      this.el.mobileLabel.textContent = target.tagName === "H1" ? target.id : target.textContent;
+      this.#el.mobileLabel.textContent = target.tagName === "H1" ? target.id : target.textContent;
     }
 
-    private get isTablet(): boolean {
-      return this.tabletMedia.matches;
+    get #isTablet(): boolean {
+      return this.#tabletMedia.matches;
     }
 
-    private get rootMargin(): `-${number}px 0% ${number}%` {
-      const top = this.isTablet ? this.el.summary.getBoundingClientRect().height : 0;
+    get #rootMargin(): `-${number}px 0% ${number}%` {
+      const top = this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0;
 
       return `-${top}px 0% -85%`;
     }

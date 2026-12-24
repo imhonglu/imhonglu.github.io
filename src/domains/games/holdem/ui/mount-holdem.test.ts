@@ -2,10 +2,10 @@
 // cspell:words allin
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
 import { HOLDEM_STORAGE_KEYS } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
+import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { HoldemEvent } from "../types/observability.ts";
 import { HoldemP2pController } from "./holdem-p2p-controller.ts";
@@ -14,24 +14,6 @@ import type { HoldemMountOptions } from "./mount-holdem.ts";
 import { mountHoldem } from "./mount-holdem.ts";
 
 const botDelayMs = 100;
-
-function mockSound() {
-  return {
-    isMuted: vi.fn<HoldemSoundPlayer["isMuted"]>(() => false),
-    setMuted: vi.fn<HoldemSoundPlayer["setMuted"]>(),
-    cancelPending: vi.fn<HoldemSoundPlayer["cancelPending"]>(),
-    unlock: vi.fn<HoldemSoundPlayer["unlock"]>(),
-    playShuffle: vi.fn<HoldemSoundPlayer["playShuffle"]>(),
-    playDeal: vi.fn<HoldemSoundPlayer["playDeal"]>(),
-    playCheck: vi.fn<HoldemSoundPlayer["playCheck"]>(),
-    playFold: vi.fn<HoldemSoundPlayer["playFold"]>(),
-    playChips: vi.fn<HoldemSoundPlayer["playChips"]>(),
-    playTurnCue: vi.fn<HoldemSoundPlayer["playTurnCue"]>(),
-    playShowdown: vi.fn<HoldemSoundPlayer["playShowdown"]>(),
-    playUiClick: vi.fn<HoldemSoundPlayer["playUiClick"]>(),
-    dispose: vi.fn<HoldemSoundPlayer["dispose"]>(),
-  } satisfies HoldemSoundPlayer;
-}
 
 /** Restore just the preferences changed by the test. */
 function isolatePreferences() {
@@ -68,12 +50,14 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
 
   function click(selector: string) {
     const button = container.querySelector(selector);
-    if (button instanceof HTMLButtonElement) {
-      button.click();
-      return;
+    if (!(button instanceof HTMLButtonElement)) {
+      throw new Error(`Missing button ${selector}`);
+    }
+    if (button.disabled) {
+      throw new Error(`Disabled button ${selector}`);
     }
 
-    throw new Error(`Missing button ${selector}`);
+    button.click();
   }
 
   async function startHostMatch() {
@@ -221,7 +205,7 @@ describe("mountHoldem", () => {
   });
 
   it.each(["new-match", "seat-count-4"])("deals again on %s before the first action", (control) => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const { container, click } = mountTable({ sound });
     const firstCard = container.querySelector(".holdem-player .holdem-card--dealt");
     expect(firstCard).not.toBeNull();
@@ -235,7 +219,7 @@ describe("mountHoldem", () => {
   });
 
   it.each(["solo", "host"])("continues %s turns after playback throws", async (mode) => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const fail = () => {
       throw new Error("Playback failed");
     };
@@ -332,7 +316,7 @@ describe("mountHoldem", () => {
   });
 
   it("restores a solo showdown after a host game without replaying the board or result", async () => {
-    const sound = mockSound();
+    const sound = createSoundPlayer();
     const hub = new MockP2pHub();
     const { container, click, events, startHostMatch } = mountTable({
       sound,

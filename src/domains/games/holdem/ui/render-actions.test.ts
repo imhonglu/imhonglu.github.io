@@ -1,0 +1,212 @@
+// @vitest-environment happy-dom
+// cspell:words allin
+import { describe, expect, it, onTestFinished } from "vitest";
+
+import { applyAction } from "../engine/apply-action.ts";
+import { createMatch } from "../engine/create-match.ts";
+import { getLegalActions } from "../engine/get-legal-actions.ts";
+import { projectTableView } from "../engine/project-table-view.ts";
+import type { PlayerAction } from "../types/game.ts";
+import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { renderActions } from "./render-actions.ts";
+
+const match = createMatch(
+  [
+    { id: "A", name: "Alice", kind: "human" },
+    { id: "B", name: "Bob", kind: "human" },
+  ],
+  { startingStack: 1000, smallBlind: 10, bigBlind: 20 },
+  () => 0.5,
+);
+const opening = projectTableView(match, "A");
+const raising = getLegalActions(match);
+
+/** Keeps each turn detached from the document and records decisions separately from sizing. */
+function renderTurn(view = opening, legal = raising) {
+  const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+  const decisions: PlayerAction[] = [];
+  let presetCount = 0;
+  const { element, shortcuts } = renderActions(
+    view,
+    legal,
+    getHoldemLabels("en"),
+    (action) => decisions.push(action),
+    () => {
+      presetCount++;
+    },
+    controller.signal,
+  );
+
+  function button(name: string) {
+    const control = element.querySelector(`button.holdem-${name}[data-testid="holdem-${name}"]`);
+    if (!(control instanceof HTMLButtonElement)) {
+      throw new Error(`Missing button ${name}`);
+    }
+    return control;
+  }
+
+  function slider() {
+    const input = element.querySelector('input.holdem-slider[type="range"]');
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error("Missing sizing slider");
+    }
+    return input;
+  }
+
+  return {
+    controller,
+    element,
+    shortcuts,
+    button,
+    slider,
+    decisions,
+    get presetCount() {
+      return presetCount;
+    },
+  };
+}
+
+describe("renderActions", () => {
+  it("maps fold, call and raise to the rendered buttons and leaves all-in click-only", () => {
+    const { button, shortcuts, decisions, element } = renderTurn();
+
+    expect(shortcuts.f).toBe(button("action-fold"));
+    expect(shortcuts.c).toBe(button("action-call"));
+    expect(shortcuts.r).toBe(button("action-bet"));
+    expect(shortcuts.c?.textContent).toBe("Call 10");
+    expect(shortcuts.r?.textContent).toBe("Raise to 40");
+    expect(element.querySelectorAll(".holdem-buttons button")).toHaveLength(4);
+    shortcuts.f?.click();
+    shortcuts.c?.click();
+    shortcuts.r?.click();
+    button("action-allin").click();
+    expect(decisions).toEqual([
+      { type: "fold" },
+      { type: "call" },
+      { type: "raise", amount: 40 },
+      { type: "all-in" },
+    ]);
+  });
+
+  it("maps check and bet without fold and submits the slider's current total", () => {
+    const flop = applyAction(applyAction(match, { type: "call" }), { type: "check" });
+    const { button, slider, shortcuts, decisions, element } = renderTurn(
+      projectTableView(flop, "B"),
+      getLegalActions(flop),
+    );
+
+    expect(shortcuts.f).toBeUndefined();
+    expect(element.querySelector(".holdem-action-fold, .holdem-action-call")).toBeNull();
+    expect(shortcuts.c).toBe(button("action-check"));
+    expect(shortcuts.r).toBe(button("action-bet"));
+    shortcuts.c?.click();
+    const input = slider();
+    expect(input.getAttribute("aria-label")).toBe("Bet");
+    expect(input.min).toBe("20");
+    expect(input.max).toBe("980");
+    expect(shortcuts.r?.textContent).toBe("Bet 20");
+    input.value = "75";
+    input.dispatchEvent(new Event("input"));
+    expect(shortcuts.r?.textContent).toBe("Bet 75");
+    shortcuts.r?.click();
+    expect(decisions).toEqual([{ type: "check" }, { type: "bet", amount: 75 }]);
+  });
+
+  it("omits sizing, all-in and the raise shortcut when betting cannot reopen", () => {
+    const { element, button, shortcuts } = renderTurn(opening, {
+      ...raising,
+      canRaise: false,
+      canAllIn: false,
+      minBetTo: 0,
+    });
+
+    expect(
+      element.querySelector(".holdem-sizing, .holdem-action-allin, .holdem-action-bet"),
+    ).toBeNull();
+    expect(element.querySelectorAll("button")).toHaveLength(2);
+    expect(shortcuts.f).toBe(button("action-fold"));
+    expect(shortcuts.c).toBe(button("action-call"));
+    expect(shortcuts.r).toBeUndefined();
+  });
+
+  it("offers no buttons or shortcuts without legal actions", () => {
+    const { element, shortcuts } = renderTurn(opening, getLegalActions(match, "B"));
+
+    expect(element.querySelector("button, input")).toBeNull();
+    expect(shortcuts).toEqual({});
+  });
+
+  it("rounds half the pot after calling and adds the current bet to each pot preset", () => {
+    const turn = renderTurn({ ...opening, pot: 101 });
+    const input = turn.slider();
+    expect(input.getAttribute("aria-label")).toBe("Raise to");
+    for (const [name, label, total] of [
+      ["quick-half", "1/2", 76],
+      ["quick-pot", "Pot", 131],
+      ["quick-max", "Max", 1000],
+    ] satisfies [string, string, number][]) {
+      const preset = turn.button(name);
+      expect(preset.textContent).toBe(label);
+      preset.click();
+      expect(input.valueAsNumber).toBe(total);
+      expect(turn.shortcuts.r?.textContent).toBe(`Raise to ${total}`);
+    }
+    expect(turn.presetCount).toBe(3);
+    expect(turn.decisions).toEqual([]);
+    turn.shortcuts.r?.click();
+    expect(turn.decisions).toEqual([{ type: "raise", amount: 1000 }]);
+  });
+
+  it("keeps the raise label and submitted amount within the slider limits", () => {
+    const turn = renderTurn();
+    const input = turn.slider();
+    for (const [value, total] of [
+      [1001, 1000],
+      [39, 40],
+    ]) {
+      input.value = String(value);
+      input.dispatchEvent(new Event("input"));
+      expect(turn.shortcuts.r?.textContent).toBe(`Raise to ${total}`);
+      turn.shortcuts.r?.click();
+    }
+    expect(turn.decisions).toEqual([
+      { type: "raise", amount: 1000 },
+      { type: "raise", amount: 40 },
+    ]);
+    expect(turn.presetCount).toBe(0);
+  });
+
+  it("clamps presets to both legal limits before submitting", () => {
+    const turn = renderTurn({ ...opening, pot: 101 }, { ...raising, minBetTo: 80, maxBetTo: 120 });
+    const input = turn.slider();
+    turn.button("quick-pot").click();
+    expect(input.valueAsNumber).toBe(120);
+    expect(turn.shortcuts.r?.textContent).toBe("Raise to 120");
+    turn.shortcuts.r?.click();
+    turn.button("quick-half").click();
+    expect(input.valueAsNumber).toBe(80);
+    expect(turn.shortcuts.r?.textContent).toBe("Raise to 80");
+    turn.shortcuts.r?.click();
+    expect(turn.decisions).toEqual([
+      { type: "raise", amount: 120 },
+      { type: "raise", amount: 80 },
+    ]);
+  });
+
+  it("removes input, preset and decision listeners when the turn is aborted", () => {
+    const turn = renderTurn();
+    const input = turn.slider();
+    turn.controller.abort();
+
+    input.value = "70";
+    input.dispatchEvent(new Event("input"));
+    for (const button of turn.element.querySelectorAll("button")) {
+      button.click();
+    }
+    expect(turn.shortcuts.r?.textContent).toBe("Raise to 40");
+    expect(input.valueAsNumber).toBe(70);
+    expect(turn.presetCount).toBe(0);
+    expect(turn.decisions).toEqual([]);
+  });
+});
