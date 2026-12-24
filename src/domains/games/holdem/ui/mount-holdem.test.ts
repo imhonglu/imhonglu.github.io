@@ -400,12 +400,12 @@ describe("mountHoldem", () => {
     await vi.advanceTimersByTimeAsync(botDelayMs);
     expect(events.at(-1)).toMatchObject({ type: "hand-settled", reason: "showdown" });
     expect(sound.playShowdown).toHaveBeenCalledOnce();
-    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(sound.playDeal).toHaveBeenCalledTimes(7);
     sound.cancelPending.mockClear();
     click(".holdem-mode-p2p");
     expect(sound.cancelPending).toHaveBeenCalled();
     expect(sound.playShowdown).toHaveBeenCalledOnce();
-    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(sound.playDeal).toHaveBeenCalledTimes(7);
     expect(sound.playShuffle).not.toHaveBeenCalled();
     await startHostMatch();
     expect(container.querySelector(".holdem-board .holdem-card")).toBeNull();
@@ -420,7 +420,9 @@ describe("mountHoldem", () => {
     expect(sound.playShuffle).not.toHaveBeenCalled();
     expect(sound.playDeal).not.toHaveBeenCalled();
     expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(5);
-    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+    expect(
+      container.querySelector(".holdem-card--dealt, .holdem-card--reveal, .holdem-street--changed"),
+    ).toBeNull();
     for (const selector of [
       ".holdem-status--settled",
       ".holdem-seat--winner",

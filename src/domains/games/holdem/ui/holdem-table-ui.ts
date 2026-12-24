@@ -106,6 +106,8 @@ export interface HoldemTableRenderOptions {
 const neutralTransition: TableTransition = {
   isNewHand: false,
   isSameHand: true,
+  revealedHoleCards: [],
+  revealDurationMs: 0,
   dealtBoardCards: [],
   isAllInRunout: false,
   settlementDelayMs: 0,
@@ -294,6 +296,11 @@ function playTransition(
     case "all-in":
       sound.playChips("all-in");
       break;
+  }
+  for (const { cardDelaysMs } of transition.revealedHoleCards) {
+    for (const delayMs of cardDelaysMs) {
+      sound.playDeal(1, 0, delayMs);
+    }
   }
 
   for (const { delayMs } of transition.dealtBoardCards) {
@@ -914,7 +921,7 @@ export class HoldemTableUi {
 
     if (suppressTransition && result !== null) {
       for (const node of this.#root.querySelectorAll<HTMLElement>(
-        ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
+        ".holdem-seat--winner, .holdem-card--winner, .holdem-card-flip, .holdem-card-front, .holdem-winnings",
       )) {
         node.style.animationName = "none";
       }

@@ -126,10 +126,13 @@ export function renderSeat(
     `holdem-hole ${seatRow} ${isOpponent ? opponentCards : viewerCards}`,
   );
   cards.classList.toggle("opacity-40", seat.hasFolded);
+  const revealed = transition.revealedHoleCards.find(({ seatId }) => seatId === seat.id);
 
   for (let index = 0; index < seat.holeCardCount; index++) {
     const card = seat.holeCards?.[index] ?? null;
     const delayMs = transition.isNewHand ? index * 80 : undefined;
+    const revealDelayMs = isOpponent ? revealed?.cardDelaysMs[index] : undefined;
+    const isRevealed = card !== null && revealDelayMs !== undefined;
     const cardWinner = card !== null && winningCards.has(formatCardCode(card));
     const face = createCardElement(card, {
       isCompact: isOpponent,
@@ -140,10 +143,18 @@ export function renderSeat(
         card !== null &&
         (hint?.hintedCards?.has(formatCardCode(card)) ?? false),
       isDealt: delayMs !== undefined,
+      isRevealed,
     });
 
     if (delayMs !== undefined) {
       face.style.setProperty("--deal-delay", `${delayMs}ms`);
+    }
+    if (isRevealed) {
+      face.style.setProperty("--reveal-delay", `${revealDelayMs}ms`);
+
+      if (transition.revealDurationMs > 0) {
+        face.style.setProperty("--reveal-duration", `${transition.revealDurationMs}ms`);
+      }
     }
 
     if (cardWinner && settlementDelayMs > 0) {

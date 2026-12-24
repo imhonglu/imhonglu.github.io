@@ -197,6 +197,35 @@ function press(key: string, modifiers: KeyboardEventInit = {}) {
   return event.defaultPrevented;
 }
 
+/** Checks both opponent flips in slot order and keeps the viewer's cards still. */
+function expectOpponentFlips(container: HTMLElement, secondDelay: string, duration: string) {
+  const flips = container.querySelectorAll<HTMLElement>(".holdem-opponents .holdem-card--reveal");
+  expect(Array.from(flips, (card) => card.style.getPropertyValue("--reveal-delay"))).toEqual([
+    "0ms",
+    secondDelay,
+  ]);
+  for (const card of flips) {
+    expect(card.style.getPropertyValue("--reveal-duration")).toBe(duration);
+  }
+  expect(container.querySelector(".holdem-player .holdem-card--reveal")).toBeNull();
+}
+
+/** Checks that the status, seat and winning cards settle together. */
+function expectSettlementDelay(container: HTMLElement, delay: string) {
+  for (const selector of [
+    ".holdem-status--settled",
+    ".holdem-seat--winner",
+    ".holdem-hole .holdem-card--winner",
+    ".holdem-board .holdem-card--winner",
+  ]) {
+    const elements = container.querySelectorAll<HTMLElement>(selector);
+    expect(elements.length).toBeGreaterThan(0);
+    for (const element of elements) {
+      expect(element.style.getPropertyValue("--settle-delay")).toBe(delay);
+    }
+  }
+}
+
 describe("HoldemTableUi", () => {
   it("groups the learning tools before speed and sound between the toolbar dividers", () => {
     const { container, button } = mountTable();
@@ -967,35 +996,32 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector(".holdem-tracker-unseen")?.textContent).toBe("45 unseen");
     expect(container.querySelector(".holdem-table--allin")).toBeNull();
     expect(container.querySelector(".holdem-street--changed")).not.toBeNull();
+    expectOpponentFlips(container, "45ms", "220ms");
     const board = container.querySelectorAll<HTMLElement>(".holdem-board .holdem-card--dealt");
     expect(Array.from(board, (card) => card.style.getPropertyValue("--deal-delay"))).toEqual([
-      "0ms",
-      "65ms",
-      "130ms",
-      "360ms",
-      "720ms",
+      "330ms",
+      "395ms",
+      "460ms",
+      "690ms",
+      "1050ms",
     ]);
-    for (const selector of [
-      ".holdem-status--settled",
-      ".holdem-seat--winner",
-      ".holdem-hole .holdem-card--winner",
-      ".holdem-board .holdem-card--winner",
-    ]) {
-      expect(
-        container.querySelector<HTMLElement>(selector)?.style.getPropertyValue("--settle-delay"),
-      ).toBe("900ms");
-    }
+    expectSettlementDelay(container, "1230ms");
     expect(sound.playChips.mock.calls).toEqual([["all-in"], ["call"]]);
     expect(sound.playDeal.mock.calls).toEqual([
       [1, 0, 0],
-      [1, 0, 65],
-      [1, 0, 130],
-      [1, 0, 360],
-      [1, 0, 720],
+      [1, 0, 45],
+      [1, 0, 330],
+      [1, 0, 395],
+      [1, 0, 460],
+      [1, 0, 690],
+      [1, 0, 1050],
     ]);
+    expect(sound.playShowdown.mock.calls).toEqual([[won, 1230]]);
+
     ui.render(showdown, raising);
-    expect(sound.playShowdown.mock.calls).toEqual([[won, 900]]);
-    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(container.querySelector(".holdem-card--reveal")).toBeNull();
+    expect(sound.playShowdown).toHaveBeenCalledOnce();
+    expect(sound.playDeal).toHaveBeenCalledTimes(7);
     expect(
       container
         .querySelector<HTMLElement>(".holdem-status")
@@ -1003,15 +1029,41 @@ describe("HoldemTableUi", () => {
     ).toBe("");
     expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
 
-    expect(press("h")).toBe(true);
-    expect(press("h")).toBe(true);
+    for (const key of ["h", "H"]) {
+      expect(press(key)).toBe(true);
+      expect(container.querySelector(".holdem-card--reveal")).toBeNull();
+      expect(sound.playShowdown).toHaveBeenCalledOnce();
+      expect(sound.playDeal).toHaveBeenCalledTimes(7);
+    }
     expect(container.querySelector(".holdem-card--hinted, .holdem-hand-badge")).toBeNull();
     expect(container.querySelector<HTMLElement>(".holdem-card--winner")?.style.animationName).toBe(
       "none",
     );
     expect(container.querySelector(".holdem-tracker-total")?.textContent).toBe("River complete");
-    expect(sound.playShowdown).toHaveBeenCalledOnce();
-    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+  });
+
+  it("waits for the opponent's flips before settling a river call without another deal", () => {
+    const sound = createSoundPlayer();
+    const { ui, container } = mountTable(sound);
+    const match = createMatch([viewer, opponent], undefined, () => 0.5);
+    let state = applyAction(match, { type: "call" });
+    // The big blind checks preflop, then both players check the flop and turn.
+    for (let index = 0; index < 5; index++) {
+      state = applyAction(state, { type: "check" });
+    }
+    const riverBet = applyAction(state, { type: "bet", amount: 40 });
+    ui.render(projectTableView(riverBet, "A"), raising);
+    expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(5);
+
+    ui.render(projectTableView(applyAction(riverBet, { type: "call" }), "A"), raising);
+    expectOpponentFlips(container, "70ms", "340ms");
+    expect(container.querySelector(".holdem-board .holdem-card--dealt")).toBeNull();
+    expectSettlementDelay(container, "750ms");
+    expect(sound.playDeal.mock.calls).toEqual([
+      [1, 0, 0],
+      [1, 0, 70],
+    ]);
+    expect(sound.playShowdown.mock.calls).toEqual([[false, 750]]);
   });
 
   it("plays a fold and immediate settlement, but never replays an initial result", () => {

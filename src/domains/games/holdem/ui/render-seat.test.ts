@@ -96,6 +96,12 @@ describe("renderSeat", () => {
 
     expect(folded.classList).toContain("opacity-65");
     expect(folded.querySelector(".holdem-hole")?.classList).toContain("opacity-40");
+    const backs = folded.querySelectorAll(".holdem-hole .holdem-card--back");
+    expect(backs).toHaveLength(2);
+    for (const back of backs) {
+      expect(back.childElementCount).toBe(0);
+      expect(back.classList).not.toContain("holdem-card--reveal");
+    }
     expect(winner.classList).toContain("holdem-seat--winner");
     expect(winner.classList).not.toContain("opacity-65");
   });
@@ -363,6 +369,31 @@ describe("renderSeat", () => {
     expect(stack?.classList).toContain("before:outline-current");
     expect(stack?.classList).not.toContain("holdem-stack--changed");
     expect(root.querySelector(".holdem-commitment")?.textContent).toBe("Bet 10");
+  });
+
+  it("flips only the opponent's newly visible cards before lifting the winning hand", () => {
+    const shoved = applyAction(match, { type: "all-in" });
+    const previous = projectTableView(shoved, "A");
+    const view = projectTableView(applyAction(shoved, { type: "call" }), "A");
+    const transition = describeTableTransition(previous, view, normal);
+    const winningCards = new Set(["2s", "3s"]);
+    const opponent = renderSeat(view.seats[1], view, labels, winningCards, transition);
+    const viewer = renderSeat(view.seats[0], view, labels, winningCards, transition);
+
+    expect(previous.seats[1].holeCards).toBeNull();
+    const flips = opponent.querySelectorAll<HTMLElement>(".holdem-hole .holdem-card--reveal");
+    expect(Array.from(flips, (card) => card.style.getPropertyValue("--reveal-delay"))).toEqual([
+      "0ms",
+      "70ms",
+    ]);
+    for (const card of flips) {
+      expect(card.classList).toContain("holdem-card--winner");
+      expect(card.classList).not.toContain("holdem-card--dealt");
+      expect(card.style.getPropertyValue("--reveal-duration")).toBe("340ms");
+      expect(card.style.getPropertyValue("--settle-delay")).toBe("2300ms");
+    }
+    expect(viewer.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(2);
+    expect(viewer.querySelector(".holdem-card--reveal")).toBeNull();
   });
 
   it("delays the winner, payout and winning cards together without dealing again", () => {
