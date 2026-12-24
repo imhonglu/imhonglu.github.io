@@ -8,7 +8,8 @@ export interface CatalogApp {
   readonly id: string;
   readonly kind: AppKind;
   readonly href: string;
-  readonly external?: boolean;
+  /** 외부 링크 여부입니다. 생략하면 내부 링크로 처리합니다. */
+  readonly isExternal?: boolean;
   readonly locales?: readonly Locale[];
   readonly title: Record<Locale, string>;
   readonly summary: Record<Locale, string>;

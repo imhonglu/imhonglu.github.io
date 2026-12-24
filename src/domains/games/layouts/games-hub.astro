@@ -46,10 +46,10 @@ const games = getCatalogApps("game");
             </div>
             <a
               class="shrink-0 py-2 text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current max-md:inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:items-center"
-              href={app.external ? app.href : `/${appLocale}${app.href}`}
+              href={app.isExternal ? app.href : `/${appLocale}${app.href}`}
               data-astro-reload
-              target={app.external ? "_blank" : undefined}
-              rel={app.external ? "noopener noreferrer" : undefined}
+              target={app.isExternal ? "_blank" : undefined}
+              rel={app.isExternal ? "noopener noreferrer" : undefined}
               aria-label={`${t("home.openApp")} ${app.title[locale]}`}
             >
               {t("home.openApp")}

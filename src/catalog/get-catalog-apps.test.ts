@@ -13,7 +13,7 @@ test("앱 목록의 ID는 고유하며 각 앱에는 유효한 링크와 한국�
   for (const app of apps) {
     expect(app.id).toMatch(/\S/);
     const externalHref = expect.stringMatching(/^https:\/\/\S+$/);
-    const expectedHref = app.external ? externalHref : `/${app.id}/`;
+    const expectedHref = app.isExternal ? externalHref : `/${app.id}/`;
     expect(app.href).toEqual(expectedHref);
 
     expect(app.title.ko).toMatch(/\S/);

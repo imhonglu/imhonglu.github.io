@@ -45,7 +45,7 @@ test("returns only published posts for the exact locale, newest first", async ()
 
 test("sorts drafts by creation date when including unpublished posts", async () => {
   const result = await getLocalizedBlogPosts("ko", {
-    includeUnpublished: true,
+    canIncludeUnpublished: true,
     now,
   });
 

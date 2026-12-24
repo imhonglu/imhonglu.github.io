@@ -81,10 +81,10 @@ const games = getCatalogApps("game");
             <li>
               <a
                 class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
-                href={app.external ? app.href : `/${appLocale}${app.href}`}
-                data-astro-reload={app.external ? undefined : true}
-                target={app.external ? "_blank" : undefined}
-                rel={app.external ? "noopener noreferrer" : undefined}
+                href={app.isExternal ? app.href : `/${appLocale}${app.href}`}
+                data-astro-reload={app.isExternal ? undefined : true}
+                target={app.isExternal ? "_blank" : undefined}
+                rel={app.isExternal ? "noopener noreferrer" : undefined}
               >
                 <span class="min-w-0 max-md:flex-1">
                   {app.title[locale]}

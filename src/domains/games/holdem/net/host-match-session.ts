@@ -89,7 +89,7 @@ export class HostMatchSession {
   #statusMessage: string | null = null;
   #error: P2pTransportError | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
-  #pendingStreetBeat = false;
+  #hasPendingStreetBeat = false;
   #closing: Promise<void> | undefined;
 
   /**
@@ -241,7 +241,7 @@ export class HostMatchSession {
     const state = createMatch(this.#seats, this.#config, this.#rng);
     this.#state = state;
     this.#actionSeq++;
-    this.#pendingStreetBeat = false;
+    this.#hasPendingStreetBeat = false;
     this.#statusMessage = null;
     this.#emit({
       ...this.#context(),
@@ -275,7 +275,7 @@ export class HostMatchSession {
     }
     this.#state = startNextHand(state, this.#rng);
     this.#actionSeq++;
-    this.#pendingStreetBeat = false;
+    this.#hasPendingStreetBeat = false;
     this.#statusMessage = null;
     this.#publishTable(this.#state);
     return true;
@@ -288,7 +288,7 @@ export class HostMatchSession {
     }
     this.#cancelTimer();
     this.#state = null;
-    this.#pendingStreetBeat = false;
+    this.#hasPendingStreetBeat = false;
     this.#statusMessage = null;
     this.#publishLobby();
     return true;
@@ -513,7 +513,7 @@ export class HostMatchSession {
     }
 
     this.#cancelTimer();
-    this.#pendingStreetBeat =
+    this.#hasPendingStreetBeat =
       previous !== undefined && previous.street !== state.street && state.street !== "preflop";
     this.#onUpdate(this.getSnapshot());
     for (const seat of seats) {
@@ -542,7 +542,7 @@ export class HostMatchSession {
       state,
       legalActions,
       speed: this.#speed,
-      isNewStreet: this.#pendingStreetBeat,
+      isNewStreet: this.#hasPendingStreetBeat,
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
     });

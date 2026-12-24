@@ -69,7 +69,7 @@ describe("describeTableTransition", () => {
       isAllInRunout: false,
       settlementDelayMs: 0,
       latestAction: null,
-      potChanged: false,
+      hasPotChanged: false,
       changedStackSeatIds: [],
       isViewerTurnStart: true,
       isSettledNow: false,
@@ -85,11 +85,18 @@ describe("describeTableTransition", () => {
     };
 
     expect(
-      describeTableTransition(opening, restarted, normal, { forceNewHand: true }),
+      describeTableTransition(opening, restarted, normal, { isNewHandForced: false }),
+    ).toMatchObject({
+      isNewHand: false,
+      isSameHand: true,
+      hasPotChanged: true,
+    });
+    expect(
+      describeTableTransition(opening, restarted, normal, { isNewHandForced: true }),
     ).toMatchObject({
       isNewHand: true,
       isSameHand: false,
-      potChanged: false,
+      hasPotChanged: false,
       changedStackSeatIds: [],
     });
   });
@@ -109,10 +116,10 @@ describe("describeTableTransition", () => {
       ],
       settlementDelayMs: 1780,
     });
-    expect(describeTableTransition(opening, showdown, normal, { forceNewHand: true })).toEqual(
+    expect(describeTableTransition(opening, showdown, normal, { isNewHandForced: true })).toEqual(
       restored,
     );
-    expect(describeTableTransition(showdown, showdown, normal, { forceNewHand: true })).toEqual(
+    expect(describeTableTransition(showdown, showdown, normal, { isNewHandForced: true })).toEqual(
       restored,
     );
   });
@@ -340,13 +347,13 @@ describe("describeTableTransition", () => {
     expect(describeTableTransition(opening, reordered, normal)).toMatchObject({
       isSameHand: true,
       latestAction: { actorId: "A", action: { type: "call" }, chipsDelta: 10 },
-      potChanged: true,
+      hasPotChanged: true,
       changedStackSeatIds: ["A"],
       isViewerTurnStart: true,
     });
     expect(describeTableTransition(reordered, called, normal)).toMatchObject({
       latestAction: null,
-      potChanged: false,
+      hasPotChanged: false,
       changedStackSeatIds: [],
       isViewerTurnStart: false,
     });

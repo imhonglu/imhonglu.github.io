@@ -142,7 +142,10 @@ describe("mountHoldem", () => {
     expect(first.container.querySelector(".holdem-tracker")).not.toBeNull();
     first.dispose();
 
-    const { container } = mountTable({ initialHintEnabled: true, initialTrackerVisible: false });
+    const { container } = mountTable({
+      isHintInitiallyEnabled: true,
+      isTrackerInitiallyVisible: false,
+    });
     expect(container.querySelector(".holdem-hand-badge")).not.toBeNull();
     expect(container.querySelector(".holdem-tracker")).toBeNull();
   });
@@ -164,12 +167,18 @@ describe("mountHoldem", () => {
     isolatePreferences();
     window.localStorage.setItem(HOLDEM_STORAGE_KEYS.speed, "fast");
     window.localStorage.setItem(HOLDEM_STORAGE_KEYS.muted, "1");
+    window.localStorage.setItem(HOLDEM_STORAGE_KEYS.hint, "1");
+    const sound = createSoundPlayer({ isInitiallyMuted: true });
     const { container, click, events } = mountTable({
       initialSpeed: "slow",
-      initialMuted: false,
+      isInitiallyMuted: false,
+      isHintInitiallyEnabled: false,
+      sound,
       botDelayMs: undefined,
       rng: () => 0.5,
     });
+    expect(sound.isMuted()).toBe(false);
+    expect(container.querySelector(".holdem-hand-badge")).toBeNull();
     expect(container.querySelector(".holdem-sound-toggle")?.textContent).toBe("Sound on");
     click(".holdem-action-allin");
     await vi.advanceTimersByTimeAsync(1400);
@@ -524,18 +533,18 @@ describe("mountHoldem", () => {
   });
 
   it.each([
-    { eventType: "match-started", failP2p: false },
-    { eventType: "session-closed", failP2p: false },
-    { eventType: "session-closed", failP2p: true },
+    { eventType: "match-started", isP2pCleanupErrorInjected: false },
+    { eventType: "session-closed", isP2pCleanupErrorInjected: false },
+    { eventType: "session-closed", isP2pCleanupErrorInjected: true },
   ])(
-    "preserves errors when $eventType and UI cleanup fail (P2P failure: $failP2p)",
-    ({ eventType, failP2p }) => {
+    "preserves errors when $eventType and UI cleanup fail (P2P failure: $isP2pCleanupErrorInjected)",
+    ({ eventType, isP2pCleanupErrorInjected }) => {
       const container = document.createElement("div");
       const p2pError = new Error("Failed to dispose room");
       const sessionError = new Error(`Failed to report ${eventType}`);
       const uiError = new Error("Failed to dispose table");
 
-      if (failP2p) {
+      if (isP2pCleanupErrorInjected) {
         const cleanupRoom = vi.spyOn(HoldemP2pController.prototype, "dispose");
         onTestFinished(() => cleanupRoom.mockRestore());
         cleanupRoom.mockImplementationOnce(function (this: HoldemP2pController) {
@@ -574,7 +583,9 @@ describe("mountHoldem", () => {
 
       expect(container.childElementCount).toBe(0);
       expect(failure?.message).toBe("Failed to dispose Hold'em resources.");
-      const expected = failP2p ? [p2pError, sessionError, uiError] : [sessionError, uiError];
+      const expected = isP2pCleanupErrorInjected
+        ? [p2pError, sessionError, uiError]
+        : [sessionError, uiError];
       expect(failure?.errors).toHaveLength(expected.length);
 
       for (const [index, error] of expected.entries()) {
