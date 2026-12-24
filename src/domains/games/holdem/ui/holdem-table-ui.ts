@@ -7,7 +7,14 @@ import {
   type HoldemSpeed,
 } from "../constants/pacing.ts";
 import { analyzeHandHint } from "../engine/analyze-hand-hint.ts";
-import type { ActionLogEntry, LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
+import type {
+  ActionLogEntry,
+  HandResult,
+  LegalActions,
+  PlayerAction,
+  PublicSeatView,
+  SeatTableView,
+} from "../types/game.ts";
 import type { HandHint } from "../types/hand-hint.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
@@ -31,6 +38,10 @@ export interface HoldemTableUiCallbacks {
   readonly onNextHand: () => void;
   /** Starts a fresh match with the current seat count. */
   readonly onNewMatch: () => void;
+  /** Requests a replay after elimination or match end. Defaults to onNewMatch. */
+  readonly onRematch?: () => void;
+  /** Returns a multiplayer host to the lobby after a match. */
+  readonly onReturnToLobby?: () => void;
   /** Requests a new solo match with the selected number of seats. */
   readonly onSeatCountChange?: (seatCount: 2 | 4 | 6) => void;
   /** Reports a speed selected on the toolbar. */
@@ -69,6 +80,12 @@ export interface HoldemTableRenderOptions {
   readonly canAdvanceHand?: boolean;
   /** @defaultValue `true` */
   readonly canStartNewMatch?: boolean;
+  /** @defaultValue The value of canStartNewMatch. */
+  readonly canRematch?: boolean;
+  /** @defaultValue `false` */
+  readonly canReturnToLobby?: boolean;
+  /** Overrides the dock's waiting message when no player is acting. */
+  readonly waitingMessage?: string | null;
   /** @defaultValue The status derived from the current table view. */
   readonly statusMessage?: string | null;
   /** @defaultValue `true` */
@@ -101,6 +118,7 @@ const toolbarBadge = "rounded-pill bg-panel px-3 py-[0.35rem] max-sm:px-2";
 const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2.5 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink`;
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
+const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
 
 function button(
   name: string,
@@ -147,17 +165,27 @@ function animate(node: HTMLElement, name: string, isActive: boolean) {
   node.classList.toggle(name, isActive);
 }
 
+/** Keeps the winner names and revealed categories consistent across the table and dock. */
+function describeWinners(
+  seats: readonly PublicSeatView[],
+  result: HandResult,
+  labels: HoldemLabels,
+) {
+  return seats
+    .filter(({ id }) => result.winners.includes(id))
+    .map(({ id, name }) => {
+      const hand = result.showdowns.find(({ seatId }) => seatId === id)?.hand;
+      const description = hand ? `${name} (${labels.categories[hand.category]})` : name;
+      return { description, payout: result.payouts[id] };
+    });
+}
+
 /** Distinguishes tied pots from separate wins in a multi-pot showdown. */
 function tableStatus(view: SeatTableView, labels: HoldemLabels) {
   const { result, matchWinnerId, actingSeatId, seats } = view;
   if (result) {
     const split = result.potBreakdown.some(({ winners }) => winners.length > 1);
-    const summaries = seats
-      .filter(({ id }) => result.winners.includes(id))
-      .map(({ id, name }) => {
-        const hand = result.showdowns.find(({ seatId }) => seatId === id)?.hand;
-        return hand ? `${name} (${labels.categories[hand.category]})` : name;
-      });
+    const summaries = describeWinners(seats, result, labels).map(({ description }) => description);
     const title = split ? labels.splitPot : labels.winner;
     const end = matchWinnerId === null ? "" : `${labels.matchOver} / `;
     return `${end}${title} - ${summaries.join(", ")}`;
@@ -320,7 +348,7 @@ export class HoldemTableUi {
   );
   readonly #controls = createElement(
     "div",
-    "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[98px]",
+    "holdem-controls grid max-h-[104px] min-h-[104px] grid-cols-1 grid-rows-[minmax(0,auto)] content-center *:min-h-0 max-sm:max-h-[98px] max-sm:min-h-[98px]",
   );
   readonly #trackerSlot = createElement(
     "div",
@@ -474,9 +502,10 @@ export class HoldemTableUi {
     center.append(summary, this.#pots, this.#board, this.#status);
     this.#table.append(this.#opponents, center, this.#player);
 
+    // Scroll long messages at the padded edge so focus rings fit around the controls.
     const dock = createElement(
       "div",
-      `holdem-action-dock ${panelFrame} ${hideInLobby} bg-elevated px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
+      `holdem-action-dock ${panelFrame} ${hideInLobby} shrink-0 overflow-y-auto bg-elevated px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
     );
     dock.append(this.#controls);
     main.append(this.#table, dock);
@@ -581,7 +610,7 @@ export class HoldemTableUi {
       return;
     }
 
-    const { showSoloControls = true, canStartNewMatch = true, canAdvanceHand = true } = options;
+    const { showSoloControls = true, canStartNewMatch = true } = options;
     const { config, result } = view;
     const labels = this.#labels;
     const lastRender = this.#lastRender;
@@ -727,43 +756,16 @@ export class HoldemTableUi {
       suppressTransition &&
       lastRender?.view === view &&
       lastRender.legalActions === legalActions &&
-      lastRender.options.canAdvanceHand === options.canAdvanceHand
+      lastRender.options.canAdvanceHand === options.canAdvanceHand &&
+      lastRender.options.canRematch === options.canRematch &&
+      lastRender.options.canReturnToLobby === options.canReturnToLobby &&
+      lastRender.options.waitingMessage === options.waitingMessage &&
+      lastRender.options.showSoloControls === options.showSoloControls &&
+      lastRender.options.canStartNewMatch === options.canStartNewMatch
     ) {
       return;
     }
-    this.#turn.abort();
-    this.#turnShortcuts.clear();
-    this.#turn = new AbortController();
-    this.#controls.replaceChildren();
-    const { signal } = this.#turn;
-    if (result && view.matchWinnerId === null && canAdvanceHand) {
-      const nextHand = button(
-        "next-hand",
-        labels.nextHand,
-        () => {
-          this.#playClick();
-          this.#callbacks.onNextHand();
-        },
-        signal,
-        `${holdemButtons.primary} w-full`,
-      );
-      this.#controls.append(nextHand);
-      this.#turnShortcuts.set("n", nextHand);
-      this.#turnShortcuts.set("enter", nextHand);
-    } else if (result === null && view.viewerSeatId && view.viewerSeatId === view.actingSeatId) {
-      const { element, shortcuts }: RenderedActions = renderActions(
-        view,
-        legalActions,
-        labels,
-        (action) => this.#callbacks.onAction(action),
-        this.#playClick,
-        signal,
-      );
-      this.#controls.append(element);
-      for (const [key, control] of Object.entries(shortcuts)) {
-        this.#turnShortcuts.set(key, control);
-      }
-    }
+    this.#renderControls(view, viewerSeat, legalActions, options);
 
     if (previous !== null && suppressTransition === false) {
       this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
@@ -784,6 +786,218 @@ export class HoldemTableUi {
     if (this.#ownsSound) {
       this.#trySound(() => this.#sound.dispose());
     }
+  }
+
+  /** Retires the previous turn's controls and shortcuts together. */
+  #renderControls(
+    view: SeatTableView,
+    viewerSeat: PublicSeatView | undefined,
+    legalActions: LegalActions,
+    options: HoldemTableRenderOptions,
+  ) {
+    this.#turn.abort();
+    this.#turnShortcuts.clear();
+    this.#turn = new AbortController();
+    this.#controls.replaceChildren();
+    if (view.viewerSeatId === null) {
+      return;
+    }
+
+    const { result, matchWinnerId, seats, actingSeatId } = view;
+    if (result) {
+      const dock =
+        matchWinnerId === null
+          ? this.#settledDock(seats, result, viewerSeat, options)
+          : this.#matchOverDock(view, matchWinnerId, options);
+      this.#controls.append(dock);
+      return;
+    }
+
+    const labels = this.#labels;
+    const { signal } = this.#turn;
+    if (view.viewerSeatId === actingSeatId) {
+      const { element, shortcuts }: RenderedActions = renderActions(
+        view,
+        legalActions,
+        labels,
+        (action) => this.#callbacks.onAction(action),
+        this.#playClick,
+        signal,
+      );
+      this.#controls.append(element);
+      for (const [key, control] of Object.entries(shortcuts)) {
+        this.#turnShortcuts.set(key, control);
+      }
+      return;
+    }
+
+    const { showSoloControls = true, canStartNewMatch = true, waitingMessage } = options;
+    const actor = seats.find(({ id }) => id === actingSeatId);
+    const status = createElement(
+      "div",
+      `${dockStatus} flex flex-wrap items-center justify-center gap-2`,
+      "",
+      "dock-status",
+    );
+    if (viewerSeat?.stack === 0 && viewerSeat.isSittingOut) {
+      status.textContent = `${labels.eliminatedNotice} (${labels.spectating}${actor ? ` - ${actor.name}` : ""})`;
+      if (showSoloControls && canStartNewMatch) {
+        status.append(this.#rematchButton(labels.playAgain, holdemButtons.secondary));
+      }
+    } else if (viewerSeat?.hasFolded) {
+      status.textContent = `${labels.foldedSpectating}${actor ? ` (${labels.waitingForActor}: ${actor.name})` : ""}`;
+    } else {
+      status.textContent = actor
+        ? `${labels.waitingForActor}: ${actor.name}`
+        : (waitingMessage ?? "");
+    }
+    this.#controls.append(status);
+  }
+
+  /** Shows match results with the replay and lobby actions available to this viewer. */
+  #matchOverDock(view: SeatTableView, matchWinnerId: string, options: HoldemTableRenderOptions) {
+    const { seats } = view;
+    const {
+      showSoloControls = true,
+      canRematch = options.canStartNewMatch ?? true,
+      canReturnToLobby = false,
+      waitingMessage,
+    } = options;
+    const labels = this.#labels;
+    const { signal } = this.#turn;
+    const dock = createElement("div", "holdem-match-over grid grid-cols-1 gap-2");
+    const won = matchWinnerId === view.viewerSeatId;
+    const winnerName = seats.find(({ id }) => id === matchWinnerId)?.name ?? matchWinnerId;
+    const title = won ? labels.matchVictory : `${winnerName}${labels.wonMatchSuffix}`;
+    const summary = createElement(
+      "p",
+      `holdem-match-summary text-center text-sm leading-snug font-semibold ${won ? "text-positive" : "text-ink"}`,
+      `${title} (${view.handNumber}${labels.handsPlayedSuffix})`,
+      "match-summary",
+    );
+    const row = createElement("div", "flex flex-wrap items-center justify-center gap-2");
+    if (canRematch) {
+      const rematch = this.#rematchButton(
+        showSoloControls ? labels.playAgain : labels.rematch,
+        `${holdemButtons.primary} flex-1`,
+      );
+      row.append(rematch);
+      this.#bindNextShortcuts(rematch);
+    }
+    const { onReturnToLobby } = this.#callbacks;
+    if (canReturnToLobby && onReturnToLobby) {
+      row.append(
+        button(
+          "match-lobby",
+          labels.p2p.returnToLobby,
+          () => {
+            this.#playClick();
+            onReturnToLobby();
+          },
+          signal,
+          `${holdemButtons.secondary} flex-1`,
+        ),
+      );
+    }
+    if (!canRematch && !canReturnToLobby) {
+      row.append(
+        createElement(
+          "p",
+          dockStatus,
+          waitingMessage ?? labels.p2p.waitingForRematch,
+          "dock-status",
+        ),
+      );
+    }
+    dock.append(summary, row);
+    return dock;
+  }
+
+  /** Keeps next-hand shortcuts available even when solo elimination offers an immediate replay. */
+  #settledDock(
+    seats: readonly PublicSeatView[],
+    result: HandResult,
+    viewerSeat: PublicSeatView | undefined,
+    options: HoldemTableRenderOptions,
+  ) {
+    const {
+      showSoloControls = true,
+      canAdvanceHand = true,
+      canStartNewMatch = true,
+      waitingMessage,
+    } = options;
+    const labels = this.#labels;
+    const { signal } = this.#turn;
+    const dock = createElement("div", "holdem-settled-dock grid grid-cols-1 gap-2");
+    const winners = describeWinners(seats, result, labels);
+    const summary =
+      result.reason === "fold"
+        ? `${winners.map(({ description }) => description).join(", ")} - ${labels.wonByFold} (+${result.potAwarded})`
+        : winners.map(({ description, payout }) => `${description} +${payout}`).join(", ");
+    const eliminated = showSoloControls && viewerSeat?.stack === 0;
+    const message = eliminated ? `${labels.eliminatedNotice} ${summary}` : summary;
+    const handSummary = createElement(
+      "p",
+      "holdem-hand-summary truncate text-center text-xs/[1.4] text-ink-muted",
+      message,
+      "hand-summary",
+    );
+    handSummary.title = message;
+    dock.append(handSummary);
+    if (!canAdvanceHand) {
+      dock.append(
+        createElement(
+          "p",
+          dockStatus,
+          waitingMessage ?? labels.p2p.waitingForNextHand,
+          "dock-status",
+        ),
+      );
+      return dock;
+    }
+
+    const canReplay = eliminated && canStartNewMatch;
+    const nextHand = button(
+      "next-hand",
+      labels.nextHand,
+      () => {
+        this.#playClick();
+        this.#callbacks.onNextHand();
+      },
+      signal,
+      canReplay ? `${holdemButtons.secondary} flex-1` : `${holdemButtons.primary} w-full`,
+    );
+    if (canReplay) {
+      const row = createElement("div", "flex flex-wrap items-center gap-2");
+      row.append(
+        this.#rematchButton(labels.playAgain, `${holdemButtons.primary} flex-1`),
+        nextHand,
+      );
+      dock.append(row);
+    } else {
+      dock.append(nextHand);
+    }
+    this.#bindNextShortcuts(nextHand);
+    return dock;
+  }
+
+  #rematchButton(label: string, classes: string) {
+    return button(
+      "rematch",
+      label,
+      () => {
+        this.#playClick();
+        (this.#callbacks.onRematch ?? this.#callbacks.onNewMatch)();
+      },
+      this.#turn.signal,
+      classes,
+    );
+  }
+
+  /** Advances to the next hand until the match ends, then offers a replay. */
+  #bindNextShortcuts(control: HTMLButtonElement) {
+    this.#turnShortcuts.set("n", control);
+    this.#turnShortcuts.set("enter", control);
   }
 
   /** Keeps optional playback failures from interrupting input or session updates. */

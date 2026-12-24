@@ -51,7 +51,7 @@ function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {
 
 /** Uses the real wire protocol with synchronous peers and a rank-ordered deck. */
 function openRoom(
-  options: Pick<HostSessionOptions, "config" | "botDelayMs" | "speed" | "onEvent"> = {},
+  options: Pick<HostSessionOptions, "config" | "botDelayMs" | "speed" | "onEvent" | "rng"> = {},
 ) {
   const hub = new MockP2pHub("TEST");
   const transport = hub.connect("host");
@@ -96,6 +96,30 @@ function openRoom(
   }
 
   return { session, hub, transport, events, updates, join, send, received };
+}
+
+/** The guest wins the second hand's all-in after the third seat leaves. */
+function finishMatch() {
+  const room = openRoom({ config: { startingStack: 100 }, rng: () => 0.25 });
+  const { session, join, hub, send } = room;
+  join("a");
+  join("b");
+  session.startMatch();
+  session.submitAction({ type: "fold" });
+  hub.disconnect("b");
+  expect(session.nextHand()).toBe(true);
+  send("a", { type: "action", handNumber: 2, actionSeq: 4, action: { type: "all-in" } });
+  expect(session.submitAction({ type: "call" })).toBe(true);
+  expect(session.getSnapshot().view?.matchWinnerId).toBe("a");
+  return room;
+}
+
+function expectRematchRejected({ session, events, updates, hub }: ReturnType<typeof openRoom>) {
+  const before = session.getSnapshot();
+  const counts = [events.length, updates.length, hub.packets.length];
+  expect(session.rematch()).toBe(false);
+  expect(session.getSnapshot()).toEqual(before);
+  expect([events.length, updates.length, hub.packets.length]).toEqual(counts);
 }
 
 /** Starts heads-up with a controlled clock for bot timing assertions. */
@@ -213,6 +237,52 @@ describe("HostMatchSession", () => {
       });
     }
     await session.close();
+  });
+
+  it("rejects a rematch in the lobby and during play", () => {
+    const room = openRoom();
+    room.join("a");
+    expectRematchRejected(room);
+    expect(room.session.startMatch()).toBe(true);
+    expectRematchRejected(room);
+  });
+
+  it("rejects a rematch when only the host remains after settlement", () => {
+    const room = openRoom();
+    room.join("a");
+    room.session.startMatch();
+    room.hub.disconnect("a");
+    expect(room.session.getSnapshot().view?.matchWinnerId).toBe("host");
+    expectRematchRejected(room);
+  });
+
+  it("rejects a rematch after closing a finished match", async () => {
+    const room = finishMatch();
+    await room.session.close();
+    expect(room.session.getSnapshot().lobby.seats).toHaveLength(2);
+    expectRematchRejected(room);
+  });
+
+  it("deals again with fresh stacks for connected seats and advances the guest action sequence", () => {
+    const { session, events, updates, received } = finishMatch();
+    expect(received("a").at(-1)).toMatchObject({ type: "table-state", actionSeq: 6 });
+    const eventCount = events.length;
+
+    expect(session.rematch()).toBe(true);
+    expect(events.slice(eventCount)).toMatchObject([
+      { type: "match-started", handNumber: 1, seatCount: 2 },
+    ]);
+    const view = {
+      handNumber: 1,
+      matchWinnerId: null,
+      result: null,
+      seats: [
+        { id: "host", stack: 90, totalBet: 10 },
+        { id: "a", stack: 80, totalBet: 20 },
+      ],
+    };
+    expect(updates.at(-1)).toMatchObject({ view, statusMessage: null });
+    expect(received("a").at(-1)).toMatchObject({ type: "table-state", actionSeq: 7, view });
   });
 
   it("delivers the same main pot and side pot after three unequal all-ins", () => {

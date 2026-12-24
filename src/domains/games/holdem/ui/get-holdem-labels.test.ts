@@ -12,6 +12,37 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels().locale).toBe("en");
   });
 
+  it("localizes match results, rematches and action dock states", () => {
+    expect(getHoldemLabels("en")).toMatchObject({
+      p2p: { waitingForRematch: "Waiting for host to start a rematch or return to lobby..." },
+      playAgain: "Play Again",
+      rematch: "Rematch",
+      eliminated: "Eliminated",
+      matchVictory: "You won the match!",
+      wonMatchSuffix: " wins",
+      handsPlayedSuffix: " hands",
+      eliminatedNotice: "You are out of chips.",
+      spectating: "Spectating",
+      waitingForActor: "Waiting for",
+      foldedSpectating: "Folded this hand - watching the rest of the hand.",
+      wonByFold: "Won uncontested",
+    });
+    expect(getHoldemLabels("ko")).toMatchObject({
+      p2p: { waitingForRematch: "호스트가 재경기 또는 로비 복귀를 준비 중입니다..." },
+      playAgain: "다시 하기",
+      rematch: "재경기",
+      eliminated: "탈락",
+      matchVictory: "매치 우승!",
+      wonMatchSuffix: " 우승",
+      handsPlayedSuffix: "핸드",
+      eliminatedNotice: "칩을 모두 소진해 탈락했습니다.",
+      spectating: "관전 중",
+      waitingForActor: "차례 대기",
+      foldedSpectating: "이번 핸드에서 폴드했습니다 - 진행을 지켜보는 중입니다.",
+      wonByFold: "상대 폴드 승",
+    });
+  });
+
   it("localizes pacing, sound, thinking and shortcuts in both languages", () => {
     expect(getHoldemLabels("en")).toMatchObject({
       speed: "Speed",

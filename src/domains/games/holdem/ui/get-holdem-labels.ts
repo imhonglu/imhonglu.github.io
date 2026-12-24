@@ -34,6 +34,7 @@ export interface HoldemP2pLabels {
   readonly needMorePlayers: string;
   readonly waitingForHost: string;
   readonly waitingForNextHand: string;
+  readonly waitingForRematch: string;
   readonly connecting: string;
   readonly searchingHost: string;
   readonly leaveRoom: string;
@@ -96,6 +97,17 @@ export interface HoldemLabels {
   readonly soundOff: string;
   readonly newMatch: string;
   readonly nextHand: string;
+  readonly playAgain: string;
+  readonly rematch: string;
+  readonly eliminated: string;
+  readonly matchVictory: string;
+  readonly wonMatchSuffix: string;
+  readonly handsPlayedSuffix: string;
+  readonly eliminatedNotice: string;
+  readonly spectating: string;
+  readonly waitingForActor: string;
+  readonly foldedSpectating: string;
+  readonly wonByFold: string;
   readonly hand: string;
   readonly blinds: string;
   readonly stack: string;
@@ -178,6 +190,7 @@ const labels = {
       needMorePlayers: "At least 2 players are needed to start.",
       waitingForHost: "Waiting for host to start the match...",
       waitingForNextHand: "Waiting for host to deal next hand...",
+      waitingForRematch: "Waiting for host to start a rematch or return to lobby...",
       connecting: "Connecting to room...",
       searchingHost: "Connected to room. Waiting for host...",
       leaveRoom: "Leave Room",
@@ -235,6 +248,17 @@ const labels = {
     soundOff: "Muted",
     newMatch: "New Match",
     nextHand: "Next Hand",
+    playAgain: "Play Again",
+    rematch: "Rematch",
+    eliminated: "Eliminated",
+    matchVictory: "You won the match!",
+    wonMatchSuffix: " wins",
+    handsPlayedSuffix: " hands",
+    eliminatedNotice: "You are out of chips.",
+    spectating: "Spectating",
+    waitingForActor: "Waiting for",
+    foldedSpectating: "Folded this hand - watching the rest of the hand.",
+    wonByFold: "Won uncontested",
     hand: "Hand",
     blinds: "Blinds",
     stack: "Stack",
@@ -304,6 +328,7 @@ const labels = {
       needMorePlayers: "시작하려면 최소 2명이 필요합니다.",
       waitingForHost: "호스트가 매치를 시작할 때까지 기다리는 중...",
       waitingForNextHand: "호스트가 다음 핸드를 시작할 때까지 기다리는 중...",
+      waitingForRematch: "호스트가 재경기 또는 로비 복귀를 준비 중입니다...",
       connecting: "방에 연결하는 중...",
       searchingHost: "방에 연결했습니다. 호스트를 찾는 중...",
       leaveRoom: "방 나가기",
@@ -361,6 +386,17 @@ const labels = {
     soundOff: "음소거",
     newMatch: "새 매치",
     nextHand: "다음 핸드",
+    playAgain: "다시 하기",
+    rematch: "재경기",
+    eliminated: "탈락",
+    matchVictory: "매치 우승!",
+    wonMatchSuffix: " 우승",
+    handsPlayedSuffix: "핸드",
+    eliminatedNotice: "칩을 모두 소진해 탈락했습니다.",
+    spectating: "관전 중",
+    waitingForActor: "차례 대기",
+    foldedSpectating: "이번 핸드에서 폴드했습니다 - 진행을 지켜보는 중입니다.",
+    wonByFold: "상대 폴드 승",
     hand: "핸드",
     blinds: "블라인드",
     stack: "스택",

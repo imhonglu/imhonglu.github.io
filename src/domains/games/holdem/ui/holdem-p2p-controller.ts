@@ -178,7 +178,7 @@ export class HoldemP2pController {
           onAddBot: () => this.#host()?.addBot(),
           onRemoveBot: () => this.#host()?.removeBot(),
           onStartMatch: () => this.#host()?.startMatch(),
-          onReturnToLobby: () => this.#host()?.returnToLobby(),
+          onReturnToLobby: () => this.returnToLobby(),
           onLeaveRoom: () => this.#leaveRoom(),
           onCopyInvite: () => void this.#copyLink(),
         },
@@ -214,6 +214,16 @@ export class HoldemP2pController {
   /** Deals the next hand only when the local seat is the host. */
   nextHand(): boolean {
     return this.#host()?.nextHand() ?? false;
+  }
+
+  /** Starts a rematch for the host when enough seats remain after the match. */
+  rematch(): boolean {
+    return this.#host()?.rematch() ?? false;
+  }
+
+  /** Returns the room to the lobby only when the local seat is the host. */
+  returnToLobby(): boolean {
+    return this.#host()?.returnToLobby() ?? false;
   }
 
   /** Cancels pending work and releases room resources without disposing the shared table. */
@@ -414,16 +424,26 @@ export class HoldemP2pController {
         : notice === "illegal-action"
           ? labels.actionRejectedNotice
           : "";
-    const isWaiting = isHost === false && view.result !== null && view.matchWinnerId === null;
-    const liveNotice = [rejection, alert, isWaiting ? labels.waitingForNextHand : ""]
-      .filter(Boolean)
-      .join(" ");
+    const isWaitingNextHand =
+      isHost === false && view.result !== null && view.matchWinnerId === null;
+    const isWaitingRematch =
+      isHost === false && view.result !== null && view.matchWinnerId !== null;
+    const waitingMessage = isWaitingNextHand
+      ? labels.waitingForNextHand
+      : isWaitingRematch
+        ? labels.waitingForRematch
+        : null;
+    const liveNotice = [rejection, alert, waitingMessage ?? ""].filter(Boolean).join(" ");
+    const canRematch = isHost && (snapshot.lobby?.seats.length ?? 0) >= MIN_SEATS;
     this.#room.showLiveBar({ roomCode, isHost, notice: liveNotice });
     this.#table.render(view, legalActions, {
       showSoloControls: false,
       forceNewHand: wasOverlayOpen,
       canAdvanceHand: isHost,
       canStartNewMatch: false,
+      canRematch,
+      canReturnToLobby: isHost,
+      waitingMessage,
       statusMessage: snapshot.statusMessage,
     });
   }

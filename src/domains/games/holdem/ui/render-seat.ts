@@ -190,7 +190,9 @@ export function renderSeat(
     );
   } else if (seat.isSittingOut || seat.hasFolded || seat.isAllIn) {
     const state = seat.isSittingOut
-      ? labels.sittingOut
+      ? seat.stack === 0
+        ? labels.eliminated
+        : labels.sittingOut
       : seat.hasFolded
         ? labels.folded
         : labels.actions["all-in"];

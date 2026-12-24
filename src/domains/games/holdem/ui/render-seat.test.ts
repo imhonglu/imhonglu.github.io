@@ -61,11 +61,25 @@ describe("renderSeat", () => {
   );
   const allIn = applyAction(table, { type: "all-in" });
 
+  it.each([
+    { locale: "ko", stack: 0, status: "탈락" },
+    { locale: "en", stack: 0, status: "Eliminated" },
+    { locale: "ko", stack: 1, status: "자리 비움" },
+    { locale: "en", stack: 1, status: "Out" },
+  ])("shows $status for a sitting-out seat with $stack chips", ({ locale, stack, status }) => {
+    const view = projectTableView(table, "B");
+    const seat = { ...view.seats[5], stack };
+    const transition = describeTableTransition(null, view, normal);
+    const root = renderSeat(seat, view, getHoldemLabels(locale), new Set(), transition);
+
+    expect(root.querySelector(".holdem-seat-state")?.textContent).toBe(status);
+  });
+
   describe.each([
     { state: "idle", index: 0, game: table, status: undefined },
     { state: "active", index: 3, game: table, status: undefined },
     { state: "all-in", index: 3, game: allIn, status: "올인" },
-    { state: "sitting out", index: 5, game: table, status: "자리 비움" },
+    { state: "eliminated", index: 5, game: table, status: "탈락" },
   ])("$state at a six-seat table", ({ state, index, game, status }) => {
     /** Checks the four rows shared by the viewer and opponents. */
     function expectSeatLayout(viewerId: string) {
@@ -113,7 +127,7 @@ describe("renderSeat", () => {
       expect(meta.querySelector(".holdem-seat-state")?.textContent).toBe(status);
       expect(root.querySelector(".holdem-winnings")).toBeNull();
       expect(cards.classList).toContain("holdem-hole");
-      expect(cards.children).toHaveLength(state === "sitting out" ? 0 : 2);
+      expect(cards.children).toHaveLength(state === "eliminated" ? 0 : 2);
       return { root, info, cards };
     }
 

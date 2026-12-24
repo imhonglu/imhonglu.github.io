@@ -122,6 +122,18 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       onAction: (action) => activeSession()?.submitAction(action),
       onNextHand: () => activeSession()?.nextHand(),
       onNewMatch: newSoloMatch,
+      onRematch: () => {
+        if (p2p?.getMode() === "p2p") {
+          p2p.rematch();
+        } else {
+          newSoloMatch();
+        }
+      },
+      onReturnToLobby: () => {
+        if (p2p?.getMode() === "p2p") {
+          p2p.returnToLobby();
+        }
+      },
       onSeatCountChange: newSoloMatch,
       onSpeedChange: (speed) => {
         solo?.setSpeed(speed);

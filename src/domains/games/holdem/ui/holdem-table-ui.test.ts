@@ -9,9 +9,10 @@ import type { HoldemSpeed } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
+import { startNextHand } from "../engine/start-next-hand.ts";
 import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import type { LegalActions, PlayerAction, PublicSeatView, SeatTableView } from "../types/game.ts";
-import { HoldemTableUi } from "./holdem-table-ui.ts";
+import { HoldemTableUi, type HoldemTableUiCallbacks } from "./holdem-table-ui.ts";
 
 const viewer: PublicSeatView = {
   id: "A",
@@ -122,7 +123,10 @@ const betting: LegalActions = {
 };
 
 /** Each table owns a window listener and a connected container for focus tests. */
-function mountTable(sound?: HoldemSoundPlayer) {
+function mountTable(
+  sound?: HoldemSoundPlayer,
+  matchCallbacks: Pick<HoldemTableUiCallbacks, "onRematch" | "onReturnToLobby"> = {},
+) {
   const container = document.createElement("div");
   document.body.append(container);
   onTestFinished(() => container.remove());
@@ -139,6 +143,7 @@ function mountTable(sound?: HoldemSoundPlayer) {
     initialSeatCount: 4,
     sound,
     callbacks: {
+      ...matchCallbacks,
       onAction,
       onNextHand,
       onNewMatch,
@@ -804,13 +809,14 @@ describe("HoldemTableUi", () => {
     const controls = dock?.querySelector(":scope > .holdem-controls");
     for (const [view, legal, selector] of [
       [opening, betting, ".holdem-controls .holdem-sizing"],
-      [{ ...opening, actingSeatId: "B" }, betting, ".holdem-controls:empty"],
+      [{ ...opening, actingSeatId: "B" }, betting, ".holdem-controls .holdem-dock-status"],
       [
         facingBet,
         { ...raising, canRaise: false, canAllIn: false },
         ".holdem-controls .holdem-action-call",
       ],
       [finished, raising, ".holdem-controls .holdem-next-hand"],
+      [{ ...finished, matchWinnerId: "B" }, raising, ".holdem-controls .holdem-match-over"],
     ] satisfies [SeatTableView, LegalActions, string][]) {
       ui.render(view, legal);
       expect(container.querySelector(".holdem-player:not(:empty)")).not.toBeNull();
@@ -820,7 +826,9 @@ describe("HoldemTableUi", () => {
       expect(controls?.classList).toContain("grid-cols-1");
       expect(controls?.classList).toContain("content-center");
       expect(controls?.classList).toContain("min-h-[104px]");
+      expect(controls?.classList).toContain("max-h-[104px]");
       expect(controls?.classList).toContain("max-sm:min-h-[98px]");
+      expect(controls?.classList).toContain("max-sm:max-h-[98px]");
       expect(controls?.classList).not.toContain("max-sm:empty:hidden");
       expect(controls?.classList).not.toContain("empty:hidden");
     }
@@ -834,7 +842,170 @@ describe("HoldemTableUi", () => {
 
     ui.render({ ...finished, viewerSeatId: null }, raising);
     expect(container.querySelector(".holdem-player:empty")).not.toBeNull();
-    expect(controls?.querySelector(".holdem-next-hand")).not.toBeNull();
+    expect(controls?.matches(":empty")).toBe(true);
+    expect(press("n")).toBe(false);
+  });
+
+  it.each([
+    { viewerSeatId: "B", summary: "You won the match! (12 hands)", color: "text-positive" },
+    { viewerSeatId: "A", summary: "Bob wins (12 hands)", color: "text-ink" },
+  ])(
+    "offers a solo replay for viewer $viewerSeatId after the match",
+    ({ viewerSeatId, summary, color }) => {
+      const sound = createSoundPlayer();
+      const onRematch = vi.fn<() => void>();
+      const { ui, container, button, onNewMatch, onNextHand } = mountTable(sound, { onRematch });
+      ui.render({ ...finished, viewerSeatId, matchWinnerId: "B", handNumber: 12 }, raising);
+
+      const message = container.querySelector(
+        '.holdem-match-over [data-testid="holdem-match-summary"]',
+      );
+      expect(message?.textContent).toBe(summary);
+      expect(message?.classList).toContain(color);
+      expect(button("rematch").textContent).toBe("Play Again");
+      expect(container.querySelector(".holdem-next-hand, .holdem-match-lobby")).toBeNull();
+      button("rematch").click();
+      expect(onRematch).toHaveBeenCalledOnce();
+      expect(press("n")).toBe(true);
+      expect(press("Enter")).toBe(true);
+      expect(onRematch).toHaveBeenCalledTimes(3);
+      expect(sound.playUiClick).toHaveBeenCalledTimes(3);
+      expect(onNewMatch).not.toHaveBeenCalled();
+      expect(onNextHand).not.toHaveBeenCalled();
+    },
+  );
+
+  it("falls back to a new match and honors changes to replay permissions and labels", () => {
+    const { ui, container, button, onNewMatch } = mountTable();
+    const view = { ...finished, matchWinnerId: "B" };
+    ui.render(view, raising);
+    button("rematch").click();
+    expect(press("n")).toBe(true);
+    expect(press("Enter")).toBe(true);
+    expect(onNewMatch).toHaveBeenCalledTimes(3);
+
+    ui.render(view, raising, { suppressTransition: true, showSoloControls: false });
+    expect(button("rematch").textContent).toBe("Rematch");
+    ui.render(view, raising, {
+      suppressTransition: true,
+      showSoloControls: false,
+      canStartNewMatch: false,
+    });
+    expect(container.querySelector(".holdem-controls button")).toBeNull();
+    expect(press("Enter")).toBe(false);
+  });
+
+  it("offers host rematch and lobby actions, then retires both for a waiting guest", () => {
+    const onRematch = vi.fn<() => void>();
+    const onReturnToLobby = vi.fn<() => void>();
+    const { ui, container, button, onNewMatch } = mountTable(undefined, {
+      onRematch,
+      onReturnToLobby,
+    });
+    const view = { ...finished, matchWinnerId: "B" };
+    const options = { showSoloControls: false, canStartNewMatch: false, suppressTransition: true };
+    ui.render(view, raising, { ...options, canRematch: true, canReturnToLobby: true });
+    const rematch = button("rematch");
+    const lobby = button("match-lobby");
+    expect(rematch.textContent).toBe("Rematch");
+    expect(lobby.textContent).toBe("Lobby");
+    rematch.click();
+    lobby.click();
+    expect(onRematch).toHaveBeenCalledOnce();
+    expect(onReturnToLobby).toHaveBeenCalledOnce();
+    expect(onNewMatch).not.toHaveBeenCalled();
+
+    ui.render(view, raising, { ...options, canRematch: true });
+    expect(container.querySelector(".holdem-match-lobby")).toBeNull();
+    expect(button("rematch").textContent).toBe("Rematch");
+    ui.render(view, raising, { ...options, canRematch: false });
+    expect(container.querySelector(".holdem-controls button")).toBeNull();
+    const status = () =>
+      container.querySelector('.holdem-match-over [data-testid="holdem-dock-status"]');
+    expect(status()?.textContent).toBe("Waiting for host to start a rematch or return to lobby...");
+    expect(press("n")).toBe(false);
+    expect(press("Enter")).toBe(false);
+    rematch.click();
+    lobby.click();
+    expect(onRematch).toHaveBeenCalledOnce();
+    expect(onReturnToLobby).toHaveBeenCalledOnce();
+
+    ui.render(view, raising, { ...options, canRematch: false, waitingMessage: "Host deciding..." });
+    expect(status()?.textContent).toBe("Host deciding...");
+  });
+
+  it("shows each showdown winner's category and share of a split pot", () => {
+    const { ui, container, button } = mountTable();
+    const match = createMatch([viewer, opponent], undefined, () => 0);
+    const shoved = applyAction(match, { type: "all-in" });
+    const split = applyAction(shoved, { type: "call" });
+    ui.render(projectTableView(split, "A"), raising);
+
+    expect(container.querySelector(".holdem-hand-summary")?.textContent).toBe(
+      "Alice (Straight Flush) +940, Bob (Straight Flush) +940",
+    );
+    expect(button("next-hand").classList).toContain("w-full");
+    expect(container.querySelector(".holdem-rematch")).toBeNull();
+  });
+
+  it("lets an eliminated solo player restart at settlement or while watching the next hand", () => {
+    const { ui, container, button, onNewMatch, onNextHand } = mountTable();
+    const rng = () => 0.5;
+    const match = createMatch(
+      [
+        viewer,
+        { ...opponent, kind: "bot" },
+        { ...opponent, kind: "bot", id: "C", name: "Carol" },
+        { ...opponent, kind: "bot", id: "D", name: "Dan" },
+      ],
+      undefined,
+      rng,
+    );
+    const shoved = applyAction(applyAction(match, { type: "fold" }), { type: "all-in" });
+    const settled = applyAction(applyAction(shoved, { type: "call" }), { type: "fold" });
+    ui.render(projectTableView(settled, "A"), raising);
+    expect(container.querySelector(".holdem-settled-dock .holdem-hand-summary")?.textContent).toBe(
+      "You are out of chips. Bob (Flush) +1900",
+    );
+    expect(button("rematch").textContent).toBe("Play Again");
+    button("rematch").click();
+    expect(onNewMatch).toHaveBeenCalledOnce();
+    button("next-hand").click();
+    expect(press("n")).toBe(true);
+    expect(press("Enter")).toBe(true);
+    expect(onNextHand).toHaveBeenCalledTimes(3);
+
+    const watching = projectTableView(startNextHand(settled, rng), "A");
+    ui.render(watching, betting);
+    const status = container.querySelector(".holdem-dock-status");
+    expect(status?.textContent).toContain("You are out of chips. (Spectating - Bob)");
+    expect(status?.querySelector(".holdem-rematch")).toBe(button("rematch"));
+    button("rematch").click();
+    expect(onNewMatch).toHaveBeenCalledTimes(2);
+    expect(press("n")).toBe(false);
+    expect(press("Enter")).toBe(false);
+
+    ui.render(watching, betting, { showSoloControls: false });
+    expect(container.querySelector(".holdem-rematch")).toBeNull();
+    expect(container.querySelector(".holdem-dock-status")?.textContent).toBe(
+      "You are out of chips. (Spectating - Bob)",
+    );
+  });
+
+  it("distinguishes waiting, folding and an active all-in from elimination", () => {
+    const { ui, container } = mountTable();
+    const waiting = { ...opening, actingSeatId: "B" };
+    const status = () =>
+      container.querySelector(".holdem-controls .holdem-dock-status")?.textContent;
+    ui.render(waiting, betting);
+    expect(status()).toBe("Waiting for: Bob");
+    ui.render({ ...waiting, seats: [{ ...viewer, stack: 0, isAllIn: true }, opponent] }, betting);
+    expect(status()).toBe("Waiting for: Bob");
+    expect(container.querySelector(".holdem-rematch")).toBeNull();
+    ui.render({ ...waiting, seats: [{ ...viewer, hasFolded: true }, opponent] }, betting);
+    expect(status()).toBe("Folded this hand - watching the rest of the hand. (Waiting for: Bob)");
+    ui.render({ ...waiting, actingSeatId: null }, betting, { waitingMessage: "Reconnecting..." });
+    expect(status()).toBe("Reconnecting...");
   });
 
   it.each([0, 1, 5])("reserves five single-line history rows with %i decisions", (count) => {
@@ -926,11 +1097,24 @@ describe("HoldemTableUi", () => {
     ui.render(finished, raising);
     const next = button("next-hand");
     expect(next.textContent).toBe("Next Hand");
+    expect(container.querySelector('[data-testid="holdem-hand-summary"]')?.textContent).toBe(
+      "Bob - Won uncontested (+160)",
+    );
     expect(container.querySelector(".holdem-status")?.textContent).toBe("Winner - Bob");
     expect(container.querySelector(".holdem-pot")?.classList).toContain("before:text-caution");
     expect(container.querySelector(".holdem-pot")?.textContent).toBe("Pot 160");
 
-    ui.render(finished, raising, { canAdvanceHand: false });
+    const guest = { canAdvanceHand: false, showSoloControls: false };
+    ui.render(finished, raising, guest);
+    expect(container.querySelector(".holdem-settled-dock .holdem-dock-status")?.textContent).toBe(
+      "Waiting for host to deal next hand...",
+    );
+    ui.render(finished, raising, {
+      ...guest,
+      suppressTransition: true,
+      waitingMessage: "Dealing...",
+    });
+    expect(container.querySelector(".holdem-dock-status")?.textContent).toBe("Dealing...");
     expect(container.querySelector(".holdem-next-hand")).toBeNull();
     next.click();
     expect(press("Enter")).toBe(false);
@@ -972,6 +1156,9 @@ describe("HoldemTableUi", () => {
     expect(slider.max).toBe("940");
     slider.value = "75";
     slider.dispatchEvent(new Event("input"));
+    ui.setHintEnabled(false);
+    expect(container.querySelector("input")).toBe(slider);
+    expect(slider.value).toBe("75");
     expect(button("action-bet").textContent).toBe("Bet 75");
     button("action-bet").click();
 

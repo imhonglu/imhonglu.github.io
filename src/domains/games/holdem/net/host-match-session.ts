@@ -218,10 +218,31 @@ export class HostMatchSession {
       return false;
     }
 
+    return this.#beginMatch();
+  }
+
+  /** Resets stacks and deals hand one only if the match ended and enough seats remain connected. */
+  rematch(): boolean {
+    if (
+      this.#closing ||
+      this.#state === null ||
+      this.#state.matchWinnerId === null ||
+      this.#seats.length < MIN_SEATS
+    ) {
+      return false;
+    }
+
+    return this.#beginMatch();
+  }
+
+  /** Keeps the action sequence increasing across matches in the same room. */
+  #beginMatch() {
+    this.#cancelTimer();
     const state = createMatch(this.#seats, this.#config, this.#rng);
     this.#state = state;
     this.#actionSeq++;
     this.#pendingStreetBeat = false;
+    this.#statusMessage = null;
     this.#emit({
       ...this.#context(),
       type: "match-started",
