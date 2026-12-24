@@ -1,0 +1,150 @@
+// @vitest-environment happy-dom
+// cspell:words labelledby
+import { describe, expect, it, vi } from "vitest";
+
+import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { renderRulesGuide } from "./render-rules-guide.ts";
+
+function guide(locale = "en") {
+  const labels = getHoldemLabels(locale);
+  const controller = new AbortController();
+  const onClose = vi.fn<() => void>();
+  const dialog = renderRulesGuide(labels, onClose, controller.signal);
+  function button(name: string) {
+    const node = dialog.querySelector<HTMLButtonElement>(`[data-testid="holdem-rules-${name}"]`);
+    expect.assert(node);
+    return node;
+  }
+  return { dialog, labels, controller, onClose, button };
+}
+
+function texts(root: Element, selector: string) {
+  return Array.from(root.querySelectorAll(selector), (node) => node.textContent);
+}
+
+describe("renderRulesGuide", () => {
+  it("labels the modal and releases close and tab handlers on abort", () => {
+    const { dialog, labels, controller, onClose, button } = guide();
+    expect(
+      dialog.matches(
+        'section.holdem-rules-dialog[data-testid="holdem-rules-dialog"][role="dialog"][aria-modal="true"]',
+      ),
+    ).toBe(true);
+    expect(dialog.getAttribute("aria-labelledby")).toBe("holdem-rules-title");
+    expect(dialog.querySelector("h2#holdem-rules-title")?.textContent).toBe(labels.rules.title);
+    const close = button("close");
+    expect(close.type).toBe("button");
+    expect(close.textContent).toBe(labels.rules.close);
+    close.click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    controller.abort();
+    close.click();
+    button("tab-hands").click();
+    button("tab-flow").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(button("tab-flow").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("opens on four steps and keeps the panel linked to the clicked tab", () => {
+    const { dialog, labels, button } = guide();
+    const { rules } = labels;
+    expect(dialog.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe(rules.title);
+    expect(texts(dialog, '[role="tab"]')).toEqual([
+      rules.tabs.flow,
+      rules.tabs.hands,
+      rules.tabs.actions,
+    ]);
+    expect(texts(dialog, "ol li span")).toEqual(["1", "2", "3", "4"]);
+    expect(texts(dialog, "ol h3")).toEqual(rules.flowItems.map((item) => item.term));
+    expect(texts(dialog, "ol p")).toEqual(rules.flowItems.map((item) => item.summary));
+    const panel = dialog.querySelector('[role="tabpanel"]');
+    expect.assert(panel);
+    expect(button("tab-flow").getAttribute("aria-selected")).toBe("true");
+    for (const key of ["hands", "actions", "flow"]) {
+      const current = button(`tab-${key}`);
+      current.click();
+      expect(current.getAttribute("aria-controls")).toBe(panel.id);
+      expect(panel.getAttribute("aria-labelledby")).toBe(current.id);
+      expect(
+        dialog.querySelectorAll('[role="tab"][aria-selected="false"][tabindex="-1"]'),
+      ).toHaveLength(2);
+      expect(current.getAttribute("aria-selected")).toBe("true");
+      expect(current.tabIndex).toBe(0);
+    }
+  });
+
+  it("moves focus and selection together in both directions, including wraparound", ({
+    onTestFinished,
+  }) => {
+    const { dialog, button } = guide();
+    document.body.append(dialog);
+    onTestFinished(() => dialog.remove());
+    const flow = button("tab-flow");
+    const hands = button("tab-hands");
+    const actions = button("tab-actions");
+    flow.focus();
+    function move(from: HTMLButtonElement, key: string, to: HTMLButtonElement) {
+      from.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      expect(document.activeElement).toBe(to);
+      expect(from.getAttribute("aria-selected")).toBe("false");
+      expect(to.getAttribute("aria-selected")).toBe("true");
+    }
+    move(flow, "ArrowRight", hands);
+    move(hands, "ArrowLeft", flow);
+    move(flow, "ArrowLeft", actions);
+    move(actions, "ArrowRight", flow);
+  });
+
+  it.each(["ko", "en"])(
+    "shows all ten ranked hands and distinguishes core cards and suits in %s",
+    (locale) => {
+      const { dialog, labels, button } = guide(locale);
+      button("tab-hands").click();
+      const rows = dialog.querySelectorAll("ol > li");
+      expect(rows).toHaveLength(10);
+      const expected = [
+        ["royal-flush", "A♠ K♠ Q♠ J♠ T♠", ""],
+        ["straight-flush", "9♥ 8♥ 7♥ 6♥ 5♥", ""],
+        ["four-of-a-kind", "Q♠ Q♥ Q♦ Q♣", "7♠"],
+        ["full-house", "K♠ K♥ K♦ 9♣ 9♠", ""],
+        ["flush", "A♥ J♥ 8♥ 5♥ 2♥", ""],
+        ["straight", "T♠ 9♦ 8♣ 7♥ 6♠", ""],
+        ["three-of-a-kind", "J♠ J♥ J♦", "A♣ 4♠"],
+        ["two-pair", "K♠ K♦ 9♥ 9♣", "A♠"],
+        ["one-pair", "A♠ A♥", "K♦ 8♣ 3♠"],
+        ["high-card", "", "A♠ K♦ J♣ 7♥ 2♠"],
+      ] as const;
+      for (const [index, [category, core, kickers]] of expected.entries()) {
+        const row = rows.item(index);
+        expect(row.firstElementChild?.textContent).toBe(`#${index + 1}`);
+        expect(row.querySelector("h3")?.textContent).toBe(labels.categories[category]);
+        expect(row.querySelector("p")?.textContent).toBe(labels.rules.handDescriptions[category]);
+        const chips = row.querySelectorAll('[lang="en"]');
+        expect(chips).toHaveLength(5);
+        expect(texts(row, '[lang="en"]').join(" ")).toBe(`${core} ${kickers}`.trim());
+        expect(texts(row, ".border-caution.bg-caution-surface").join(" ")).toBe(core);
+        expect(texts(row, ".border-line.bg-canvas").join(" ")).toBe(kickers);
+        for (const chip of chips) {
+          const red = chip.textContent.endsWith("♥") || chip.textContent.endsWith("♦");
+          expect(chip.classList.contains("text-danger")).toBe(red);
+          expect(chip.classList.contains("text-ink")).toBe(!red);
+        }
+      }
+    },
+  );
+
+  it.each(["ko", "en"])(
+    "pairs six terms and nine shortcuts with their descriptions in %s",
+    (locale) => {
+      const { dialog, labels, button } = guide(locale);
+      button("tab-actions").click();
+      const { actionItems, shortcutItems } = labels.rules;
+      expect(dialog.querySelectorAll("dt")).toHaveLength(6);
+      expect(texts(dialog, "dt")).toEqual(actionItems.map((item) => item.term));
+      expect(texts(dialog, "dd")).toEqual(actionItems.map((item) => item.summary));
+      expect(dialog.querySelectorAll("kbd")).toHaveLength(9);
+      expect(texts(dialog, "kbd")).toEqual(shortcutItems.map((item) => item.term));
+      expect(texts(dialog, "kbd + span")).toEqual(shortcutItems.map((item) => item.summary));
+    },
+  );
+});
