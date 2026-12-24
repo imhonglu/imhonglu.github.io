@@ -3,13 +3,14 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine } from "../audio/holdem-sound-engine.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
+import { generateNickname } from "../net/generate-nickname.ts";
 import { GuestMatchSession } from "../net/guest-match-session.ts";
 import { HostMatchSession } from "../net/host-match-session.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
 import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
 import type { P2pTransport } from "../net/trystero-transport.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
-import type { HoldemObserver } from "../types/observability.ts";
+import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemP2pController, type HoldemP2pControllerOptions } from "./holdem-p2p-controller.ts";
 import { HoldemTableUi } from "./holdem-table-ui.ts";
@@ -20,12 +21,14 @@ const labels = getHoldemLabels("en");
 const ko = getHoldemLabels("ko").p2p;
 const invitation = "https://example.com/holdem?lang=en&room=PLAY23";
 
-/** 포커스와 텍스트 선택, 실시간 진단 정보를 확인할 수 있도록 실제 테이블을 DOM에 추가합니다. */
+/** 포커스와 텍스트 선택을 확인할 수 있도록 실제 테이블을 DOM에 추가합니다. */
 function mountPeer(
   hub: MockP2pHub,
   peerId: string,
   search = "",
-  options: Pick<HoldemP2pControllerOptions, "speed" | "botDelayMs" | "rng"> = { botDelayMs: 100 },
+  options: Pick<HoldemP2pControllerOptions, "speed" | "botDelayMs" | "rng" | "generateNickname"> = {
+    botDelayMs: 100,
+  },
 ) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -97,8 +100,16 @@ function mountPeer(
     throw new Error(`Missing input for ${name}`);
   }
 
+  function editNickname(value: string) {
+    const nickname = input("p2p-nickname");
+    nickname.value = value;
+    nickname.dispatchEvent(new Event("input"));
+  }
+
   async function enter() {
-    click("mode-p2p");
+    if (controller.getMode() === "solo") {
+      click("mode-p2p");
+    }
     click(peerId === "host" ? "create-room" : "join-room");
     await vi.waitFor(() => expect(find("p2p-room")).not.toBeNull());
   }
@@ -115,6 +126,7 @@ function mountPeer(
     onModeChange,
     click,
     input,
+    editNickname,
     find,
     enter,
   };
@@ -132,6 +144,64 @@ async function startHeadsUpMatch() {
 }
 
 describe("HoldemP2pController", () => {
+  it("컨트롤러를 생성할 때 기본 닉네임에 게임 난수를 쓰지 않는다", () => {
+    let calls = 0;
+    mountPeer(new MockP2pHub(), "host", "", { rng: () => (calls++ % 10) / 10 });
+
+    expect(calls).toBe(0);
+  });
+
+  it("호스트의 기본 닉네임을 같은 뜻의 한국어로 바꾸고 두 참가자의 이름을 양쪽 로비에 표시한다", async () => {
+    const hub = new MockP2pHub();
+    const values = [0, 0, 0.425];
+    const host = mountPeer(hub, "host", "", {
+      generateNickname: () => generateNickname(() => values.shift() ?? 0.5),
+    });
+    const guest = mountPeer(hub, "guest", "?room=PLAY23", {
+      generateNickname: () => generateNickname(() => 0.5),
+    });
+    host.click("mode-p2p");
+    expect(host.input("room-code-input").value).toBe("");
+    expect(host.input("p2p-nickname").value).toBe("GreatLion482");
+    host.controller.setLocale("ko");
+    expect(host.input("p2p-nickname").value).toBe("훌륭한사자482");
+    expect(guest.input("p2p-nickname").value).toBe("ConfidentWhale550");
+
+    await host.enter();
+    await guest.enter();
+
+    for (const peer of [host, guest]) {
+      const names = peer.container.querySelectorAll(".holdem-p2p-name");
+      expect(Array.from(names, (name) => name.textContent)).toEqual([
+        "훌륭한사자482",
+        "ConfidentWhale550",
+      ]);
+    }
+  });
+
+  it.each([
+    { hostName: "지민", guestName: "Alice", expected: ["지민", "Alice"] },
+    { hostName: "", guestName: "", expected: ["Host", "Guest"] },
+  ])(
+    "언어 전환 후에도 직접 입력하거나 비운 닉네임으로 좌석을 배정한다 ($expected)",
+    async ({ hostName, guestName, expected }) => {
+      const hub = new MockP2pHub();
+      const host = mountPeer(hub, "host");
+      const guest = mountPeer(hub, "guest", "?room=PLAY23");
+      host.click("mode-p2p");
+      host.editNickname(hostName);
+      guest.editNickname(guestName);
+      host.controller.setLocale("ko");
+      guest.controller.setLocale("ko");
+
+      await host.enter();
+      await guest.enter();
+
+      const names = host.container.querySelectorAll(".holdem-p2p-name");
+      expect(Array.from(names, (name) => name.textContent)).toEqual(expected);
+    },
+  );
+
   it("refreshes the host lobby and invite URL without reopening the room", async () => {
     const hub = new MockP2pHub();
     const host = mountPeer(hub, "host");
@@ -324,8 +394,8 @@ describe("HoldemP2pController", () => {
     const peer = mountPeer(new MockP2pHub(), "guest", "?room=PLAY23");
     expect(peer.controller.getMode()).toBe("p2p");
     expect(peer.find("mode-p2p")?.getAttribute("aria-pressed")).toBe("true");
-    expect(peer.find("p2p-diagnostics")?.hasAttribute("open")).toBe(false);
-    expect(peer.find("p2p-diagnostics")?.textContent).toContain(labels.p2p.diagnosticsEmpty);
+    expect(peer.diagnostics.getRecent()).toEqual([]);
+    expect(peer.onEvent).not.toHaveBeenCalled();
     const code = peer.input("room-code-input");
     expect(code.value).toBe("PLAY23");
     expect(peer.connectTransport).not.toHaveBeenCalled();
@@ -430,9 +500,7 @@ describe("HoldemP2pController", () => {
       code: "clipboard-fallback",
       message: "Permission denied",
     });
-    expect(peer.find("p2p-diagnostics")?.textContent).toContain(
-      "[ui] ui-notice (clipboard-fallback)",
-    );
+    expect(peer.onEvent).toHaveBeenLastCalledWith(peer.diagnostics.getRecent().at(-1));
   });
 
   it.each(["mode-solo", "leave-room", "dispose"])(
@@ -521,27 +589,35 @@ describe("HoldemP2pController", () => {
     ]);
   });
 
-  it("distinguishes transport warnings and keeps the latest eight lines newest first", async () => {
+  it("전송 오류를 기록한 뒤 관찰자에게 전달하고 화면에는 번역된 경고만 표시한다", async () => {
     const hub = new MockP2pHub();
     const peer = mountPeer(hub, "host");
+    const observed: { event: HoldemEvent; latest: HoldemEvent | undefined }[] = [];
+    peer.onEvent.mockImplementation((event) => {
+      observed.push({ event, latest: peer.diagnostics.getRecent().at(-1) });
+    });
     await peer.enter();
-    const details = peer.find("p2p-diagnostics");
-    details?.setAttribute("open", "");
-    for (let index = 0; index < 8; index++) {
-      hub.fail("host", { code: "relay-failed", message: "Timeout", peerId: String(index) });
-    }
+    hub.fail("host", { code: "relay-failed", message: "Timeout", peerId: "guest" });
     const alert = peer.container.querySelector('[role="alert"]');
     expect(alert?.textContent).toBe(labels.p2p.relayWarning);
     hub.fail("host", { code: "send-failed", message: "Delivery error" });
     expect(alert?.textContent).toBe(labels.p2p.sendWarning);
+    expect(peer.container.textContent).not.toContain("Delivery error");
+    expect(peer.container.textContent).not.toContain("transport-error");
     hub.fail("host");
     expect(alert?.textContent).toBe(labels.p2p.connectFailed);
-    const lines = details?.querySelectorAll("li");
-    expect(details?.hasAttribute("open")).toBe(true);
-    expect(lines).toHaveLength(8);
-    expect(lines?.[0]?.textContent).toBe("[host] transport-error (offline)");
-    expect(lines?.[7]?.textContent).toBe("[host] transport-error (relay-failed/2)");
-    expect(details?.textContent).not.toContain("Delivery error");
+    const events = peer.diagnostics.getRecent();
+    expect(events).toMatchObject([
+      { type: "transport-connected" },
+      { type: "transport-error", code: "relay-failed", peerId: "guest" },
+      { type: "transport-error", code: "send-failed", message: "Delivery error" },
+      { type: "transport-error", code: "offline" },
+    ]);
+    expect(observed.map(({ event }) => event)).toEqual(events);
+
+    for (const { event, latest } of observed) {
+      expect(latest).toBe(event);
+    }
   });
 
   it("lets the host manage bots and stops pending bot turns on return to the lobby", async () => {
@@ -573,8 +649,10 @@ describe("HoldemP2pController", () => {
     const hub = new MockP2pHub();
     const host = mountPeer(hub, "host");
     const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    host.click("mode-p2p");
+    const hostName = host.input("p2p-nickname").value;
     await host.enter();
-    guest.input("p2p-nickname").value = "Alice";
+    guest.editNickname("Alice");
     await guest.enter();
     const peers = [host, guest];
     for (const peer of peers) {
@@ -594,7 +672,7 @@ describe("HoldemP2pController", () => {
       expect(peer.container.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(4);
       expect(peer.find("pot")?.textContent).toBe("Pot 30");
       expect(peer.container.querySelector(".holdem-seat--active .holdem-name")?.textContent).toBe(
-        "Host",
+        hostName,
       );
     }
     expect(host.container.querySelector(".holdem-player .holdem-hole")?.textContent).toBe("35");
@@ -634,7 +712,7 @@ describe("HoldemP2pController", () => {
     for (const peer of peers) {
       expect(peer.find("pot")?.textContent).toBe("Pot 60");
       expect(peer.container.querySelector(".holdem-seat--active .holdem-name")?.textContent).toBe(
-        "Host",
+        hostName,
       );
     }
     host.click("action-call");
@@ -645,9 +723,11 @@ describe("HoldemP2pController", () => {
 
     hub.fail("guest", { code: "peer-connect-failed", message: "ICE failed" });
     expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.peerConnectWarning);
-    expect(guest.find("p2p-diagnostics")?.querySelector("li")?.textContent).toBe(
-      "[guest] transport-error (peer-connect-failed)",
-    );
+    expect(guest.diagnostics.getRecent().at(-1)).toMatchObject({
+      scope: "guest",
+      type: "transport-error",
+      code: "peer-connect-failed",
+    });
     expect(guest.find("overlay")?.childElementCount).toBe(0);
     guest.click("action-check");
     expect(host.find("action-check")).not.toBeNull();

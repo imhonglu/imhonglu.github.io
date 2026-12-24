@@ -2,13 +2,14 @@ import { MIN_SEATS } from "../constants/holdem.ts";
 import { DEFAULT_HOLDEM_SPEED, type HoldemSpeed } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { buildRoomInviteUrl } from "../net/build-room-invite-url.ts";
+import { generateNickname, type GeneratedNickname } from "../net/generate-nickname.ts";
 import { generateRoomCode } from "../net/generate-room-code.ts";
 import { GuestMatchSession, type GuestSessionSnapshot } from "../net/guest-match-session.ts";
 import { HostMatchSession, type HostSessionSnapshot } from "../net/host-match-session.ts";
 import { normalizeRoomCode } from "../net/normalize-room-code.ts";
 import { type P2pTransport, TrysteroTransport } from "../net/trystero-transport.ts";
 import type { PlayerAction } from "../types/game.ts";
-import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
+import type { HoldemObserver } from "../types/observability.ts";
 import { getHoldemLabels, type HoldemLabels, type HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { HoldemRoomUi } from "./holdem-room-ui.ts";
 import type { HoldemTableUi } from "./holdem-table-ui.ts";
@@ -24,7 +25,7 @@ export interface HoldemP2pControllerOptions {
   /** 호출자의 솔로 세션을 일시 중지하거나 재개합니다. */
   readonly onModeChange: (mode: "solo" | "p2p") => void;
   /**
-   * 진단 패널에 표시할 방 이벤트를 보관합니다.
+   * 방에서 발생한 이벤트를 관찰자에게 전달하기 전에 기록합니다.
    *
    * @defaultValue 이 컨트롤러 전용으로 새로 생성한 진단 인스턴스입니다.
    */
@@ -46,7 +47,7 @@ export interface HoldemP2pControllerOptions {
   /** 속도 설정과 관계없이 봇의 행동 지연 시간을 밀리초 단위로 고정합니다. */
   readonly botDelayMs?: number;
   /**
-   * 호스트가 카드를 나누고 봇이 행동을 결정할 때 쓸 난수를 제공합니다.
+   * 호스트의 카드 분배와 봇의 행동 결정에 쓸 난수를 제공합니다.
    *
    * @defaultValue `Math.random`
    */
@@ -66,6 +67,12 @@ export interface HoldemP2pControllerOptions {
    * @defaultValue `generateRoomCode`
    */
   readonly generateCode?: () => string;
+  /**
+   * 컨트롤러를 생성할 때 한국어와 영어 기본 닉네임을 한 쌍으로 만듭니다.
+   *
+   * @defaultValue `generateNickname`
+   */
+  readonly generateNickname?: () => GeneratedNickname;
   /**
    * 초대 링크의 기본 URL을 제공합니다.
    *
@@ -106,21 +113,6 @@ function warningKey(code: unknown) {
   }
 }
 
-/** 공개 식별자만 표시하고 메시지 본문과 테이블 데이터는 노출하지 않습니다. */
-function eventLine(event: HoldemEvent) {
-  const code = "code" in event ? event.code : undefined;
-  const peer =
-    "peerId" in event
-      ? event.peerId
-      : "hostPeerId" in event
-        ? event.hostPeerId
-        : "selfPeerId" in event
-          ? event.selfPeerId
-          : undefined;
-  const detail = [code, peer].filter(Boolean).join("/");
-  return `[${event.scope}] ${event.type}${detail ? ` (${detail})` : ""}`;
-}
-
 /** 초대 링크를 클립보드에 복사할 수 없으면 사용자가 직접 선택할 수 있도록 Promise를 거부합니다. */
 async function copyInvitation(text: string) {
   if (navigator.clipboard === undefined) {
@@ -136,12 +128,12 @@ export class HoldemP2pController {
   #labels: HoldemP2pLabels;
   readonly #onModeChange: HoldemP2pControllerOptions["onModeChange"];
   readonly #diagnostics: HoldemDiagnostics;
-  readonly #unsubscribe: () => void;
   readonly #onEvent: HoldemObserver | undefined;
   readonly #now: () => number;
   readonly #botDelayMs: number | undefined;
   #speed: HoldemSpeed;
   readonly #rng: () => number;
+  readonly #defaultNickname: GeneratedNickname;
   readonly #connectTransport: NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
   readonly #generateCode: () => string;
   readonly #getLocationUrl: () => string;
@@ -166,6 +158,7 @@ export class HoldemP2pController {
     this.#botDelayMs = options.botDelayMs;
     this.#speed = options.speed ?? DEFAULT_HOLDEM_SPEED;
     this.#rng = options.rng ?? Math.random;
+    this.#defaultNickname = (options.generateNickname ?? generateNickname)();
     this.#connectTransport =
       options.connectTransport ?? ((code, services) => TrysteroTransport.connect(code, services));
     this.#generateCode = options.generateCode ?? generateRoomCode;
@@ -179,6 +172,7 @@ export class HoldemP2pController {
       },
       {
         labels: this.#labels,
+        defaultNickname: this.#defaultNickname[options.labels.locale],
         initialRoomCode: options.initialRoomCode,
         callbacks: {
           onSwitchMode: (mode) => this.#switchMode(mode),
@@ -197,11 +191,6 @@ export class HoldemP2pController {
     if (options.initialRoomCode !== null) {
       this.#switchMode("p2p");
     }
-    this.#unsubscribe = this.#diagnostics.subscribe(() => {
-      if (this.#mode === "p2p") {
-        this.#refreshEvents();
-      }
-    });
   }
 
   /** 테이블에서 선택한 행동을 처리할 현재 모드를 반환합니다. */
@@ -209,14 +198,16 @@ export class HoldemP2pController {
     return this.#mode;
   }
 
-  /** 연결 시도와 현재 세션을 유지하면서 초대 링크와 방 안내를 새 언어로 갱신합니다. */
+  /** 연결 시도와 현재 세션을 유지하면서 기본 닉네임과 초대 링크, 방 안내를 새 언어로 갱신합니다. */
   setLocale(locale: string): void {
     if (this.#isDisposed) {
       return;
     }
 
-    this.#labels = getHoldemLabels(locale).p2p;
-    this.#room.setLocale(this.#labels);
+    const labels = getHoldemLabels(locale);
+    this.#labels = labels.p2p;
+    this.#room.setLocale(this.#labels, this.#defaultNickname[labels.locale]);
+
     if (this.#session && this.#lastSnapshot) {
       this.#updateInviteUrl(this.#lastSnapshot.roomCode);
       this.#render(this.#lastSnapshot, locale);
@@ -257,7 +248,6 @@ export class HoldemP2pController {
       return;
     }
     this.#isDisposed = true;
-    this.#unsubscribe();
     this.#reset();
     this.#room.dispose();
   }
@@ -281,11 +271,6 @@ export class HoldemP2pController {
     });
   }
 
-  #refreshEvents() {
-    const recent = this.#diagnostics.getRecent().slice(-8).reverse();
-    this.#room.renderDiagnostics(recent.map(eventLine));
-  }
-
   /** 같은 모드를 다시 선택하면 무시하고 솔로 플레이를 재개하기 전에 대기 중인 방 작업을 취소합니다. */
   #switchMode(mode: "solo" | "p2p") {
     if (this.#mode === mode) {
@@ -298,7 +283,6 @@ export class HoldemP2pController {
       this.#reset();
     } else {
       this.#showSetup();
-      this.#refreshEvents();
     }
     this.#onModeChange(mode);
   }

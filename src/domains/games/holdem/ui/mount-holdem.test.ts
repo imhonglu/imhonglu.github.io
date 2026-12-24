@@ -5,6 +5,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { HOLDEM_STORAGE_KEYS } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
+import { generateNickname } from "../net/generate-nickname.ts";
 import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { HoldemEvent } from "../types/observability.ts";
@@ -85,6 +86,12 @@ function mountLocalizedTable(
   const [[changeLocale]] = subscribeLocale.mock.calls;
 
   return { ...table, changeLocale, unsubscribe };
+}
+
+function playerCardLabels(container: HTMLElement) {
+  return Array.from(container.querySelectorAll(".holdem-player .holdem-card"), (card) =>
+    card.getAttribute("aria-label"),
+  );
 }
 
 /** 두 명이 참가한 매치에서 봇이 첫 올인에 콜하고 쇼다운에서 승리합니다. */
@@ -249,6 +256,20 @@ describe("mountHoldem", () => {
     expect(events).toMatchObject([{ type: "match-started", seatCount: 2, handNumber: 1 }]);
   });
 
+  it("P2P 기본 닉네임을 생성해도 솔로 첫 핸드와 새 매치의 카드 분배 난수열을 유지한다", () => {
+    let calls = 0;
+    const { container, click } = mountTable({ rng: () => (calls++ % 10) / 10 });
+
+    // 52장 덱을 한 번 섞을 때마다 난수를 51개 사용합니다.
+    expect(calls).toBe(51);
+    expect(playerCardLabels(container)).toEqual(["A of spades", "9 of clubs"]);
+
+    click(".holdem-new-match");
+
+    expect(calls).toBe(102);
+    expect(playerCardLabels(container)).toEqual(["2 of diamonds", "3 of clubs"]);
+  });
+
   it("솔로 매치의 두 번째 핸드에서 스택과 카드를 유지하며 언어를 바꾼다", async () => {
     const { container, click, events, changeLocale } = mountLocalizedTable();
     click(".holdem-action-allin");
@@ -257,12 +278,8 @@ describe("mountHoldem", () => {
 
     const stacks = () =>
       Array.from(container.querySelectorAll(".holdem-stack"), (node) => node.textContent);
-    const cards = () =>
-      Array.from(container.querySelectorAll(".holdem-player .holdem-card"), (card) =>
-        card.getAttribute("aria-label"),
-      );
     const initialStacks = stacks();
-    const initialCards = cards();
+    const initialCards = playerCardLabels(container);
     expect(initialStacks).toHaveLength(2);
     expect(initialCards).toEqual([expect.any(String), expect.any(String)]);
     expect(container.querySelector(".holdem-hand")?.textContent).toBe("Hand #2");
@@ -271,7 +288,7 @@ describe("mountHoldem", () => {
 
     expect(container.querySelector(".holdem-hand")?.textContent).toBe("핸드 #2");
     expect(stacks()).toEqual(initialStacks);
-    expect(cards()).toEqual(initialCards);
+    expect(playerCardLabels(container)).toEqual(initialCards);
     expect(events.filter(({ type }) => type === "match-started")).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(botDelayMs);
     expect(events.at(-1)?.type).toBe("bot-acted");
@@ -591,7 +608,9 @@ describe("mountHoldem", () => {
 
   it("opens multiplayer setup with the invitation code and no pending bots", () => {
     // 4인 테이블에서는 봇이 먼저 행동하므로 대기실에서 봇 차례가 예약되는지 확인할 수 있습니다.
-    const { container, click } = mountTable({
+    const { container, click, changeLocale } = mountLocalizedTable({
+      locale: "ko",
+      generateNickname: () => generateNickname(() => 0),
       locationSearch: "?room=PLAY23",
       initialSeatCount: 4,
     });
@@ -606,6 +625,14 @@ describe("mountHoldem", () => {
     expect(container.querySelector(".holdem-new-match")?.hasAttribute("hidden")).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
 
+    const nickname = container.querySelector<HTMLInputElement>(
+      '[data-testid="holdem-p2p-nickname"]',
+    );
+    expect(nickname?.value).toBe("훌륭한사자100");
+    changeLocale("en");
+    expect(nickname?.value).toBe("GreatLion100");
+    expect(code?.value).toBe("PLAY23");
+
     click('[data-testid="holdem-mode-solo"]');
     expect(vi.getTimerCount()).toBe(1);
   });
@@ -617,6 +644,7 @@ describe("mountHoldem", () => {
       initialSpeed: "slow",
       botDelayMs: undefined,
       rng: () => 0.5,
+      generateNickname: () => generateNickname(() => 0.5),
       generateCode: () => hub.roomCode,
       connectTransport: () => Promise.resolve(hub.connect("host")),
     });
@@ -627,7 +655,9 @@ describe("mountHoldem", () => {
     expect(events.at(-1)?.type).toBe("action-applied");
     click(".holdem-speed-fast");
     expect(container.querySelector(".holdem-new-match")?.hasAttribute("hidden")).toBe(true);
-    expect(container.querySelector(".holdem-player .holdem-name")?.textContent).toBe("Host");
+    expect(container.querySelector(".holdem-player .holdem-name")?.textContent).toBe(
+      "ConfidentWhale550",
+    );
     await vi.advanceTimersByTimeAsync(560);
     expect(events[3]).toMatchObject({ scope: "host", type: "bot-acted" });
   });

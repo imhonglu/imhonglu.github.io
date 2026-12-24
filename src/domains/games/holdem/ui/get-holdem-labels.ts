@@ -52,8 +52,6 @@ export interface HoldemP2pLabels {
   readonly backToSolo: string;
   readonly invalidRoomCode: string;
   readonly connectFailed: string;
-  readonly diagnosticsTitle: string;
-  readonly diagnosticsEmpty: string;
   readonly peerConnectWarning: string;
   readonly relayWarning: string;
   readonly sendWarning: string;
@@ -525,18 +523,18 @@ const labels = {
       waitingForNextHand: "Waiting for host to deal next hand...",
       waitingForRematch: "Waiting for host to start a rematch or return to lobby...",
       connecting: "Connecting to room...",
-      searchingHost: "Connected to room. Waiting for host...",
+      searchingHost:
+        "Looking for the host... If this takes a while, check the room code and make sure the host still has the room open.",
       leaveRoom: "Leave Room",
       returnToLobby: "Lobby",
       backToSetup: "Back to Room Setup",
       backToSolo: "Switch to Solo",
       invalidRoomCode: "Enter a 4-16 character room code (A-Z, 0-9).",
-      connectFailed: "Could not connect to the room. Please try again.",
-      diagnosticsTitle: "Connection diagnostics",
-      diagnosticsEmpty: "No room events yet.",
+      connectFailed: "Could not connect to the room. Try again in a moment or switch networks.",
       peerConnectWarning:
-        "WebRTC peer connection failed. Strict NAT or firewall rules may be blocking direct traffic.",
-      relayWarning: "A signaling relay failed to respond. Retrying on remaining relays.",
+        "Direct peer connection (P2P) encountered an issue. Firewalls on the same Wi-Fi or corporate network can block it; if it does not connect, switch one device to mobile data (5G/LTE) or try again.",
+      relayWarning:
+        "A signaling relay could not be reached. If you cannot join the room, check your network and firewall settings, then try again.",
       sendWarning: "Failed to deliver an update to a peer.",
       actionRejectedNotice: "Host rejected that action.",
       notYourTurnNotice: "Wait for your turn before acting.",
@@ -748,18 +746,19 @@ const labels = {
       waitingForNextHand: "호스트가 다음 핸드를 시작할 때까지 기다리는 중...",
       waitingForRematch: "호스트가 재경기 또는 로비 복귀를 준비 중입니다...",
       connecting: "방에 연결하는 중...",
-      searchingHost: "방에 연결했습니다. 호스트를 찾는 중...",
+      searchingHost:
+        "호스트를 찾는 중입니다. 오래 걸리면 방 코드가 맞는지, 호스트가 방을 계속 열어 두었는지 확인하세요.",
       leaveRoom: "방 나가기",
       returnToLobby: "로비로",
       backToSetup: "방 설정으로",
       backToSolo: "솔로로 전환",
       invalidRoomCode: "4~16자의 영문이나 숫자로 방 코드를 입력하세요.",
-      connectFailed: "방에 연결하지 못했습니다. 다시 시도해 주세요.",
-      diagnosticsTitle: "연결 진단",
-      diagnosticsEmpty: "아직 기록된 방 이벤트가 없습니다.",
+      connectFailed:
+        "방에 연결하지 못했습니다. 잠시 후 다시 시도하거나 다른 네트워크로 전환하세요.",
       peerConnectWarning:
-        "WebRTC 피어 연결에 실패했습니다. 사내나 모바일 NAT 방화벽이 직접 연결을 막을 수 있습니다.",
-      relayWarning: "일부 시그널링 릴레이가 응답하지 않았습니다. 남은 릴레이로 연결을 이어갑니다.",
+        "기기 간 직접 연결(P2P)에 문제가 발생했습니다. 같은 Wi-Fi나 사내망에서 방화벽이 차단할 수 있으니 연결되지 않으면 한쪽 기기를 모바일 데이터(5G/LTE)로 전환하거나 다시 시도하세요.",
+      relayWarning:
+        "일부 연결 중계 서버에 연결하지 못했습니다. 방에 참가할 수 없다면 네트워크와 방화벽 설정을 확인한 후 다시 시도하세요.",
       sendWarning: "상대 피어에 상태를 전송하지 못했습니다.",
       actionRejectedNotice: "호스트가 요청한 액션을 거부했습니다.",
       notYourTurnNotice: "내 차례가 될 때까지 기다려 주세요.",
