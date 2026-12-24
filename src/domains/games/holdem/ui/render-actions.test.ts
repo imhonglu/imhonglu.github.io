@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// cspell:words allin
+// cspell:words allin keycap keycaps valuetext
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import { applyAction } from "../engine/apply-action.ts";
@@ -22,7 +22,7 @@ const opening = projectTableView(match, "A");
 const raising = getLegalActions(match);
 
 /** Keeps each turn detached from the document and records decisions separately from sizing. */
-function renderTurn(view = opening, legal = raising) {
+function renderTurn(view = opening, legal = raising, labels = getHoldemLabels("en")) {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
   const decisions: PlayerAction[] = [];
@@ -30,7 +30,7 @@ function renderTurn(view = opening, legal = raising) {
   const { element, shortcuts } = renderActions(
     view,
     legal,
-    getHoldemLabels("en"),
+    labels,
     (action) => decisions.push(action),
     () => {
       presetCount++;
@@ -90,8 +90,16 @@ describe("renderActions", () => {
     expect(shortcuts.f).toBe(button("action-fold"));
     expect(shortcuts.c).toBe(button("action-call"));
     expect(shortcuts.r).toBe(button("action-bet"));
+    expect(shortcuts.f?.textContent).toBe("Fold");
     expect(shortcuts.c?.textContent).toBe("Call 10");
     expect(shortcuts.r?.textContent).toBe("Raise to 40");
+    const keycaps = element.querySelectorAll<HTMLElement>(
+      '.holdem-buttons button > kbd.holdem-keycap[aria-hidden="true"]',
+    );
+    expect(Array.from(keycaps, (keycap) => keycap.dataset.shortcut)).toEqual(["F", "C", "R"]);
+    for (const keycap of keycaps) {
+      expect(keycap.classList).toContain("max-sm:hidden");
+    }
     expect(element.querySelectorAll(".holdem-buttons button")).toHaveLength(4);
     shortcuts.f?.click();
     shortcuts.c?.click();
@@ -120,6 +128,8 @@ describe("renderActions", () => {
     expect(element.querySelector(".holdem-action-fold, .holdem-action-call")).toBeNull();
     expect(shortcuts.c).toBe(button("action-check"));
     expect(shortcuts.r).toBe(button("action-bet"));
+    expect(shortcuts.c?.querySelector('[data-shortcut="C"]')).not.toBeNull();
+    expect(element.querySelector(".holdem-sizing-delta")).toBeNull();
     shortcuts.c?.click();
     const input = slider();
     expect(input.getAttribute("aria-label")).toBe("Bet");
@@ -129,8 +139,53 @@ describe("renderActions", () => {
     input.value = "75";
     input.dispatchEvent(new Event("input"));
     expect(shortcuts.r?.textContent).toBe("Bet 75");
+    expect(shortcuts.r?.querySelector('[data-shortcut="R"]')).not.toBeNull();
     shortcuts.r?.click();
     expect(decisions).toEqual([{ type: "check" }, { type: "bet", amount: 75 }]);
+  });
+
+  it("updates the extra chips beyond the small blind for slider input and presets", () => {
+    const turn = renderTurn();
+    const input = turn.slider();
+    const delta = turn.element.querySelector(".holdem-sizing .holdem-sizing-delta");
+    expect(delta?.classList).toContain("max-sm:hidden");
+    expect(delta?.textContent).toBe("+30 more");
+    expect(input.getAttribute("aria-valuetext")).toBe("Raise to 40 (+30 more)");
+    expect(input.title).toBe("Raise to 40 (+30 more)");
+
+    input.value = "50";
+    input.dispatchEvent(new Event("input"));
+    expect(delta?.textContent).toBe("+40 more");
+    expect(input.getAttribute("aria-valuetext")).toBe("Raise to 50 (+40 more)");
+    expect(input.title).toBe("Raise to 50 (+40 more)");
+
+    turn.button("quick-pot").click();
+    expect(delta?.textContent).toBe("+50 more");
+    expect(input.getAttribute("aria-valuetext")).toBe("Raise to 60 (+50 more)");
+    expect(input.title).toBe("Raise to 60 (+50 more)");
+    expect(turn.shortcuts.r?.textContent).toBe("Raise to 60");
+    expect(turn.shortcuts.r?.querySelector('[data-shortcut="R"]')).not.toBeNull();
+  });
+
+  it("uses the viewer's big blind and localized raise wording", () => {
+    const called = applyAction(match, { type: "call" });
+    const turn = renderTurn(
+      projectTableView(called, "B"),
+      getLegalActions(called),
+      getHoldemLabels("ko"),
+    );
+    expect(turn.element.querySelector(".holdem-sizing-delta")?.textContent).toBe("+20 추가");
+    expect(turn.slider().getAttribute("aria-valuetext")).toBe("레이즈 40 (+20 추가)");
+    expect(turn.slider().title).toBe("레이즈 40 (+20 추가)");
+  });
+
+  it("omits the extra amount when raising without a prior bet on this street", () => {
+    const flop = applyAction(applyAction(match, { type: "call" }), { type: "check" });
+    const bet = applyAction(flop, { type: "bet", amount: 50 });
+    const turn = renderTurn(projectTableView(bet, "A"), getLegalActions(bet));
+    expect(turn.shortcuts.r?.textContent).toBe("Raise to 100");
+    expect(turn.element.querySelector(".holdem-sizing-delta")).toBeNull();
+    expect(turn.slider().hasAttribute("aria-valuetext")).toBe(false);
   });
 
   it("omits sizing, all-in and the raise shortcut when betting cannot reopen", () => {

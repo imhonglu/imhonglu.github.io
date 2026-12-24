@@ -31,22 +31,44 @@ function expectSeatLabel(element: Element | null, leading: "leading-none" | "lea
 }
 
 describe("renderSeat", () => {
-  it("fits the dealer and both blind markers in the mobile heading", () => {
+  it.each(["ko", "en"])("labels the compact dealer and blind markers in %s", (locale) => {
+    const copy = getHoldemLabels(locale);
     const transition = describeTableTransition(null, opening, normal);
     const markers = opening.seats.flatMap((seat) => {
-      const root = renderSeat(seat, opening, labels, new Set(), transition);
+      const root = renderSeat(seat, opening, copy, new Set(), transition);
       return Array.from(
         root.querySelectorAll(".holdem-seat-heading :is(.holdem-dealer, .holdem-blind)"),
       );
     });
 
     expect(markers.map((marker) => marker.textContent)).toEqual(["D", "SB", "BB"]);
+    const titles = [copy.dealerTitle, copy.smallBlindTitle, copy.bigBlindTitle];
+    expect(markers.map((marker) => marker.getAttribute("title"))).toEqual(titles);
+    expect(markers.map((marker) => marker.getAttribute("aria-label"))).toEqual(titles);
     for (const marker of markers) {
       expectSeatLabel(marker, "leading-none");
       expect(marker.classList).toContain("font-bold");
       expect(marker.classList).not.toContain("font-extrabold");
       expect(marker.classList).toContain("max-sm:size-5");
     }
+  });
+
+  it("dims folded seats and their cards but keeps winners visible even when sitting out", () => {
+    const view = projectTableView(applyAction(match, { type: "fold" }), "B");
+    const transition = describeTableTransition(opening, view, normal);
+    const folded = renderSeat(view.seats[0], view, labels, new Set(), transition);
+    const winner = renderSeat(
+      { ...view.seats[1], isSittingOut: true },
+      view,
+      labels,
+      new Set(),
+      transition,
+    );
+
+    expect(folded.classList).toContain("opacity-65");
+    expect(folded.querySelector(".holdem-hole")?.classList).toContain("opacity-40");
+    expect(winner.classList).toContain("holdem-seat--winner");
+    expect(winner.classList).not.toContain("opacity-65");
   });
 
   const table = createMatch(
@@ -73,6 +95,7 @@ describe("renderSeat", () => {
     const root = renderSeat(seat, view, getHoldemLabels(locale), new Set(), transition);
 
     expect(root.querySelector(".holdem-seat-state")?.textContent).toBe(status);
+    expect(root.classList).toContain("opacity-65");
   });
 
   describe.each([
@@ -235,6 +258,7 @@ describe("renderSeat", () => {
     const root = renderSeat(opening.seats[0], opening, labels, new Set(), transition);
 
     expect(root.classList).toContain("holdem-seat--active");
+    expect(root.classList).not.toContain("opacity-65");
     expect(root.classList).toContain("border-caution");
     const dealer = root.querySelector(".holdem-dealer");
     expect(dealer?.classList).toContain("bg-caution-surface");
@@ -286,6 +310,7 @@ describe("renderSeat", () => {
     });
 
     expect(root.classList).toContain("holdem-seat--winner");
+    expect(root.classList).not.toContain("opacity-65");
     expect(root.classList).toContain("border-positive");
     expect(root.classList).toContain(
       "motion-safe:animate-[holdem-seat-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",

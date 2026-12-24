@@ -11,7 +11,7 @@ const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } 
   string
 >;
 const chipClasses =
-  "inline-flex items-center rounded-xs border border-line bg-canvas px-1 py-0.5 font-mono text-xs leading-none font-semibold";
+  "inline-flex items-center rounded-xs border bg-canvas px-1 py-0.5 font-mono text-xs leading-none font-semibold";
 const chipLimit = 12;
 
 function suitColor(suit: Suit) {
@@ -71,24 +71,42 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
   fill.style.width = `${Math.min(100, Math.max(2, Math.round(draw.probability * 100)))}%`;
   bar.append(fill);
 
-  const outs = createElement("div", "holdem-tracker-outs flex flex-wrap gap-1");
-  for (const { rank, suit } of draw.outs.slice(0, chipLimit)) {
+  const outs = createElement("div", "holdem-tracker-outs flex flex-wrap items-center gap-1");
+  const chips = draw.outs.map(({ rank, suit }) => {
     const rankLabel = ["T", "J", "Q", "K", "A"][rank - 10] ?? String(rank);
     const chip = createElement(
       "span",
-      `holdem-out-chip ${chipClasses} ${suitColor(suit)}`,
+      `holdem-out-chip ${chipClasses} border-line ${suitColor(suit)}`,
       rankLabel + symbols[suit],
     );
     chip.lang = "en";
-    outs.append(chip);
-  }
-  if (draw.outs.length > chipLimit) {
-    outs.append(
-      createElement(
-        "span",
-        `holdem-out-more ${chipClasses} text-ink-muted`,
-        `+${draw.outs.length - chipLimit}`,
-      ),
+    return chip;
+  });
+  outs.append(...chips.slice(0, chipLimit));
+  const remaining = chips.slice(chipLimit);
+  if (remaining.length > 0) {
+    const toggle = createElement(
+      "button",
+      `holdem-out-more ${chipClasses} cursor-pointer justify-center border-control text-ink-muted hover:border-ink hover:text-ink max-sm:min-h-[44px] max-sm:min-w-[44px]`,
+    );
+    toggle.type = "button";
+    outs.append(toggle);
+
+    const setExpanded = (isExpanded: boolean) => {
+      if (isExpanded) {
+        toggle.before(...remaining);
+      } else {
+        for (const chip of remaining) {
+          chip.remove();
+        }
+      }
+      toggle.setAttribute("aria-expanded", String(isExpanded));
+      toggle.setAttribute("aria-label", isExpanded ? labels.showLessOuts : labels.showAllOuts);
+      toggle.textContent = isExpanded ? labels.showLessOuts : `+${remaining.length}`;
+    };
+    setExpanded(false);
+    toggle.addEventListener("click", () =>
+      setExpanded(toggle.getAttribute("aria-expanded") !== "true"),
     );
   }
   item.append(row, bar, outs);

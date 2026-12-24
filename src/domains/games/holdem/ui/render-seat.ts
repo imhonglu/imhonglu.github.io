@@ -26,6 +26,15 @@ const viewerCards = [
 ].join(" ");
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
+/** Gives each abbreviated position marker a localized name and tooltip. */
+function createMarker(classes: string, label: string, title: string) {
+  const badge = createElement("span", classes, label);
+  badge.title = title;
+  badge.setAttribute("role", "img");
+  badge.setAttribute("aria-label", title);
+  return badge;
+}
+
 /** Optional in-play hand hint highlight and summary badge for the viewer's seat. */
 export interface RenderSeatHintOptions {
   readonly hintedCards?: ReadonlySet<string>;
@@ -44,6 +53,7 @@ export function renderSeat(
   const { settlementDelayMs, latestAction } = transition;
   const isOpponent = seat.id !== view.viewerSeatId;
   const isWinner = view.result?.winners.includes(seat.id) ?? false;
+  const isDimmed = !isWinner && (seat.hasFolded || seat.isSittingOut);
   const seatLayout = isOpponent ? opponentSeat : viewerSeat;
   const isActive = seat.id === view.actingSeatId;
   const emphasis = isWinner
@@ -57,6 +67,7 @@ export function renderSeat(
   );
   root.classList.toggle("holdem-seat--active", isActive);
   root.classList.toggle("holdem-seat--folded", seat.hasFolded);
+  root.classList.toggle("opacity-65", isDimmed);
   if (isWinner) {
     root.classList.add(
       "holdem-seat--winner",
@@ -71,18 +82,18 @@ export function renderSeat(
   heading.append(createElement("strong", "holdem-name truncate", seat.name));
   if (view.seats[view.buttonIndex]?.id === seat.id) {
     heading.append(
-      createElement(
-        "span",
-        `holdem-dealer ${marker} border border-caution bg-caution-surface text-caution`,
+      createMarker(
+        `holdem-dealer ${marker} border border-caution bg-caution-surface ${isDimmed ? "text-ink" : "text-caution"}`,
         labels.dealer,
+        labels.dealerTitle,
       ),
     );
   }
   if (seat.id === view.smallBlindSeatId) {
-    heading.append(createElement("span", blind, labels.smallBlind));
+    heading.append(createMarker(blind, labels.smallBlind, labels.smallBlindTitle));
   }
   if (seat.id === view.bigBlindSeatId) {
-    heading.append(createElement("span", blind, labels.bigBlind));
+    heading.append(createMarker(blind, labels.bigBlind, labels.bigBlindTitle));
   }
 
   const cards = createElement(
@@ -175,7 +186,7 @@ export function renderSeat(
     metaSlot.append(
       createElement(
         "span",
-        "holdem-commitment truncate text-xs/[1.4] text-ink-muted",
+        `holdem-commitment truncate text-xs/[1.4] ${isDimmed ? "text-ink" : "text-ink-muted"}`,
         `${labels.actions.bet} ${seat.streetBet}`,
       ),
     );
@@ -196,8 +207,7 @@ export function renderSeat(
       : seat.hasFolded
         ? labels.folded
         : labels.actions["all-in"];
-    const stateStyle =
-      seat.isSittingOut || seat.hasFolded ? "text-ink-muted" : "font-semibold text-danger";
+    const stateStyle = isDimmed ? "text-ink" : "font-semibold text-danger";
     metaSlot.append(
       createElement("span", `holdem-seat-state shrink-0 text-xs/[1.4] ${stateStyle}`, state),
     );
