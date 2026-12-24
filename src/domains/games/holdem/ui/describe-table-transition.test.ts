@@ -1,10 +1,11 @@
 // cspell:words holdem
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
-import { HOLDEM_PACING_PROFILES } from "../constants/pacing.ts";
+import { HOLDEM_PACING_PROFILES, HOLDEM_SPEEDS } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
+import type { GameState } from "../types/game.ts";
 import { describeTableTransition } from "./describe-table-transition.ts";
 
 const { slow, normal, fast } = HOLDEM_PACING_PROFILES;
@@ -16,17 +17,46 @@ const match = createMatch(
   undefined,
   () => 0.5,
 );
+const calledState = applyAction(match, { type: "call" });
 const opening = projectTableView(match, "B");
-const called = projectTableView(applyAction(match, { type: "call" }), "B");
+const called = projectTableView(calledState, "B");
 const folded = projectTableView(applyAction(match, { type: "fold" }), "B");
 const showdown = projectTableView(
   applyAction(applyAction(match, { type: "all-in" }), { type: "call" }),
   "B",
 );
-const board = showdown.communityCards;
-const flop = { ...called, communityCards: board.slice(0, 3) };
-const turn = { ...called, communityCards: board.slice(0, 4) };
-const river = { ...called, communityCards: board };
+const flopState = applyAction(calledState, { type: "check" });
+const turnState = checkAround(flopState);
+const riverState = checkAround(turnState);
+const flop = projectTableView(flopState, "B");
+const turn = projectTableView(turnState, "B");
+const river = projectTableView(riverState, "B");
+const riverShowdown = projectTableView(checkAround(riverState), "B");
+
+/** 모든 좌석이 한 번씩 체크한 뒤의 게임 상태를 반환합니다. */
+function checkAround(state: GameState) {
+  for (let index = 0; index < state.seats.length; index++) {
+    state = applyAction(state, { type: "check" });
+  }
+
+  return state;
+}
+
+/** 3인 핸드에서 리버의 마지막 체크 전후 상태를 반환합니다. */
+function playThreePlayerShowdown() {
+  const initial = createMatch(
+    ["A", "B", "C"].map((id) => ({ id, name: id, kind: "human" })),
+    undefined,
+    () => 0.5,
+  );
+  const calls = applyAction(applyAction(initial, { type: "call" }), { type: "call" });
+  const flop = applyAction(calls, { type: "check" });
+  const river = checkAround(checkAround(flop));
+  const previous = applyAction(applyAction(river, { type: "check" }), { type: "check" });
+  const current = applyAction(previous, { type: "check" });
+
+  return { previous, current };
+}
 
 describe("describeTableTransition", () => {
   it("starts without replaying earlier bets or highlighting initial balances", () => {
@@ -66,6 +96,7 @@ describe("describeTableTransition", () => {
 
   it("keeps the original board timing without flipping restored or forced showdowns", () => {
     const restored = describeTableTransition(null, showdown, normal);
+
     expect(restored).toMatchObject({
       revealedHoleCards: [],
       revealDurationMs: 0,
@@ -107,7 +138,10 @@ describe("describeTableTransition", () => {
   });
 
   it("flips the opponent's cards before dealing a lone river at showdown", () => {
-    expect(describeTableTransition(turn, showdown, normal)).toMatchObject({
+    const allIn = applyAction(turnState, { type: "all-in" });
+    const settled = projectTableView(applyAction(allIn, { type: "call" }), "B");
+
+    expect(describeTableTransition(turn, settled, normal)).toMatchObject({
       revealedHoleCards: [{ seatId: "A", cardDelaysMs: [0, 70] }],
       revealDurationMs: 340,
       dealtBoardCards: [{ index: 4, delayMs: 520 }],
@@ -139,7 +173,7 @@ describe("describeTableTransition", () => {
       cardDelaysMs: [0, 45],
       revealDurationMs: 220,
       boardDelaysMs: [330, 395, 460, 690, 1050],
-      settlementDelayMs: 1230,
+      settlementDelayMs: 1330,
     },
   ])("flips before a full runout and settles after the river at $speed speed", (timing) => {
     expect(describeTableTransition(opening, showdown, timing.profile)).toMatchObject({
@@ -151,6 +185,36 @@ describe("describeTableTransition", () => {
       latestAction: { actorId: "B", action: { type: "call" } },
       isSettledNow: true,
       settlementDelayMs: timing.settlementDelayMs,
+    });
+  });
+
+  it.each(HOLDEM_SPEEDS)("settles after the last board card lands at %s speed", (speed) => {
+    const transition = describeTableTransition(opening, showdown, HOLDEM_PACING_PROFILES[speed]);
+    const lastBoardCard = transition.dealtBoardCards.at(-1);
+
+    assert.isDefined(lastBoardCard);
+    expect(transition.settlementDelayMs).toBeGreaterThanOrEqual(lastBoardCard.delayMs + 260);
+  });
+
+  it("shows the full board and settles immediately with reduced motion", () => {
+    const transition = describeTableTransition(opening, showdown, normal, {
+      isReducedMotion: true,
+    });
+
+    expect(transition).toMatchObject({
+      isAllInRunout: true,
+      revealedHoleCards: [],
+      revealDurationMs: 0,
+      dealtBoardCards: [
+        { index: 0, delayMs: 0 },
+        { index: 1, delayMs: 0 },
+        { index: 2, delayMs: 0 },
+        { index: 3, delayMs: 0 },
+        { index: 4, delayMs: 0 },
+      ],
+      isSettledNow: true,
+      settlementDelayMs: 0,
+      changedStackSeatIds: ["A", "B"],
     });
   });
 
@@ -166,7 +230,10 @@ describe("describeTableTransition", () => {
   });
 
   it("starts a two-street runout at the turn when the flop is already visible", () => {
-    expect(describeTableTransition(flop, showdown, normal)).toMatchObject({
+    const allIn = applyAction(flopState, { type: "all-in" });
+    const settled = projectTableView(applyAction(allIn, { type: "call" }), "B");
+
+    expect(describeTableTransition(flop, settled, normal)).toMatchObject({
       isAllInRunout: true,
       revealedHoleCards: [{ seatId: "A", cardDelaysMs: [0, 70] }],
       revealDurationMs: 340,
@@ -176,11 +243,17 @@ describe("describeTableTransition", () => {
       ],
       settlementDelayMs: 1580,
     });
-    expect(describeTableTransition(flop, showdown, fast).settlementDelayMs).toBe(870);
+    expect(describeTableTransition(flop, settled, fast)).toMatchObject({
+      dealtBoardCards: [
+        { index: 3, delayMs: 330 },
+        { index: 4, delayMs: 690 },
+      ],
+      settlementDelayMs: 970,
+    });
   });
 
   it("waits for both flips before settling a river showdown with no new board cards", () => {
-    expect(describeTableTransition(river, showdown, normal)).toMatchObject({
+    expect(describeTableTransition(river, riverShowdown, normal)).toMatchObject({
       revealedHoleCards: [{ seatId: "A", cardDelaysMs: [0, 70] }],
       revealDurationMs: 340,
       dealtBoardCards: [],
@@ -191,45 +264,54 @@ describe("describeTableTransition", () => {
   it.each([
     { profile: slow, first: [0, 90], second: [240, 330], settlementDelayMs: 1200 },
     { profile: normal, first: [0, 70], second: [180, 250], settlementDelayMs: 930 },
-    { profile: fast, first: [0, 45], second: [110, 155], settlementDelayMs: 555 },
+    { profile: fast, first: [0, 45], second: [110, 155], settlementDelayMs: 655 },
   ])("staggers live opponents in table order and settles at $settlementDelayMs ms", (timing) => {
-    const fourSeats = createMatch(
-      ["A", "B", "C", "D"].map((id) => ({ id, name: id, kind: "human" })),
-      undefined,
-      () => 0.5,
-    );
-    const afterFold = applyAction(fourSeats, { type: "fold" });
-    const allIn = applyAction(afterFold, { type: "all-in" });
-    const settled = applyAction(applyAction(allIn, { type: "call" }), { type: "call" });
-    const current = projectTableView(settled, "B");
-    const previous = {
-      ...projectTableView(afterFold, "B"),
-      communityCards: current.communityCards,
-    };
-    const reordered = { ...current, seats: current.seats.toReversed() };
+    const { previous, current } = playThreePlayerShowdown();
+    const before = projectTableView(previous, "B");
+    const after = projectTableView(current, "B");
 
-    expect(describeTableTransition(previous, reordered, timing.profile)).toMatchObject({
+    expect(before.street).toBe("river");
+    expect(describeTableTransition(before, after, timing.profile)).toMatchObject({
       revealedHoleCards: [
-        { seatId: "C", cardDelaysMs: timing.first },
-        { seatId: "A", cardDelaysMs: timing.second },
+        { seatId: "A", cardDelaysMs: timing.first },
+        { seatId: "C", cardDelaysMs: timing.second },
       ],
       dealtBoardCards: [],
+      isSettledNow: true,
       settlementDelayMs: timing.settlementDelayMs,
+    });
+  });
+
+  it("reveals all three hands to a spectator at a river showdown", () => {
+    const { previous, current } = playThreePlayerShowdown();
+    const before = projectTableView(previous, null);
+    const after = projectTableView(current, null);
+
+    expect(describeTableTransition(before, after, normal)).toMatchObject({
+      revealedHoleCards: [
+        { seatId: "A", cardDelaysMs: [0, 70] },
+        { seatId: "B", cardDelaysMs: [180, 250] },
+        { seatId: "C", cardDelaysMs: [360, 430] },
+      ],
+      dealtBoardCards: [],
+      isViewerWinner: false,
+      isSettledNow: true,
+      settlementDelayMs: 1110,
     });
   });
 
   it("requires an existing hidden opponent and at least one newly visible card", () => {
     const missing = { ...river, seats: river.seats.filter(({ id }) => id !== "A") };
     const empty = {
-      ...showdown,
-      seats: showdown.seats.map((seat) => ({ ...seat, holeCards: [] })),
+      ...riverShowdown,
+      seats: riverShowdown.seats.map((seat) => ({ ...seat, holeCards: [] })),
     };
 
     for (const [previous, current] of [
-      [missing, showdown],
+      [missing, riverShowdown],
       [river, empty],
-      [{ ...river, seats: showdown.seats }, showdown],
-      [river, { ...showdown, result: folded.result }],
+      [{ ...river, seats: riverShowdown.seats }, riverShowdown],
+      [river, { ...riverShowdown, result: folded.result }],
     ]) {
       expect(describeTableTransition(previous, current, normal)).toMatchObject({
         revealedHoleCards: [],
@@ -254,6 +336,7 @@ describe("describeTableTransition", () => {
 
   it("detects a new action, pot, stack by seat ID and viewer turn only once", () => {
     const reordered = { ...called, seats: called.seats.toReversed() };
+
     expect(describeTableTransition(opening, reordered, normal)).toMatchObject({
       isSameHand: true,
       latestAction: { actorId: "A", action: { type: "call" }, chipsDelta: 10 },
@@ -288,6 +371,7 @@ describe("describeTableTransition", () => {
         latestAction: null,
       });
     }
+
     expect(describeTableTransition(river, flop, normal).dealtBoardCards).toHaveLength(3);
   });
 

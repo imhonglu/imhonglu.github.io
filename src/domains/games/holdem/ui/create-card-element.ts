@@ -10,10 +10,9 @@ const suitPaths = {
     "M9 11A5.5 5.5 0 1 1 15 11A5.5 5.5 0 1 1 13 18Q13 21 16 23H8Q11 21 11 18A5.5 5.5 0 1 1 9 11Z",
 } satisfies Record<Suit, string>;
 
-const cardClasses =
-  "holdem-card flex aspect-5/7 flex-col items-center justify-center rounded-sm border leading-[1.1] font-bold";
-const revealedCardClasses =
-  "holdem-card holdem-card--reveal relative block aspect-5/7 rounded-sm leading-[1.1] font-bold [perspective:480px]";
+const cardShellClasses = "holdem-card aspect-5/7 rounded-sm leading-[1.1] font-bold";
+const cardClasses = `${cardShellClasses} flex flex-col items-center justify-center border`;
+const revealedCardClasses = `${cardShellClasses} holdem-card--reveal relative block [perspective:480px]`;
 const cardBackClasses = [
   "border-white",
   "dark:border-[#f4f5f7]",
@@ -31,14 +30,16 @@ const fullCard = [
   "max-sm:in-[.holdem-player]:w-14.5 max-sm:in-[.holdem-player]:text-2xl",
 ].join(" ");
 
-/** Keeps the winner ring on the rotating front so the transparent wrapper casts no shadow. */
+/** 승리 테두리와 그림자를 표시할 수 있는 카드 앞면을 반환합니다. */
 function createRevealFront(wrapper: HTMLElement, isWinner: boolean) {
   const flip = document.createElement("span");
   flip.className =
-    "holdem-card-flip relative block size-full rounded-[inherit] [transform-style:preserve-3d] motion-safe:animate-[holdem-card-flip_var(--reveal-duration,340ms)_var(--ease-out)_var(--reveal-delay,0ms)_both]";
+    "holdem-card-flip relative block size-full rounded-[inherit] [transform-style:preserve-3d] motion-safe:animate-[holdem-card-flip_var(--reveal-duration,var(--duration-slow))_var(--ease-out)_var(--reveal-delay,0ms)_both]";
+
   const front = document.createElement("span");
   front.className =
     "holdem-card-front absolute inset-0 flex flex-col items-center justify-center rounded-[inherit] border [backface-visibility:hidden]";
+
   const back = document.createElement("span");
   back.className =
     "holdem-card-back absolute inset-0 rounded-[inherit] border [backface-visibility:hidden] [transform:rotateY(180deg)] motion-reduce:hidden";
@@ -56,43 +57,45 @@ function createRevealFront(wrapper: HTMLElement, isWinner: boolean) {
 
   flip.append(front, back);
   wrapper.append(flip);
+
   return front;
 }
 
-/** Creates a face with an optional showdown flip, or an opaque back for a hidden card. */
+/** 카드 한 장의 표시 모드입니다. */
+export type CardPresentation = "deal" | "reveal" | "hint";
+
+/** 카드의 크기와 표시 방식, 승리 강조를 지정합니다. */
+export interface CreateCardElementOptions {
+  /** 승리 강조가 힌트보다 우선합니다. */
+  readonly isWinner?: boolean;
+  readonly isCompact?: boolean;
+  /** 일반 표시 외에 진입·뒤집기·힌트 중 하나만 선택합니다. */
+  readonly presentation?: CardPresentation;
+}
+
+/**
+ * 카드 한 장을 나타내는 요소를 만듭니다.
+ *
+ * @param card - `null`이면 표시 모드와 관계없이 앞면 정보가 없는 뒷면만 표시합니다.
+ */
 export function createCardElement(
   card: Card | null,
-  options: {
-    readonly isWinner?: boolean;
-    readonly isHinted?: boolean;
-    readonly isCompact?: boolean;
-    readonly isDealt?: boolean;
-    readonly isRevealed?: boolean;
-  } = {},
+  options: CreateCardElementOptions = {},
 ): HTMLElement {
-  const isRevealed = card !== null && options.isRevealed === true;
+  const isRevealed = card !== null && options.presentation === "reveal";
+  const isWinner = card !== null && options.isWinner === true;
   const element = document.createElement("span");
   const size = options.isCompact ? compactCard : fullCard;
   element.className = `${isRevealed ? revealedCardClasses : cardClasses} ${size}`;
   element.setAttribute("role", "img");
   element.lang = "en";
 
-  const isDealt = !isRevealed && Boolean(options.isDealt);
-  const isWinner = card !== null && Boolean(options.isWinner);
-  if (isDealt) {
-    element.classList.add("holdem-card--dealt");
-  }
-  if (isWinner) {
-    element.classList.add("holdem-card--winner");
-  }
-
-  if (isDealt && isWinner) {
+  if (options.presentation === "deal") {
     element.classList.add(
-      "motion-safe:[animation:holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both,holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
-    );
-  } else if (isDealt) {
-    element.classList.add(
-      "motion-safe:animate-[holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both]",
+      "holdem-card--dealt",
+      isWinner
+        ? "motion-safe:[animation:holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both,holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]"
+        : "motion-safe:animate-[holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both]",
     );
   } else if (isWinner && !isRevealed) {
     element.classList.add(
@@ -103,6 +106,7 @@ export function createCardElement(
   if (card === null) {
     element.classList.add("holdem-card--back", ...cardBackClasses);
     element.setAttribute("aria-label", "Face down");
+
     return element;
   }
 
@@ -111,13 +115,14 @@ export function createCardElement(
   face.textContent = rank;
   element.setAttribute("aria-label", `${rank} of ${card.suit}`);
   face.classList.add("bg-white", "dark:bg-[#f4f5f7]");
+
   if (isWinner) {
-    element.classList.add("-translate-y-[6px]");
+    element.classList.add("holdem-card--winner", "-translate-y-[6px]");
     face.classList.add(
       "border-positive",
       "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
     );
-  } else if (!isRevealed && options.isHinted) {
+  } else if (options.presentation === "hint") {
     face.classList.add(
       "holdem-card--hinted",
       "border-caution",
@@ -128,9 +133,11 @@ export function createCardElement(
   }
 
   const isRed = card.suit === "hearts" || card.suit === "diamonds";
+
   if (isRed) {
     element.classList.add("holdem-card--red");
   }
+
   face.classList.add(isRed ? "text-suit-red" : "text-[#14171f]");
 
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -142,5 +149,6 @@ export function createCardElement(
   path.setAttribute("fill", "currentColor");
   icon.append(path);
   face.append(icon);
+
   return element;
 }

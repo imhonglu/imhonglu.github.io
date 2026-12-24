@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Suit } from "../types/card.ts";
+import type { CreateCardElementOptions } from "./create-card-element.ts";
 import { createCardElement } from "./create-card-element.ts";
 
 const suits = [
@@ -11,11 +12,25 @@ const suits = [
   { suit: "clubs", isRed: false },
 ] satisfies { suit: Suit; isRed: boolean }[];
 
-describe("createCardElement", () => {
-  it("exposes only an opaque back for a hidden card", () => {
-    const card = createCardElement(null);
+const hiddenCardOptions = [
+  {},
+  { presentation: "deal" },
+  { presentation: "reveal" },
+  { presentation: "hint" },
+  { presentation: "deal", isWinner: true },
+  { presentation: "reveal", isWinner: true },
+  { presentation: "hint", isWinner: true },
+] satisfies CreateCardElementOptions[];
 
-    expect(card.classList.contains("holdem-card--back")).toBe(true);
+describe("createCardElement", () => {
+  it.each(hiddenCardOptions)("shows only an opaque back with %j", (options) => {
+    const card = createCardElement(null, options);
+
+    expect(card.classList).toContain("holdem-card--back");
+    expect(card.classList).not.toContain("holdem-card--winner");
+    expect(card.classList).not.toContain("holdem-card--reveal");
+    expect(card.classList).not.toContain("holdem-card--hinted");
+    expect(card.className).not.toContain("caution");
     expect(card.getAttribute("role")).toBe("img");
     expect(card.getAttribute("aria-label")).toBe("Face down");
     expect(card.childElementCount).toBe(0);
@@ -25,6 +40,7 @@ describe("createCardElement", () => {
 
   it.each(suits)("renders the winning compact ace of $suit", ({ suit, isRed }) => {
     const card = createCardElement({ rank: 14, suit }, { isWinner: true, isCompact: true });
+    const path = card.querySelector("svg > path");
 
     expect(card.classList.contains("holdem-card--red")).toBe(isRed);
     expect(card.classList).toContain(isRed ? "text-suit-red" : "text-[#14171f]");
@@ -39,7 +55,6 @@ describe("createCardElement", () => {
     expect(card.classList.contains("holdem-card--back")).toBe(false);
     expect(card.getAttribute("aria-label")).toBe(`A of ${suit}`);
     expect(card.textContent).toBe("A");
-    const path = card.querySelector("svg > path");
     expect(path?.getAttribute("d")).toMatch(/^M.+Z$/u);
     expect(path?.getAttribute("fill")).toBe("currentColor");
     expect(path?.getAttribute("stroke")).toBeNull();
@@ -48,7 +63,7 @@ describe("createCardElement", () => {
   });
 
   it("deals a hidden card without revealing its face", () => {
-    const card = createCardElement(null, { isDealt: true });
+    const card = createCardElement(null, { presentation: "deal" });
 
     expect(card.childElementCount).toBe(0);
     expect(card.classList).toContain("holdem-card--dealt");
@@ -58,10 +73,15 @@ describe("createCardElement", () => {
   });
 
   it("combines the deal and lift on a newly dealt winner", () => {
-    const card = createCardElement({ rank: 14, suit: "clubs" }, { isDealt: true, isWinner: true });
+    const card = createCardElement(
+      { rank: 14, suit: "clubs" },
+      { presentation: "deal", isWinner: true },
+    );
 
     expect(card.classList).toContain("holdem-card--dealt");
+    expect(card.classList).not.toContain("holdem-card--reveal");
     expect(card.classList).toContain("holdem-card--winner");
+    expect(card.classList).toContain("-translate-y-[6px]");
     expect(card.classList).toContain(
       "motion-safe:[animation:holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both,holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
@@ -77,7 +97,7 @@ describe("createCardElement", () => {
   });
 
   it("highlights a hinted face without lifting it", () => {
-    const card = createCardElement({ rank: 10, suit: "clubs" }, { isHinted: true });
+    const card = createCardElement({ rank: 10, suit: "clubs" }, { presentation: "hint" });
 
     expect(card.classList).toContain("holdem-card--hinted");
     expect(card.classList).toContain("border-caution");
@@ -90,7 +110,10 @@ describe("createCardElement", () => {
   });
 
   it("prioritizes the winner lift when a face is also hinted", () => {
-    const card = createCardElement({ rank: 10, suit: "clubs" }, { isWinner: true, isHinted: true });
+    const card = createCardElement(
+      { rank: 10, suit: "clubs" },
+      { isWinner: true, presentation: "hint" },
+    );
 
     expect(card.classList).toContain("holdem-card--winner");
     expect(card.classList).toContain("-translate-y-[6px]");
@@ -98,14 +121,6 @@ describe("createCardElement", () => {
     expect(card.classList).toContain(
       "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
     );
-    expect(card.classList).not.toContain("holdem-card--hinted");
-    expect(card.className).not.toContain("caution");
-  });
-
-  it("ignores hints on a hidden card", () => {
-    const card = createCardElement(null, { isHinted: true });
-
-    expect(card.classList).toContain("holdem-card--back");
     expect(card.classList).not.toContain("holdem-card--hinted");
     expect(card.className).not.toContain("caution");
   });
@@ -124,18 +139,8 @@ describe("createCardElement", () => {
     expect(card.getAttribute("aria-label")).toBe("10 of clubs");
   });
 
-  it("keeps a hidden card opaque even when a reveal is requested", () => {
-    const card = createCardElement(null, { isRevealed: true });
-
-    expect(card.classList).toContain("holdem-card--back");
-    expect(card.classList).not.toContain("holdem-card--reveal");
-    expect(card.getAttribute("aria-label")).toBe("Face down");
-    expect(card.childElementCount).toBe(0);
-    expect(card.textContent).toBe("");
-  });
-
   it.each(suits)("flips a compact ten of $suit in place", ({ suit, isRed }) => {
-    const card = createCardElement({ rank: 10, suit }, { isCompact: true, isRevealed: true });
+    const card = createCardElement({ rank: 10, suit }, { isCompact: true, presentation: "reveal" });
 
     expect(card.classList).toContain("holdem-card");
     expect(card.classList).toContain("holdem-card--reveal");
@@ -144,6 +149,9 @@ describe("createCardElement", () => {
     expect(card.classList).not.toContain("holdem-card--winner");
     expect(card.classList).toContain("w-9");
     expect(card.classList).toContain("aspect-5/7");
+    expect(card.classList).toContain("font-bold");
+    expect(card.classList).toContain("leading-[1.1]");
+    expect(card.classList).not.toContain("holdem-card--dealt");
     expect(card.classList).toContain("[perspective:480px]");
     expect(card.getAttribute("role")).toBe("img");
     expect(card.lang).toBe("en");
@@ -151,12 +159,14 @@ describe("createCardElement", () => {
     expect(card.textContent).toBe("10");
 
     const flip = card.querySelector(".holdem-card-flip");
+
     expect(flip?.classList).toContain("[transform-style:preserve-3d]");
     expect(flip?.classList).toContain(
-      "motion-safe:animate-[holdem-card-flip_var(--reveal-duration,340ms)_var(--ease-out)_var(--reveal-delay,0ms)_both]",
+      "motion-safe:animate-[holdem-card-flip_var(--reveal-duration,var(--duration-slow))_var(--ease-out)_var(--reveal-delay,0ms)_both]",
     );
 
     const front = flip?.querySelector(".holdem-card-front");
+
     expect(front?.classList).toContain("[backface-visibility:hidden]");
     expect(front?.classList).toContain("bg-white");
     expect(front?.classList).toContain("dark:bg-[#f4f5f7]");
@@ -167,6 +177,7 @@ describe("createCardElement", () => {
     expect(front?.querySelector("svg > path")?.getAttribute("fill")).toBe("currentColor");
 
     const back = flip?.querySelector(".holdem-card-back");
+
     expect(back?.getAttribute("aria-hidden")).toBe("true");
     expect(back?.classList).toContain("[backface-visibility:hidden]");
     expect(back?.classList).toContain("[transform:rotateY(180deg)]");
@@ -178,7 +189,7 @@ describe("createCardElement", () => {
   it("lifts a revealed winner while drawing the ring only on its front", () => {
     const card = createCardElement(
       { rank: 14, suit: "hearts" },
-      { isRevealed: true, isWinner: true },
+      { presentation: "reveal", isWinner: true },
     );
 
     expect(card.classList).toContain("holdem-card--winner");
@@ -195,6 +206,7 @@ describe("createCardElement", () => {
     expect(card.className).not.toContain("holdem-winner-lift");
 
     const front = card.querySelector(".holdem-card-front");
+
     expect(front?.classList).toContain("border-positive");
     expect(front?.classList).toContain(
       "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",

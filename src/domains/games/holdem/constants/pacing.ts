@@ -1,14 +1,14 @@
 // cspell:words Doherty Johansen Pichlmair holdem
-/** Selectable game pacing presets controlling bot cadence and animation timing. */
+/** 봇의 행동과 카드 연출에 적용할 수 있는 진행 속도 목록입니다. */
 export const HOLDEM_SPEEDS = ["slow", "normal", "fast"] as const;
 
-/** One of the supported Hold'em pacing presets. */
+/** 홀덤 테이블의 진행 속도입니다. */
 export type HoldemSpeed = (typeof HOLDEM_SPEEDS)[number];
 
-/** Default table pacing balanced for readable card deals and natural bot cadence. */
+/** 사용자가 속도를 선택하기 전까지 적용할 기본값입니다. */
 export const DEFAULT_HOLDEM_SPEED: HoldemSpeed = "normal";
 
-/** Browser localStorage keys used for table preferences. */
+/** 테이블 설정을 저장하는 `localStorage` 키입니다. */
 export const HOLDEM_STORAGE_KEYS = {
   speed: "holdem:speed",
   muted: "holdem:muted",
@@ -16,33 +16,41 @@ export const HOLDEM_STORAGE_KEYS = {
   tracker: "holdem:tracker",
 } as const;
 
-/** Timing values in milliseconds for bot decisions and staged visual reveals. */
+/** 봇의 대기 시간과 카드 공개 및 정산 간격을 밀리초로 지정합니다. */
 export interface HoldemPacingProfile {
-  /** Bot pause for low-stakes checks or routine spots. */
+  /** 체크처럼 부담이 적은 행동을 하기 전 대기 시간입니다. */
   readonly botQuickMs: number;
-  /** Baseline bot pause for standard calls and opening bets. */
+  /** 일반적인 콜이나 첫 베팅 전 대기 시간입니다. */
   readonly botBaseMs: number;
-  /** Extended bot pause when facing a large bet, raise, or all-in. */
+  /** 큰 베팅이나 레이즈, 올인에 대응하기 전 대기 시간입니다. */
   readonly botHeavyMs: number;
-  /** Extra breathing room added right after a new street opens. */
+  /** 새 스트리트가 시작될 때 추가로 기다리는 시간입니다. */
   readonly streetBeatMs: number;
-  /** Stagger interval between consecutive newly dealt cards. */
+  /** 같은 스트리트에서 보드 카드를 한 장씩 펼치는 간격입니다. */
   readonly cardStaggerMs: number;
-  /** Duration in milliseconds of one opponent hole card's 3D flip at showdown. */
+  /** 쇼다운에서 홀 카드 한 장을 뒤집는 데 걸리는 시간입니다. */
   readonly revealDurationMs: number;
-  /** Milliseconds between the first flips of consecutive revealing opponents. */
+  /** 좌석별로 첫 홀 카드를 뒤집기 시작하는 간격입니다. */
   readonly revealSeatStaggerMs: number;
-  /** Milliseconds between the starts of one opponent's first and second flips. */
+  /** 한 좌석에서 첫 카드와 두 번째 카드를 뒤집기 시작하는 간격입니다. */
   readonly revealCardStaggerMs: number;
-  /** Interval between Flop, Turn, and River reveals during a multi-street runout. */
+  /** 남은 보드를 연달아 공개할 때 플롭, 턴, 리버를 시작하는 간격입니다. */
   readonly runoutStreetMs: number;
-  /** Pause after the final board deal or hole card flip before settlement emphasis and audio. */
+  /**
+   * 마지막 보드 카드를 펼치기 시작한 시점부터 정산까지의 시간입니다.
+   *
+   * @remarks
+   * 새 보드 카드가 없으면 마지막 홀 카드를 다 뒤집은 시점부터 셉니다.
+   */
   readonly settleLeadMs: number;
 }
 
 /**
- * Pacing profiles grounded in poker turn-cadence UX and HCI response thresholds
- * (Nielsen 0.1s/1.0s limits, Doherty 400ms flow window, Pichlmair & Johansen game feel).
+ * 진행 속도별로 봇의 대기 시간과 카드 공개 및 정산 시점을 정합니다.
+ *
+ * @remarks
+ * Nielsen의 응답 시간 기준(0.1초, 1초), Doherty의 몰입 기준(400ms),
+ * Pichlmair와 Johansen의 게임 조작감 연구를 참고했습니다.
  */
 export const HOLDEM_PACING_PROFILES = {
   slow: {
@@ -79,6 +87,7 @@ export const HOLDEM_PACING_PROFILES = {
     revealSeatStaggerMs: 110,
     revealCardStaggerMs: 45,
     runoutStreetMs: 360,
-    settleLeadMs: 180,
+    // 마지막 카드가 자리를 잡은 뒤 정산하려면 모든 속도에서 260ms(`--duration-slow`) 이상이어야 합니다.
+    settleLeadMs: 280,
   },
 } satisfies Record<HoldemSpeed, HoldemPacingProfile>;
