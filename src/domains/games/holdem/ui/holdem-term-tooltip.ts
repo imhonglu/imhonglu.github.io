@@ -2,7 +2,7 @@
 import { createElement } from "./create-element.ts";
 
 /** Optional mini five-card example for a hand category. */
-export interface HoldemTooltipExample {
+interface HoldemTooltipExample {
   /** Space-separated card tokens such as "A♠ K♦ J♣ 7♥ 2♠". */
   readonly cards: string;
   /** Number of leading core cards highlighted on the caution surface. */

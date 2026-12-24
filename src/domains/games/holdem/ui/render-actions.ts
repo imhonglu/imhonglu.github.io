@@ -27,9 +27,19 @@ export function renderActions(
   const shortcuts: RenderedActions["shortcuts"] = {};
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
 
-  function button(name: string, label: string, classes: string, onClick: () => void) {
+  function button(
+    name: string,
+    label: string,
+    classes: string,
+    onClick: () => void,
+    actionType?: PlayerAction["type"],
+  ) {
     const control = createElement("button", `holdem-${name} ${classes}`, label, name);
     control.type = "button";
+    if (actionType) {
+      control.dataset.term = `action:${actionType}`;
+      control.dataset.termMode = "hover";
+    }
     control.addEventListener("click", onClick, { signal });
     return control;
   }
@@ -37,12 +47,13 @@ export function renderActions(
   /** Keeps the visual shortcut separate from the button's text and accessible name. */
   function addAction(
     key: keyof RenderedActions["shortcuts"],
-    name: string,
+    type: PlayerAction["type"],
     label: string,
     classes: string,
     onClick: () => void,
   ) {
-    const control = button(name, "", classes, onClick);
+    const name = type === "raise" ? "action-bet" : `action-${type}`;
+    const control = button(name, "", classes, onClick, type);
     const caption = createElement("span", "holdem-action-label", label);
     const keycap = createElement(
       "kbd",
@@ -59,7 +70,7 @@ export function renderActions(
   }
 
   if (canFold) {
-    addAction("f", "action-fold", labels.actions.fold, holdemButtons.ghost, () =>
+    addAction("f", "fold", labels.actions.fold, holdemButtons.ghost, () =>
       onAction({ type: "fold" }),
     );
   }
@@ -67,7 +78,7 @@ export function renderActions(
   if (canCheck || callAmount > 0) {
     const type = canCheck ? "check" : "call";
     const label = canCheck ? labels.actions.check : `${labels.actions.call} ${callAmount}`;
-    addAction("c", `action-${type}`, label, holdemButtons.checkOrCall, () => onAction({ type }));
+    addAction("c", type, label, holdemButtons.checkOrCall, () => onAction({ type }));
   }
 
   if (canBet || canRaise) {
@@ -93,7 +104,7 @@ export function renderActions(
         : null;
     const submitLabel = addAction(
       "r",
-      "action-bet",
+      type,
       "",
       `${holdemButtons.action} border border-ink bg-ink font-semibold text-canvas`,
       () => onAction({ type, amount: slider.valueAsNumber }),
@@ -148,6 +159,7 @@ export function renderActions(
         labels.actions["all-in"],
         `${holdemButtons.action} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
         () => onAction({ type: "all-in" }),
+        "all-in",
       ),
     );
   }

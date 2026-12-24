@@ -22,6 +22,16 @@ function texts(root: HTMLElement, selector: string) {
   return Array.from(root.querySelectorAll(selector), (node) => node.textContent);
 }
 
+function terms(root: HTMLElement, selector: string) {
+  return Array.from(root.querySelectorAll(selector), (node) => {
+    expect.assert(node instanceof HTMLButtonElement);
+    expect(node.type).toBe("button");
+    expect(node.dataset.termMode).toBeUndefined();
+    expect(node.classList).toContain("decoration-dotted");
+    return node.dataset.term;
+  });
+}
+
 describe("renderDeckTracker", () => {
   it("reserves the draw area and four suit cells between hands", () => {
     const tracker = renderDeckTracker(null, en);
@@ -30,6 +40,8 @@ describe("renderDeckTracker", () => {
     expect(
       texts(tracker, ".holdem-tracker-title.text-sm.leading-snug, .holdem-tracker-unseen"),
     ).toEqual(["Deck Tracker", ""]);
+    expect(tracker.querySelector("span.holdem-tracker-unseen")).not.toBeNull();
+    expect(tracker.querySelector("button, [data-term]")).toBeNull();
     expect(texts(tracker, ".holdem-tracker-empty, .holdem-tracker-placeholder")).toEqual([
       "No active hand.",
       "No active hand.",
@@ -40,6 +52,19 @@ describe("renderDeckTracker", () => {
 
   it("shows ordered flop draws, distinct totals, two-color outs and all unseen cards", () => {
     const tracker = renderDeckTracker(analyzeHandHint(hole, flop), en);
+    expect(terms(tracker, ".holdem-tracker-unseen")).toEqual(["table:unseen"]);
+    expect(terms(tracker, ".holdem-tracker-hand")).toEqual(["category:high-card"]);
+    expect(terms(tracker, ".holdem-tracker-total")).toEqual(["table:outs"]);
+    expect(terms(tracker, ".holdem-tracker-category")).toEqual([
+      "category:flush",
+      "category:straight",
+      "category:one-pair",
+    ]);
+    expect(terms(tracker, ".holdem-tracker-odds")).toEqual([
+      "table:outs",
+      "table:outs",
+      "table:outs",
+    ]);
     expect(texts(tracker, ".holdem-tracker-unseen")).toEqual(["47 unseen"]);
     expect(texts(tracker, ".holdem-tracker-total.text-caution")).toEqual(["18 outs · 62.4%"]);
     expect(texts(tracker, ".holdem-tracker-draws.h-44 > ol > li .holdem-tracker-category")).toEqual(
@@ -99,6 +124,7 @@ describe("renderDeckTracker", () => {
     const toggle = preview.querySelector(".holdem-out-more");
     expect.assert(toggle instanceof HTMLButtonElement);
     expect(toggle.type).toBe("button");
+    expect(toggle.hasAttribute("data-term")).toBe(false);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.getAttribute("aria-label")).toBe(showAll);
     const initial = texts(tracker, ".holdem-out-chip");
@@ -126,12 +152,20 @@ describe("renderDeckTracker", () => {
     expect(hint?.totalUniqueOuts).toBe(0);
     const tracker = renderDeckTracker(hint, getHoldemLabels(locale));
     expect(tracker.getAttribute("aria-label")).toBe(title);
+    expect(terms(tracker, ".holdem-tracker-hand")).toEqual(["shape:suited-connector"]);
+    expect(terms(tracker, ".holdem-tracker-total")).toEqual(["table:outs"]);
     expect(
       texts(
         tracker,
         ".holdem-tracker-unseen, .holdem-tracker-hand, .holdem-tracker-total.text-ink-muted, .holdem-tracker-category, .holdem-tracker-odds",
       ),
     ).toEqual([unseen, hand, odds, category, odds]);
+  });
+
+  it("prefers the pocket pair shape over the made pair category before the flop", () => {
+    const hint = analyzeHandHint([hole[0], { rank: 14, suit: "clubs" }], []);
+    const tracker = renderDeckTracker(hint, en);
+    expect(terms(tracker, ".holdem-tracker-hand")).toEqual(["shape:pocket-pair"]);
   });
 
   it.each([
@@ -155,6 +189,8 @@ describe("renderDeckTracker", () => {
         ".holdem-tracker-total.text-ink-muted, .holdem-tracker-draws.h-44 > .holdem-tracker-placeholder",
       ),
     ).toEqual([message, message]);
+    expect(tracker.querySelector("span.holdem-tracker-total")).not.toBeNull();
+    expect(terms(tracker, "button, [data-term]")).toEqual(["table:unseen", "category:royal-flush"]);
     expect(tracker.querySelector("ol")).toBeNull();
   });
 });

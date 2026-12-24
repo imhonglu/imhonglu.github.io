@@ -43,10 +43,19 @@ describe("renderSeat", () => {
 
     expect(markers.map((marker) => marker.textContent)).toEqual(["D", "SB", "BB"]);
     const titles = [copy.dealerTitle, copy.smallBlindTitle, copy.bigBlindTitle];
-    expect(markers.map((marker) => marker.getAttribute("title"))).toEqual(titles);
+    expect(markers.map((marker) => marker.getAttribute("data-term"))).toEqual([
+      "table:dealer",
+      "table:small-blind",
+      "table:big-blind",
+    ]);
     expect(markers.map((marker) => marker.getAttribute("aria-label"))).toEqual(titles);
     for (const marker of markers) {
+      expect(marker.matches('button[type="button"]')).toBe(true);
+      expect(marker.hasAttribute("title")).toBe(false);
+      expect(marker.hasAttribute("role")).toBe(false);
       expectSeatLabel(marker, "leading-none");
+      expect(marker.classList).toContain("cursor-help");
+      expect(marker.classList).toContain("size-5.5");
       expect(marker.classList).toContain("font-bold");
       expect(marker.classList).not.toContain("font-extrabold");
       expect(marker.classList).toContain("max-sm:size-5");
@@ -209,7 +218,26 @@ describe("renderSeat", () => {
     ).toBeNull();
   });
 
-  it("shows a made hand badge and highlights only the matching hole card", () => {
+  it("links the viewer's made hand badge to its glossary term", () => {
+    const transition = describeTableTransition(null, opening, normal);
+    const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
+      handBadge: "Pair",
+      handTermKey: "category:one-pair",
+      hintedCards: new Set(["2s", "2h"]),
+    });
+
+    const badge = root.querySelector(".holdem-seat-hint > .holdem-hand-badge");
+    expect.assert(badge instanceof HTMLButtonElement);
+    expect(badge.type).toBe("button");
+    expect(badge.dataset.term).toBe("category:one-pair");
+    expect(badge.dataset.testid).toBe("holdem-hand-badge");
+    expect(badge.textContent).toBe("Pair");
+    expect(badge.classList).toContain("holdem-hand-badge--made");
+    expect(badge.classList).toContain("decoration-dotted");
+    expectSeatLabel(badge, "leading-none");
+  });
+
+  it("keeps the badge as a span without a term and highlights only the matching card", () => {
     const transition = describeTableTransition(null, opening, normal);
     const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
       handBadge: "Pair",
@@ -219,6 +247,7 @@ describe("renderSeat", () => {
     expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(5);
     const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
     expectSeatLabel(badge, "leading-none");
+    expect(badge?.hasAttribute("data-term")).toBe(false);
     expect(badge?.textContent).toBe("Pair");
     expect(badge?.classList).toContain("holdem-hand-badge--made");
     expect(badge?.classList).toContain("text-caution");
@@ -232,6 +261,7 @@ describe("renderSeat", () => {
     const transition = describeTableTransition(null, opening, normal);
     const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
       handBadge: "High",
+      handTermKey: null,
       hintedCards: new Set(),
     });
 

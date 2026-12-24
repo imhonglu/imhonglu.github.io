@@ -1,5 +1,6 @@
-// cspell:words allin haspopup prefs
+// cspell:words allin haspopup preflop prefs
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
+import { HOLDEM_HAND_EXAMPLE_BY_CATEGORY } from "../constants/hand-examples.ts";
 import {
   DEFAULT_HOLDEM_SPEED,
   HOLDEM_PACING_PROFILES,
@@ -14,6 +15,7 @@ import type {
   PlayerAction,
   PublicSeatView,
   SeatTableView,
+  Street,
 } from "../types/game.ts";
 import type { HandHint } from "../types/hand-hint.ts";
 import { createCardElement } from "./create-card-element.ts";
@@ -22,8 +24,9 @@ import { describeTableTransition, type TableTransition } from "./describe-table-
 import { formatCardCode } from "./format-card-code.ts";
 import { formatDecisionText } from "./format-decision-text.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
-import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
+import { getHoldemLabels, type HoldemLabels, type HoldemTermKey } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { HoldemTermTooltip, type HoldemTooltipContent } from "./holdem-term-tooltip.ts";
 import { renderActions, type RenderedActions } from "./render-actions.ts";
 import { renderDeckTracker } from "./render-deck-tracker.ts";
 import { renderRulesGuide } from "./render-rules-guide.ts";
@@ -112,11 +115,19 @@ const neutralTransition: TableTransition = {
 };
 
 const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
+const STREET_ORDER: readonly Street[] = ["preflop", "flop", "turn", "river", "showdown"];
 const emptySet: ReadonlySet<string> = new Set();
 
 const compactRow = "flex flex-wrap items-center gap-2 max-sm:gap-1.5";
 const toolbarBadge = "rounded-pill bg-panel px-2 py-[0.35rem]";
-const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink`;
+const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas`;
+const termStyle =
+  "cursor-help underline decoration-ink-muted/60 decoration-dotted underline-offset-[2px]";
+const activeStreet =
+  "holdem-street cursor-help rounded-pill bg-ink px-2 py-1 font-semibold text-canvas max-sm:px-1.5 motion-safe:[&.holdem-street--changed]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]";
+// Reserve the active step's padding and semibold label width so adjacent steps stay put.
+const inactiveStreet =
+  "mx-0.5 cursor-help rounded-pill px-1.5 py-1 font-medium underline decoration-dotted underline-offset-[2px] after:invisible after:block after:h-0 after:font-semibold after:content-[attr(aria-label)] max-sm:px-1";
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
@@ -128,6 +139,19 @@ function toolbarDivider() {
   );
   divider.setAttribute("aria-hidden", "true");
   return divider;
+}
+
+/** Narrows external term keys against the table's own localized data and examples. */
+function hasOwnKey<T extends object>(record: T, key: string): key is keyof T & string {
+  return Object.hasOwn(record, key);
+}
+
+/** Leaves activation to the table's delegated tooltip controller. */
+function termButton(key: HoldemTermKey, classes: string, text = "", testId?: string) {
+  const trigger = createElement("button", classes, text, testId);
+  trigger.type = "button";
+  trigger.dataset.term = key;
+  return trigger;
 }
 
 function button(
@@ -337,15 +361,10 @@ export class HoldemTableUi {
     "div",
     "holdem-opponents flex flex-wrap justify-center gap-2.5 max-sm:gap-1.5",
   );
-  readonly #street = createElement(
-    "strong",
-    "holdem-street text-xs/[1.4] tracking-widest text-ink-muted uppercase motion-safe:[&.holdem-street--changed]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]",
-    "",
-    "street",
-  );
-  readonly #pot = createElement(
-    "strong",
-    `holdem-pot ${holdemButtons.chipAmount} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+  readonly #streetSteps;
+  readonly #pot = termButton(
+    "table:pot",
+    `holdem-pot ${holdemButtons.chipAmount} ${termStyle} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );
@@ -391,6 +410,7 @@ export class HoldemTableUi {
     "",
     "dialog-backdrop",
   );
+  readonly #termTooltip: HoldemTermTooltip;
 
   /** Mounts the table and registers shortcuts until disposal. */
   constructor(container: HTMLElement, options: HoldemTableUiOptions) {
@@ -554,7 +574,19 @@ export class HoldemTableUi {
       "holdem-center grid w-full grid-cols-1 justify-items-center gap-1 self-center",
     );
     const summary = createElement("div", "flex items-center gap-3 max-lg:contents");
-    summary.append(this.#street, this.#pot);
+    const streets = createElement(
+      "div",
+      "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-pill border border-line bg-panel px-1 py-0.5 text-xs leading-none whitespace-nowrap max-sm:gap-0",
+    );
+    streets.setAttribute("role", "group");
+    streets.setAttribute("aria-label", labels.streetProgress);
+    this.#streetSteps = STREET_ORDER.map((street) => {
+      const step = termButton(`street:${street}`, inactiveStreet, labels.streets[street]);
+      step.setAttribute("aria-label", labels.streets[street]);
+      streets.append(step);
+      return step;
+    });
+    summary.append(streets, this.#pot);
     this.#status.setAttribute("role", "status");
     center.append(summary, this.#pots, this.#board, this.#status);
     this.#table.append(this.#opponents, center, this.#player);
@@ -589,6 +621,18 @@ export class HoldemTableUi {
       this.#dialog,
     );
 
+    this.#termTooltip = new HoldemTermTooltip({
+      root: this.#root,
+      resolve: (key) => this.#resolveTerm(key),
+    });
+    // The room owns the overlay's children and can replace them between table renders.
+    const overlayObserver = new MutationObserver(() => {
+      if (this.#overlay.childElementCount > 0) {
+        this.#termTooltip.hide();
+      }
+    });
+    overlayObserver.observe(this.#overlay, { childList: true });
+    signal.addEventListener("abort", () => overlayObserver.disconnect());
     container.append(this.#root);
     window.addEventListener("keydown", (event) => this.#handleShortcut(event), { signal });
   }
@@ -696,9 +740,9 @@ export class HoldemTableUi {
     }
     this.#badges.replaceChildren(
       createElement("span", `holdem-hand ${toolbarBadge}`, `${labels.hand} #${view.handNumber}`),
-      createElement(
-        "span",
-        `holdem-blinds ${toolbarBadge}`,
+      termButton(
+        "table:blinds",
+        `holdem-blinds ${toolbarBadge} ${termStyle}`,
         `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`,
       ),
     );
@@ -714,6 +758,13 @@ export class HoldemTableUi {
     const showHint = result === null && this.#hintEnabled && hint !== null;
     const hintedCards = showHint ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
     const handBadge = showHint ? formatHandSummary(hint, labels) : null;
+    const handTermKey: HoldemTermKey | null = !showHint
+      ? null
+      : hint.street === "preflop" && hint.preflopShape !== null
+        ? `shape:${hint.preflopShape}`
+        : hint.currentCategory !== null
+          ? `category:${hint.currentCategory}`
+          : null;
     const winningCards = new Set(
       result?.showdowns
         .filter(({ seatId }) => result.winners.includes(seatId))
@@ -724,31 +775,33 @@ export class HoldemTableUi {
     for (const seat of view.seats) {
       if (seat === viewerSeat) {
         this.#player.append(
-          renderSeat(seat, view, labels, winningCards, transition, { hintedCards, handBadge }),
+          renderSeat(seat, view, labels, winningCards, transition, {
+            hintedCards,
+            handBadge,
+            handTermKey,
+          }),
         );
       } else {
         this.#opponents.append(renderSeat(seat, view, labels, winningCards, transition));
       }
     }
 
-    this.#street.textContent = labels.streets[view.street];
+    this.#renderStreets(
+      view.street,
+      !suppressTransition && previous !== null && previous.street !== view.street,
+    );
     this.#pot.textContent = `${labels.pot} ${result?.potAwarded ?? view.pot}`;
     animate(this.#table, "holdem-table--allin", transition.latestAction?.action.type === "all-in");
     animate(this.#pot, "holdem-pot--pulse", transition.potChanged);
-    animate(
-      this.#street,
-      "holdem-street--changed",
-      suppressTransition === false && previous !== null && previous.street !== view.street,
-    );
     const breakdown = result?.potBreakdown ?? view.sidePots;
     this.#pots.replaceChildren();
     if (breakdown.length > 1) {
       for (const [index, { amount }] of breakdown.entries()) {
         const name = index === 0 ? labels.mainPot : `${labels.sidePot} ${index}`;
         this.#pots.append(
-          createElement(
-            "span",
-            "holdem-pot-share rounded-pill shrink-0 bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted",
+          termButton(
+            index === 0 ? "table:main-pot" : "table:side-pot",
+            `holdem-pot-share ${termStyle} rounded-pill shrink-0 bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted`,
             `${name} ${amount}`,
           ),
         );
@@ -811,7 +864,7 @@ export class HoldemTableUi {
 
     this.#renderHistory(view.log, transition.latestAction);
     // Preserve the selected bet and its live controls during a hint refresh.
-    if (
+    const canPreserveControls =
       suppressTransition &&
       lastRender?.view === view &&
       lastRender.legalActions === legalActions &&
@@ -820,11 +873,11 @@ export class HoldemTableUi {
       lastRender.options.canReturnToLobby === options.canReturnToLobby &&
       lastRender.options.waitingMessage === options.waitingMessage &&
       lastRender.options.showSoloControls === options.showSoloControls &&
-      lastRender.options.canStartNewMatch === options.canStartNewMatch
-    ) {
-      return;
+      lastRender.options.canStartNewMatch === options.canStartNewMatch;
+    if (!canPreserveControls) {
+      this.#renderControls(view, viewerSeat, legalActions, options);
     }
-    this.#renderControls(view, viewerSeat, legalActions, options);
+    this.#termTooltip.sync();
 
     if (previous !== null && suppressTransition === false) {
       this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
@@ -839,6 +892,7 @@ export class HoldemTableUi {
     this.#turn.abort();
     this.#turnShortcuts.clear();
     this.#lifetime.abort();
+    this.#termTooltip.dispose();
     this.#dialogAbort?.abort();
     this.#dialog.replaceChildren();
     this.#root.remove();
@@ -846,6 +900,48 @@ export class HoldemTableUi {
     this.#lastHint = null;
     if (this.#ownsSound) {
       this.#trySound(() => this.#sound.dispose());
+    }
+  }
+
+  /** Resolves only known terms on the visible table, with examples for ranked hands. */
+  #resolveTerm(key: string): HoldemTooltipContent | null {
+    const { terms } = this.#labels;
+    if (
+      this.#dialog.childElementCount > 0 ||
+      this.#overlay.childElementCount > 0 ||
+      !hasOwnKey(terms, key)
+    ) {
+      return null;
+    }
+    const entry = terms[key];
+    if (key.startsWith("category:")) {
+      const category = key.slice("category:".length);
+      if (hasOwnKey(HOLDEM_HAND_EXAMPLE_BY_CATEGORY, category)) {
+        const { cards, coreCount } = HOLDEM_HAND_EXAMPLE_BY_CATEGORY[category];
+        return { ...entry, example: { cards, coreCount } };
+      }
+    }
+    return entry;
+  }
+
+  /** Keeps focus and pinned definitions on the same street across turns. */
+  #renderStreets(street: Street, hasChanged: boolean) {
+    const activeIndex = STREET_ORDER.indexOf(street);
+    for (const [index, step] of this.#streetSteps.entries()) {
+      if (index === activeIndex) {
+        step.className = activeStreet;
+        step.dataset.testid = "holdem-street";
+        step.setAttribute("aria-current", "step");
+        animate(step, "holdem-street--changed", hasChanged);
+      } else {
+        const colors =
+          index < activeIndex
+            ? "text-ink decoration-ink-muted/60"
+            : "text-ink-muted decoration-ink-muted/50";
+        step.className = `${inactiveStreet} ${colors}`;
+        delete step.dataset.testid;
+        step.removeAttribute("aria-current");
+      }
     }
   }
 
@@ -1082,6 +1178,7 @@ export class HoldemTableUi {
       return;
     }
 
+    this.#termTooltip.hide();
     this.#dialogAbort = new AbortController();
     const guide = renderRulesGuide(
       this.#labels,
@@ -1161,6 +1258,7 @@ export class HoldemTableUi {
     } else {
       this.#trackerSlot.replaceChildren();
     }
+    this.#termTooltip.sync();
   }
 
   /** Lists the twelve most recent decisions with their street and chip amount. */
@@ -1182,8 +1280,15 @@ export class HoldemTableUi {
         "li",
         `holdem-entry grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-1 whitespace-nowrap ${entryStyle}`,
       );
+      const street = createElement(
+        "span",
+        "holdem-log-street truncate",
+        labels.streets[entry.street],
+      );
+      street.dataset.term = `street:${entry.street}`;
+      street.dataset.termMode = "hover";
       line.append(
-        createElement("span", "holdem-log-street truncate", labels.streets[entry.street]),
+        street,
         createElement("span", "holdem-name truncate", entry.actorName),
         createElement("span", "holdem-decision shrink-0", formatDecisionText(entry, labels)),
       );

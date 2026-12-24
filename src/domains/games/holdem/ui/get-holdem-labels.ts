@@ -25,7 +25,7 @@ export type HoldemTermKey =
   | "table:unseen";
 
 /** Localized definition shared by the glossary and table tooltips. */
-export interface HoldemTermEntry {
+interface HoldemTermEntry {
   readonly title: string;
   readonly badge: string;
   readonly summary: string;

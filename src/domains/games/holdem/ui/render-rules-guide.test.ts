@@ -53,6 +53,7 @@ describe("renderRulesGuide", () => {
       rules.tabs.flow,
       rules.tabs.hands,
       rules.tabs.actions,
+      rules.tabs.glossary,
     ]);
     expect(texts(dialog, "ol li span")).toEqual(["1", "2", "3", "4"]);
     expect(texts(dialog, "ol h3")).toEqual(rules.flowItems.map((item) => item.term));
@@ -60,14 +61,14 @@ describe("renderRulesGuide", () => {
     const panel = dialog.querySelector('[role="tabpanel"]');
     expect.assert(panel);
     expect(button("tab-flow").getAttribute("aria-selected")).toBe("true");
-    for (const key of ["hands", "actions", "flow"]) {
+    for (const key of ["hands", "actions", "glossary", "flow"]) {
       const current = button(`tab-${key}`);
       current.click();
       expect(current.getAttribute("aria-controls")).toBe(panel.id);
       expect(panel.getAttribute("aria-labelledby")).toBe(current.id);
       expect(
         dialog.querySelectorAll('[role="tab"][aria-selected="false"][tabindex="-1"]'),
-      ).toHaveLength(2);
+      ).toHaveLength(3);
       expect(current.getAttribute("aria-selected")).toBe("true");
       expect(current.tabIndex).toBe(0);
     }
@@ -82,6 +83,7 @@ describe("renderRulesGuide", () => {
     const flow = button("tab-flow");
     const hands = button("tab-hands");
     const actions = button("tab-actions");
+    const glossary = button("tab-glossary");
     flow.focus();
     function move(from: HTMLButtonElement, key: string, to: HTMLButtonElement) {
       from.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
@@ -91,8 +93,10 @@ describe("renderRulesGuide", () => {
     }
     move(flow, "ArrowRight", hands);
     move(hands, "ArrowLeft", flow);
-    move(flow, "ArrowLeft", actions);
-    move(actions, "ArrowRight", flow);
+    move(flow, "ArrowLeft", glossary);
+    move(glossary, "ArrowLeft", actions);
+    move(actions, "ArrowRight", glossary);
+    move(glossary, "ArrowRight", flow);
   });
 
   it.each(["ko", "en"])(
@@ -123,12 +127,45 @@ describe("renderRulesGuide", () => {
         expect(chips).toHaveLength(5);
         expect(texts(row, '[lang="en"]').join(" ")).toBe(`${core} ${kickers}`.trim());
         expect(texts(row, ".border-caution.bg-caution-surface").join(" ")).toBe(core);
+        for (const style of ["dark:bg-canvas", "dark:ring-1", "dark:ring-caution/50"]) {
+          expect(texts(row, `[class~="${style}"]`).join(" ")).toBe(core);
+        }
         expect(texts(row, ".border-line.bg-canvas").join(" ")).toBe(kickers);
         for (const chip of chips) {
           const red = chip.textContent.endsWith("♥") || chip.textContent.endsWith("♦");
           expect(chip.classList.contains("text-danger")).toBe(red);
           expect(chip.classList.contains("text-ink")).toBe(!red);
         }
+      }
+    },
+  );
+
+  it.each(["ko", "en"])(
+    "groups beginner terms with their localized badges and definitions in %s",
+    (locale) => {
+      const { dialog, labels, button } = guide(locale);
+      button("tab-glossary").click();
+      const groups = dialog.querySelectorAll('[role="tabpanel"] section');
+      const { streets, shapes, table } = labels.rules.glossaryGroups;
+      expect(Array.from(groups, (group) => group.querySelector("h3")?.textContent)).toEqual([
+        streets,
+        shapes,
+        table,
+      ]);
+      expect(Array.from(groups, (group) => group.querySelectorAll("dt").length)).toEqual([5, 5, 9]);
+      const terms = [
+        [0, "street:flop", "Flop"],
+        [1, "shape:high-card", "High Cards"],
+        [2, "table:pot", "Pot"],
+        [2, "table:outs", "Outs"],
+      ] as const;
+      for (const [index, key, english] of terms) {
+        const { title, badge, summary } = labels.terms[key];
+        const term = Array.from(groups.item(index).querySelectorAll("dt")).find(
+          (node) => node.firstChild?.textContent === (locale === "en" ? english : title),
+        );
+        expect(term?.querySelector("span.text-xs")?.textContent).toBe(badge);
+        expect(term?.nextElementSibling?.textContent).toBe(summary);
       }
     },
   );

@@ -5,11 +5,11 @@ import { createElement } from "./create-element.ts";
 import type { TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatDecisionText } from "./format-decision-text.ts";
-import type { HoldemLabels } from "./get-holdem-labels.ts";
+import type { HoldemLabels, HoldemTermKey } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
 const marker =
-  "inline-grid size-5.5 flex-none place-items-center rounded-full text-xs leading-none font-bold max-sm:size-5";
+  "inline-grid size-5.5 flex-none cursor-help place-items-center rounded-full text-xs leading-none font-bold max-sm:size-5";
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
   "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-1.5",
@@ -27,10 +27,10 @@ const viewerCards = [
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
 /** Gives each abbreviated position marker a localized name and tooltip. */
-function createMarker(classes: string, label: string, title: string) {
-  const badge = createElement("span", classes, label);
-  badge.title = title;
-  badge.setAttribute("role", "img");
+function createMarker(classes: string, label: string, title: string, termKey: HoldemTermKey) {
+  const badge = createElement("button", classes, label);
+  badge.type = "button";
+  badge.dataset.term = termKey;
   badge.setAttribute("aria-label", title);
   return badge;
 }
@@ -39,6 +39,7 @@ function createMarker(classes: string, label: string, title: string) {
 export interface RenderSeatHintOptions {
   readonly hintedCards?: ReadonlySet<string>;
   readonly handBadge?: string | null;
+  readonly handTermKey?: HoldemTermKey | null;
 }
 
 /** Renders one seat without inferring cards that the projection withheld. */
@@ -86,14 +87,17 @@ export function renderSeat(
         `holdem-dealer ${marker} border border-caution bg-caution-surface ${isDimmed ? "text-ink" : "text-caution"}`,
         labels.dealer,
         labels.dealerTitle,
+        "table:dealer",
       ),
     );
   }
   if (seat.id === view.smallBlindSeatId) {
-    heading.append(createMarker(blind, labels.smallBlind, labels.smallBlindTitle));
+    heading.append(
+      createMarker(blind, labels.smallBlind, labels.smallBlindTitle, "table:small-blind"),
+    );
   }
   if (seat.id === view.bigBlindSeatId) {
-    heading.append(createMarker(blind, labels.bigBlind, labels.bigBlindTitle));
+    heading.append(createMarker(blind, labels.bigBlind, labels.bigBlindTitle, "table:big-blind"));
   }
 
   const cards = createElement(
@@ -229,14 +233,23 @@ export function renderSeat(
         (hint.hintedCards?.size ?? 0) > 0
           ? "holdem-hand-badge--made border-caution/40 bg-caution-surface font-semibold text-caution"
           : "border-line bg-panel font-medium text-ink-muted";
-      hintSlot.append(
-        createElement(
-          "span",
-          `holdem-hand-badge inline-block max-w-full truncate rounded-pill border px-2 py-0.5 text-xs leading-none ${badgeStyle}`,
-          hint.handBadge,
-          "hand-badge",
-        ),
+      const badge = createElement(
+        hint.handTermKey ? "button" : "span",
+        `holdem-hand-badge inline-block max-w-full truncate rounded-pill border px-2 py-0.5 text-xs leading-none ${badgeStyle}`,
+        hint.handBadge,
+        "hand-badge",
       );
+      if (hint.handTermKey) {
+        badge.setAttribute("type", "button");
+        badge.dataset.term = hint.handTermKey;
+        badge.classList.add(
+          "cursor-help",
+          "underline",
+          "decoration-dotted",
+          "underline-offset-[2px]",
+        );
+      }
+      hintSlot.append(badge);
     }
     info.append(hintSlot);
   }

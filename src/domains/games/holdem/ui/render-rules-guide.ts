@@ -1,22 +1,36 @@
-// cspell:words labelledby
-import type { HandCategory } from "../types/hand-rank.ts";
+// cspell:words labelledby preflop
+import { HOLDEM_HAND_EXAMPLES } from "../constants/hand-examples.ts";
 import { createElement } from "./create-element.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
-/** Strongest first, with each hand's core cards before its kickers. */
-const examples = [
-  ["royal-flush", "A♠ K♠ Q♠ J♠ T♠", 5],
-  ["straight-flush", "9♥ 8♥ 7♥ 6♥ 5♥", 5],
-  ["four-of-a-kind", "Q♠ Q♥ Q♦ Q♣ 7♠", 4],
-  ["full-house", "K♠ K♥ K♦ 9♣ 9♠", 5],
-  ["flush", "A♥ J♥ 8♥ 5♥ 2♥", 5],
-  ["straight", "T♠ 9♦ 8♣ 7♥ 6♠", 5],
-  ["three-of-a-kind", "J♠ J♥ J♦ A♣ 4♠", 3],
-  ["two-pair", "K♠ K♦ 9♥ 9♣ A♠", 4],
-  ["one-pair", "A♠ A♥ K♦ 8♣ 3♠", 2],
-  ["high-card", "A♠ K♦ J♣ 7♥ 2♠", 0],
-] satisfies [HandCategory, string, number][];
+const glossaryGroups = [
+  ["streets", ["street:preflop", "street:flop", "street:turn", "street:river", "street:showdown"]],
+  [
+    "shapes",
+    [
+      "shape:pocket-pair",
+      "shape:suited-connector",
+      "shape:suited",
+      "shape:connector",
+      "shape:high-card",
+    ],
+  ],
+  [
+    "table",
+    [
+      "table:pot",
+      "table:main-pot",
+      "table:side-pot",
+      "table:blinds",
+      "table:dealer",
+      "table:small-blind",
+      "table:big-blind",
+      "table:outs",
+      "table:unseen",
+    ],
+  ],
+] as const;
 
 function renderFlow({ rules }: HoldemLabels) {
   const list = createElement("ol", "space-y-3");
@@ -42,13 +56,15 @@ function renderFlow({ rules }: HoldemLabels) {
 
 function renderHands({ categories, rules }: HoldemLabels) {
   const list = createElement("ol", "divide-y divide-line");
-  for (const [index, [category, cards, coreCount]] of examples.entries()) {
+  for (const [index, { category, cards, coreCount }] of HOLDEM_HAND_EXAMPLES.entries()) {
     const row = createElement("li", "flex gap-2 py-3 first:pt-0 last:pb-0");
     const copy = createElement("div", "space-y-1.5");
     const chips = createElement("div", "flex flex-wrap gap-1");
     for (const [position, card] of cards.split(" ").entries()) {
       const surface =
-        position < coreCount ? "border-caution bg-caution-surface" : "border-line bg-canvas";
+        position < coreCount
+          ? "border-caution bg-caution-surface dark:bg-canvas dark:ring-1 dark:ring-caution/50"
+          : "border-line bg-canvas";
       const color = /[♥♦]/u.test(card) ? "text-danger" : "text-ink";
       const chip = createElement(
         "span",
@@ -107,6 +123,43 @@ function renderActions({ rules }: HoldemLabels) {
   return content;
 }
 
+/** Groups table terms by topic in the order beginners encounter them. */
+function renderGlossary({ rules, terms }: HoldemLabels) {
+  const content = createElement("div", "space-y-5");
+  for (const [group, keys] of glossaryGroups) {
+    const section = createElement("section", "space-y-3");
+    const list = createElement("dl", "space-y-3");
+    for (const key of keys) {
+      const { title, badge, summary } = terms[key];
+      const term = createElement(
+        "dt",
+        "flex flex-wrap items-center gap-1.5 font-semibold text-ink",
+        title,
+      );
+      term.append(
+        createElement(
+          "span",
+          "rounded-pill bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
+          badge,
+        ),
+      );
+      const row = createElement("div", "space-y-0.5");
+      row.append(term, createElement("dd", "text-sm text-ink-muted", summary));
+      list.append(row);
+    }
+    section.append(
+      createElement(
+        "h3",
+        "border-b border-line pb-1 text-sm leading-snug font-bold",
+        rules.glossaryGroups[group],
+      ),
+      list,
+    );
+    content.append(section);
+  }
+  return content;
+}
+
 /** Renders an accessible tabbed Texas Hold'em guide dialog for beginners. */
 export function renderRulesGuide(
   labels: HoldemLabels,
@@ -152,8 +205,13 @@ export function renderRulesGuide(
   panel.setAttribute("role", "tabpanel");
   panel.tabIndex = 0;
 
-  const renderers = { flow: renderFlow, hands: renderHands, actions: renderActions };
-  const keys = ["flow", "hands", "actions"] as const;
+  const renderers = {
+    flow: renderFlow,
+    hands: renderHands,
+    actions: renderActions,
+    glossary: renderGlossary,
+  };
+  const keys = ["flow", "hands", "actions", "glossary"] as const;
   const tabs = keys.map((key, index) => {
     const tab = createElement("button", "", rules.tabs[key], `rules-tab-${key}`);
     tab.type = "button";
@@ -185,7 +243,7 @@ export function renderRulesGuide(
       tab.setAttribute("aria-selected", String(active));
       tab.tabIndex = active ? 0 : -1;
       const colors = active ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink";
-      tab.className = `min-h-[44px] flex-1 rounded-sm px-2.5 text-sm font-semibold ${colors}`;
+      tab.className = `min-h-[44px] flex-1 rounded-sm px-1.5 text-xs font-semibold sm:px-2.5 sm:text-sm ${colors}`;
       const key = keys[index];
       if (active && key) {
         panel.setAttribute("aria-labelledby", tab.id);

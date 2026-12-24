@@ -67,10 +67,16 @@ function renderTurn(view = opening, legal = raising, labels = getHoldemLabels("e
   };
 }
 
+function expectActionTerm(button: HTMLButtonElement, term: string) {
+  expect(button.dataset.term).toBe(term);
+  expect(button.dataset.termMode).toBe("hover");
+}
+
 describe("renderActions", () => {
   it("keeps all presets on one line and lets the slider shrink to fit", () => {
     const { element, slider } = renderTurn();
     const sizing = element.querySelector(".holdem-sizing");
+    expect(sizing?.querySelector("[data-term]")).toBeNull();
     expect(sizing?.classList).toContain("flex-nowrap");
     expect(sizing?.classList).not.toContain("flex-wrap");
     const input = slider();
@@ -93,6 +99,9 @@ describe("renderActions", () => {
     expect(shortcuts.f?.textContent).toBe("Fold");
     expect(shortcuts.c?.textContent).toBe("Call 10");
     expect(shortcuts.r?.textContent).toBe("Raise to 40");
+    expectActionTerm(button("action-fold"), "action:fold");
+    expectActionTerm(button("action-call"), "action:call");
+    expectActionTerm(button("action-bet"), "action:raise");
     const keycaps = element.querySelectorAll<HTMLElement>(
       '.holdem-buttons button > kbd.holdem-keycap[aria-hidden="true"]',
     );
@@ -105,6 +114,7 @@ describe("renderActions", () => {
     shortcuts.c?.click();
     shortcuts.r?.click();
     const allIn = button("action-allin");
+    expectActionTerm(allIn, "action:all-in");
     expect(allIn.classList).toContain("border-danger");
     expect(allIn.classList).toContain("bg-danger-surface");
     expect(allIn.classList).toContain("text-danger");
@@ -128,6 +138,8 @@ describe("renderActions", () => {
     expect(element.querySelector(".holdem-action-fold, .holdem-action-call")).toBeNull();
     expect(shortcuts.c).toBe(button("action-check"));
     expect(shortcuts.r).toBe(button("action-bet"));
+    expectActionTerm(button("action-check"), "action:check");
+    expectActionTerm(button("action-bet"), "action:bet");
     expect(shortcuts.c?.querySelector('[data-shortcut="C"]')).not.toBeNull();
     expect(element.querySelector(".holdem-sizing-delta")).toBeNull();
     shortcuts.c?.click();
