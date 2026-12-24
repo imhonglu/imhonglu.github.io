@@ -24,19 +24,19 @@ const {
 } = Astro.props;
 const isApp = variant === "app";
 const linkClasses = [
-  "inline-flex h-full items-center px-4 focus-visible:-outline-offset-[3px] mobile:min-h-[44px]",
+  "inline-flex h-full items-center px-4 focus-visible:-outline-offset-[3px] max-md:min-h-[44px]",
   isApp
-    ? "mobile:box-border mobile:min-w-[44px] mobile:justify-center mobile:px-[clamp(0.25rem,3vw-0.35rem,0.875rem)]"
-    : "mobile:px-3",
+    ? "max-md:box-border max-md:min-w-[44px] max-md:justify-center max-md:px-[clamp(0.25rem,3vw-0.35rem,0.875rem)]"
+    : "max-md:px-3",
 ];
 const reload = isApp ? true : undefined;
 const t = useTranslations(Astro.currentLocale);
 const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathname);
 ---
 
-<header class="relative z-1 box-border h-nav border-b border-line mobile:h-auto mobile:min-h-nav mobile:content-center">
-  <nav class="flex h-full items-center justify-between mobile:flex-wrap mobile:gap-y-1">
-    <h2 class="flex h-full flex-1 items-center text-h5 font-bold tracking-[-0.02em] mobile:flex-none">
+<header class="relative z-1 box-border h-nav border-b border-line max-md:h-auto max-md:min-h-nav max-md:content-center">
+  <nav class="flex h-full items-center justify-between max-md:flex-wrap max-md:gap-y-1">
+    <h2 class="flex h-full flex-1 items-center text-h5 font-bold tracking-[-0.02em] max-md:flex-none">
       <InternalLink class:list={linkClasses} href="/" data-astro-reload={reload}>
         {t("title")}
       </InternalLink>
@@ -44,7 +44,7 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
     <div
       class:list={[
         "nav-links flex h-full flex-1 items-center justify-center",
-        !isApp && "mobile:justify-end",
+        !isApp && "max-md:justify-end",
       ]}
     >
       {SITE_SECTIONS.map((section) => (
@@ -61,14 +61,14 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
     <div
       class:list={[
         "controls flex h-full flex-1 items-center justify-end gap-x-2",
-        isApp ? "mobile:flex-none mobile:gap-0" : "mobile:hidden",
+        isApp ? "max-md:flex-none max-md:gap-0" : "max-md:hidden",
       ]}
     >
       <ThemeSelect compactMobile={isApp} />
       {showLanguageSelect && (
         <LanguageSelect alternateLocales={alternateLocales} compactMobile={isApp} />
       )}
-      <SocialLinks class:list={[isApp && "mobile:hidden"]} reload={isApp} />
+      <SocialLinks class:list={[isApp && "max-md:hidden"]} reload={isApp} />
     </div>
   </nav>
 </header>

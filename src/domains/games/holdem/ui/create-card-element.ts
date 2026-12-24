@@ -13,11 +13,11 @@ const suitPaths = {
 const cardClasses =
   "holdem-card flex aspect-5/7 flex-col items-center justify-center rounded-sm border leading-[1.1] font-[750]";
 const compactCard =
-  "holdem-card--compact w-9 text-base [@media(max-width:640px)]:w-[clamp(1.75rem,8vw,2.25rem)] [@media(max-width:640px)]:text-[0.8125rem]";
+  "holdem-card--compact w-9 text-base max-sm:w-[clamp(1.75rem,8vw,2.25rem)] max-sm:text-[0.8125rem]";
 const fullCard = [
   "w-full text-[clamp(1.125rem,5vw,1.875rem)]",
   "in-[.holdem-player]:w-[clamp(3.125rem,5vw,4.5rem)] in-[.holdem-player]:text-[clamp(1.25rem,2.25vw,1.875rem)]",
-  "[@media(max-width:640px)]:in-[.holdem-player]:w-14.5 [@media(max-width:640px)]:in-[.holdem-player]:text-[1.5rem]",
+  "max-sm:in-[.holdem-player]:w-14.5 max-sm:in-[.holdem-player]:text-[1.5rem]",
 ].join(" ");
 
 /** Creates a face or an opaque back without exposing hidden card details. */

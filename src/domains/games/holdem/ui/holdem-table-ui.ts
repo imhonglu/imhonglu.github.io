@@ -83,8 +83,8 @@ const neutralTransition: TableTransition = {
 
 const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
 
-const compactRow = "flex flex-wrap items-center gap-2 [@media(max-width:640px)]:gap-1.5";
-const toolbarBadge = "rounded-pill bg-panel px-3 py-[0.35rem] [@media(max-width:640px)]:px-2";
+const compactRow = "flex flex-wrap items-center gap-2 max-sm:gap-1.5";
+const toolbarBadge = "rounded-pill bg-panel px-3 py-[0.35rem] max-sm:px-2";
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 
@@ -220,24 +220,24 @@ export class HoldemTableUi {
       "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--nav-height))] w-full max-w-app min-w-0 flex-col gap-3",
       "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-[clamp(0.625rem,1.5vw,1rem)]",
       "text-sm/[1.4] wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
-      "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-2.5",
+      "max-sm:gap-2.5 max-sm:p-2.5",
     ].join(" "),
     "",
     "app",
   );
   readonly #picker = createElement(
     "div",
-    `holdem-seat-count ${holdemButtons.track} [@media(max-width:640px)]:flex-auto`,
+    `holdem-seat-count ${holdemButtons.track} max-sm:flex-auto`,
   );
   readonly #choices;
   readonly #restart: HTMLButtonElement;
   readonly #prefs = createElement(
     "div",
-    "holdem-prefs flex flex-wrap items-center gap-2 [@media(max-width:640px)]:w-full",
+    "holdem-prefs flex flex-wrap items-center gap-2 max-sm:w-full",
   );
   readonly #speedPicker = createElement(
     "div",
-    `holdem-speed ${holdemButtons.track} [@media(max-width:640px)]:flex-auto`,
+    `holdem-speed ${holdemButtons.track} max-sm:flex-auto`,
     "",
     "speed",
   );
@@ -245,11 +245,11 @@ export class HoldemTableUi {
   readonly #soundToggle: HTMLButtonElement;
   readonly #badges = createElement(
     "div",
-    `holdem-badges ${hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted [@media(max-width:640px)]:mx-auto [@media(max-width:640px)]:text-xs/[1.4]`,
+    `holdem-badges ${hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted max-sm:mx-auto max-sm:text-xs/[1.4]`,
   );
   readonly #extra = createElement(
     "div",
-    `holdem-toolbar-extra ${compactRow} max-w-full justify-between empty:hidden has-[>:nth-child(2)]:flex-auto [@media(max-width:640px)]:flex-auto`,
+    `holdem-toolbar-extra ${compactRow} max-w-full justify-between empty:hidden has-[>:nth-child(2)]:flex-auto max-sm:flex-auto`,
     "",
     "toolbar-extra",
   );
@@ -258,13 +258,13 @@ export class HoldemTableUi {
     [
       `holdem-table ${panelFrame} grid flex-1 grid-rows-[auto_1fr] items-start gap-3 bg-panel`,
       "px-[clamp(0.875rem,2vw,1.5rem)] py-[clamp(0.75rem,1.5vw,1.125rem)] text-center",
-      "[@media(max-width:640px)]:gap-3.5 [@media(max-width:640px)]:px-2 [@media(max-width:640px)]:py-3.5",
+      "max-sm:gap-3.5 max-sm:px-2 max-sm:py-3.5",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
     ].join(" "),
   );
   readonly #opponents = createElement(
     "div",
-    "holdem-opponents flex flex-wrap justify-center gap-3 [@media(max-width:640px)]:gap-1.5",
+    "holdem-opponents flex flex-wrap justify-center gap-3 max-sm:gap-1.5",
   );
   readonly #street = createElement(
     "strong",
@@ -293,7 +293,7 @@ export class HoldemTableUi {
   readonly #player = createElement("div", "holdem-player empty:hidden");
   readonly #controls = createElement(
     "div",
-    "holdem-controls grid min-h-[104px] grid-cols-1 content-center [@media(max-width:640px)]:min-h-[98px] [.holdem-player:empty+&]:empty:hidden",
+    "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[98px] [.holdem-player:empty+&]:empty:hidden",
   );
   readonly #history = createElement(
     "ol",
@@ -323,7 +323,7 @@ export class HoldemTableUi {
     this.#root.addEventListener("keydown", unlock, { signal, passive: true });
     const toolbar = createElement(
       "div",
-      `holdem-toolbar ${compactRow} border-b border-line pb-3.5 [@media(max-width:640px)]:justify-between [@media(max-width:640px)]:pb-2.5`,
+      `holdem-toolbar ${compactRow} border-b border-line pb-3.5 max-sm:justify-between max-sm:pb-2.5`,
     );
     this.#picker.setAttribute("role", "group");
     this.#picker.setAttribute("aria-label", labels.seatCount);
@@ -396,7 +396,7 @@ export class HoldemTableUi {
     const stage = createElement(
       "div",
       [
-        "holdem-stage relative flex flex-1 flex-col gap-4 [@media(max-width:640px)]:gap-2.5",
+        "holdem-stage relative flex flex-1 flex-col gap-4 max-sm:gap-2.5",
         "has-[.holdem-overlay:not(:empty)]:grid has-[.holdem-overlay:not(:empty)]:grid-cols-1",
         "has-[.holdem-overlay:not(:empty)]:*:relative has-[.holdem-overlay:not(:empty)]:*:[grid-area:1/1]",
       ].join(" "),
@@ -409,23 +409,21 @@ export class HoldemTableUi {
     center.append(this.#street, this.#pot, this.#pots, this.#board, this.#status);
     this.#table.append(this.#opponents, center);
 
-    // Tailwind max-* excludes the breakpoint itself. Keep the original inclusive grid changes.
     const panel = createElement(
       "div",
       [
         `holdem-player-panel ${panelFrame} ${hideInLobby} grid items-center gap-4 bg-elevated p-4`,
-        "grid-cols-[minmax(13rem,1fr)_minmax(20rem,1.7fr)_minmax(14rem,1fr)] has-[.holdem-player:empty]:grid-cols-1",
-        "max-[960px]:grid-cols-[13rem_minmax(0,1fr)] [@media(width:960px)]:grid-cols-[13rem_minmax(0,1fr)]",
-        "max-[640px]:grid-cols-1 [@media(width:640px)]:grid-cols-1",
-        "[@media(max-width:640px)]:gap-2.5 [@media(max-width:640px)]:p-2.5",
+        "grid-cols-[minmax(15.5rem,1fr)_minmax(20rem,1.7fr)_minmax(14rem,1fr)] has-[.holdem-player:empty]:grid-cols-1",
+        "max-lg:grid-cols-[15.5rem_minmax(0,1fr)] max-sm:grid-cols-1",
+        "max-sm:gap-2.5 max-sm:p-2.5",
       ].join(" "),
     );
     const log = createElement(
       "div",
       [
         "holdem-log self-stretch border-s border-line ps-4",
-        "[@media(max-width:960px)]:col-span-full [@media(max-width:960px)]:border-s-0 [@media(max-width:960px)]:border-t",
-        "[@media(max-width:960px)]:ps-0 [@media(max-width:960px)]:pt-2.5",
+        "max-lg:col-span-full max-lg:border-s-0 max-lg:border-t",
+        "max-lg:ps-0 max-lg:pt-2.5",
       ].join(" "),
     );
     log.append(

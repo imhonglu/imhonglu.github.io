@@ -9,26 +9,25 @@ import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
 const marker =
-  "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold [@media(max-width:640px)]:size-4.5 [@media(max-width:640px)]:text-[0.625rem]";
+  "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold max-sm:size-4.5 max-sm:text-[0.625rem]";
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
   "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-2 px-1.5 py-2.5",
-  "[@media(max-width:640px)]:max-w-36 [@media(max-width:640px)]:basis-[28%] [@media(max-width:640px)]:gap-1.5",
-  "[@media(max-width:640px)]:px-1 [@media(max-width:640px)]:py-2 [@media(max-width:640px)]:text-xs/[1.4]",
+  "max-sm:max-w-36 max-sm:basis-[28%] max-sm:gap-1.5",
+  "max-sm:px-1 max-sm:py-2 max-sm:text-xs/[1.4]",
 ].join(" ");
 const viewerSeat = [
   "grid min-h-32 grid-cols-[minmax(0,1fr)_auto] gap-2.5 p-3",
-  "[@media(max-width:640px)]:min-h-0 [@media(max-width:640px)]:gap-3 [@media(max-width:640px)]:p-2.5",
+  "max-sm:min-h-0 max-sm:gap-3 max-sm:p-2.5",
 ].join(" ");
 // Reserve the 5:7 card sizes from createCardElement even when the seat sits out.
 const opponentCards =
-  "h-[3.15rem] w-[4.875rem] [@media(max-width:640px)]:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] [@media(max-width:640px)]:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
+  "h-[3.15rem] w-[4.875rem] max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
 const viewerCards = [
   "h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)] w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]",
-  "[@media(max-width:640px)]:h-[calc(3.625rem*7/5)] [@media(max-width:640px)]:w-[calc(3.625rem*2+0.25rem)]",
+  "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-[calc(3.625rem*2+0.25rem)]",
 ].join(" ");
-const seatRow =
-  "flex max-w-full flex-nowrap items-center justify-center gap-1.5 [@media(max-width:640px)]:gap-1";
+const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
 /** Renders one seat without inferring cards that the projection withheld. */
 export function renderSeat(
@@ -61,10 +60,7 @@ export function renderSeat(
     }
   }
 
-  const heading = createElement(
-    "div",
-    `holdem-seat-heading ${seatRow} h-5.5 w-full [@media(max-width:640px)]:h-4.5`,
-  );
+  const heading = createElement("div", `holdem-seat-heading ${seatRow} h-5.5 w-full max-sm:h-4.5`);
   heading.append(createElement("strong", "holdem-name truncate", seat.name));
   if (view.seats[view.buttonIndex]?.id === seat.id) {
     heading.append(
@@ -103,7 +99,7 @@ export function renderSeat(
 
   const stack = createElement(
     "strong",
-    `holdem-stack h-5 w-full justify-center whitespace-nowrap [@media(max-width:640px)]:h-4.5 ${holdemButtons.chipAmount}`,
+    `holdem-stack h-5 w-full justify-center whitespace-nowrap max-sm:h-4.5 ${holdemButtons.chipAmount}`,
     String(seat.stack),
   );
   if (transition.changedStackSeatIds.includes(seat.id)) {
@@ -116,7 +112,7 @@ export function renderSeat(
 
   const actionSlot = createElement(
     "div",
-    "holdem-seat-action flex h-6 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap [@media(max-width:640px)]:h-5.5",
+    "holdem-seat-action flex h-6 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap max-sm:h-5.5",
   );
   if (isActive && isOpponent && view.result === null) {
     root.classList.add(
@@ -157,7 +153,7 @@ export function renderSeat(
 
   const metaSlot = createElement(
     "div",
-    "holdem-seat-meta flex h-4.5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap [@media(max-width:640px)]:h-4",
+    "holdem-seat-meta flex h-4.5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap max-sm:h-4",
   );
   if (seat.streetBet > 0 && view.result === null) {
     metaSlot.append(

@@ -22,7 +22,7 @@ const { lang, isNotFound, alternateLocales, ...headProps } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const hasAside = Astro.slots.has("aside");
 const mainClasses =
-  "box-border w-[min(100%,calc(var(--content-width)+2rem))] px-4 pt-12 pb-16 mobile:pt-8 mobile:pb-12";
+  "box-border w-[min(100%,calc(var(--content-width)+2rem))] px-4 pt-12 pb-16 max-md:pt-8 max-md:pb-12";
 ---
 
 <!doctype html>
@@ -40,14 +40,14 @@ const mainClasses =
     />
     <slot name="head" />
   </head>
-  <body class="bg-canvas font-sans text-base/[var(--leading-body)] tracking-[-0.01em] wrap-break-word text-ink antialiased mobile:text-[0.9375rem]">
+  <body class="bg-canvas font-sans text-base/[var(--leading-body)] tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
     <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
     {hasAside ? (
-      <div class="article-frame flex tablet:flex-col tablet:items-center [&>*]:min-w-0">
+      <div class="article-frame flex max-xl:flex-col max-xl:items-center [&>*]:min-w-0">
         <main
           class:list={[
             mainClasses,
-            "order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 tablet:ms-0",
+            "order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 max-xl:ms-0",
           ]}
         >
           <slot />

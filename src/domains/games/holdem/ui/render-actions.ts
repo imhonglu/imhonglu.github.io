@@ -19,13 +19,10 @@ export function renderActions(
   onPreset: () => void,
   signal: AbortSignal,
 ): RenderedActions {
-  const element = createElement(
-    "div",
-    "holdem-actions grid grid-cols-1 gap-3 [@media(max-width:640px)]:gap-1.5",
-  );
+  const element = createElement("div", "holdem-actions grid grid-cols-1 gap-3 max-sm:gap-1.5");
   const row = createElement(
     "div",
-    "holdem-buttons flex flex-wrap items-center gap-2 [@media(max-width:640px)]:gap-1.5",
+    "holdem-buttons flex flex-wrap items-center gap-2 max-sm:gap-1.5",
   );
   const shortcuts: RenderedActions["shortcuts"] = {};
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
@@ -80,7 +77,7 @@ export function renderActions(
 
     const sizing = createElement(
       "div",
-      "holdem-sizing flex flex-nowrap items-center gap-2 [@media(max-width:640px)]:gap-1.5",
+      "holdem-sizing flex flex-nowrap items-center gap-2 max-sm:gap-1.5",
     );
     sizing.append(slider);
     const potAfterCall = view.pot + callAmount;

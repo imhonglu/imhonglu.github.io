@@ -23,7 +23,7 @@ const posts = await getLocalizedBlogPosts(locale);
     {posts.map((post) => (
       <li>
         <InternalLink
-          class="group flex items-baseline justify-between gap-6 border-t border-line py-4 break-keep hover:border-line-strong mobile:flex-col mobile:gap-1"
+          class="group flex items-baseline justify-between gap-6 border-t border-line py-4 break-keep hover:border-line-strong max-md:flex-col max-md:gap-1"
           href={`/${post.id}/`}
         >
           <span>{post.data.title}</span>
