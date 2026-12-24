@@ -12,6 +12,17 @@ const suitPaths = {
 
 const cardClasses =
   "holdem-card flex aspect-5/7 flex-col items-center justify-center rounded-sm border leading-[1.1] font-bold";
+const revealedCardClasses =
+  "holdem-card holdem-card--reveal relative block aspect-5/7 rounded-sm leading-[1.1] font-bold [perspective:480px]";
+const cardBackClasses = [
+  "border-white",
+  "dark:border-[#f4f5f7]",
+  "[--card-back:#22252d]",
+  "dark:[--card-back:#2c303a]",
+  "bg-(--card-back)",
+  "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/16%)_0_1px,transparent_1px_5px)]",
+  "[box-shadow:inset_0_0_0_2px_var(--card-back),inset_0_0_0_3px_rgb(255_255_255/50%),var(--card-shadow)]",
+];
 const compactCard =
   "holdem-card--compact w-9 text-base max-sm:w-[clamp(1.75rem,8vw,2.25rem)] max-sm:text-xs";
 const fullCard = [
@@ -20,7 +31,35 @@ const fullCard = [
   "max-sm:in-[.holdem-player]:w-14.5 max-sm:in-[.holdem-player]:text-2xl",
 ].join(" ");
 
-/** Creates a face or an opaque back without exposing hidden card details. */
+/** Keeps the winner ring on the rotating front so the transparent wrapper casts no shadow. */
+function createRevealFront(wrapper: HTMLElement, isWinner: boolean) {
+  const flip = document.createElement("span");
+  flip.className =
+    "holdem-card-flip relative block size-full rounded-[inherit] [transform-style:preserve-3d] motion-safe:animate-[holdem-card-flip_var(--reveal-duration,340ms)_var(--ease-out)_var(--reveal-delay,0ms)_both]";
+  const front = document.createElement("span");
+  front.className =
+    "holdem-card-front absolute inset-0 flex flex-col items-center justify-center rounded-[inherit] border [backface-visibility:hidden]";
+  const back = document.createElement("span");
+  back.className =
+    "holdem-card-back absolute inset-0 rounded-[inherit] border [backface-visibility:hidden] [transform:rotateY(180deg)] motion-reduce:hidden";
+  back.classList.add(...cardBackClasses);
+  back.setAttribute("aria-hidden", "true");
+
+  if (isWinner) {
+    wrapper.classList.add(
+      "motion-safe:animate-[holdem-reveal-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+    front.classList.add(
+      "motion-safe:animate-[holdem-reveal-ring_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+  }
+
+  flip.append(front, back);
+  wrapper.append(flip);
+  return front;
+}
+
+/** Creates a face with an optional showdown flip, or an opaque back for a hidden card. */
 export function createCardElement(
   card: Card | null,
   options: {
@@ -28,63 +67,57 @@ export function createCardElement(
     readonly isHinted?: boolean;
     readonly isCompact?: boolean;
     readonly isDealt?: boolean;
+    readonly isRevealed?: boolean;
   } = {},
 ): HTMLElement {
-  const face = document.createElement("span");
-  face.className = `${cardClasses} ${options.isCompact ? compactCard : fullCard}`;
-  face.setAttribute("role", "img");
-  face.lang = "en";
+  const isRevealed = card !== null && options.isRevealed === true;
+  const element = document.createElement("span");
+  const size = options.isCompact ? compactCard : fullCard;
+  element.className = `${isRevealed ? revealedCardClasses : cardClasses} ${size}`;
+  element.setAttribute("role", "img");
+  element.lang = "en";
 
-  const isDealt = Boolean(options.isDealt);
+  const isDealt = !isRevealed && Boolean(options.isDealt);
   const isWinner = card !== null && Boolean(options.isWinner);
-  const isHinted = card !== null && !isWinner && Boolean(options.isHinted);
   if (isDealt) {
-    face.classList.add("holdem-card--dealt");
+    element.classList.add("holdem-card--dealt");
   }
   if (isWinner) {
-    face.classList.add("holdem-card--winner");
+    element.classList.add("holdem-card--winner");
   }
 
   if (isDealt && isWinner) {
-    face.classList.add(
+    element.classList.add(
       "motion-safe:[animation:holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both,holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
   } else if (isDealt) {
-    face.classList.add(
+    element.classList.add(
       "motion-safe:animate-[holdem-card-deal_var(--duration-slow)_var(--ease-out)_var(--deal-delay,0ms)_both]",
     );
-  } else if (isWinner) {
-    face.classList.add(
+  } else if (isWinner && !isRevealed) {
+    element.classList.add(
       "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
   }
 
   if (card === null) {
-    face.classList.add(
-      "holdem-card--back",
-      "border-white",
-      "dark:border-[#f4f5f7]",
-      "[--card-back:#22252d]",
-      "dark:[--card-back:#2c303a]",
-      "bg-(--card-back)",
-      "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/16%)_0_1px,transparent_1px_5px)]",
-      "[box-shadow:inset_0_0_0_2px_var(--card-back),inset_0_0_0_3px_rgb(255_255_255/50%),var(--card-shadow)]",
-    );
-    face.setAttribute("aria-label", "Face down");
-    return face;
+    element.classList.add("holdem-card--back", ...cardBackClasses);
+    element.setAttribute("aria-label", "Face down");
+    return element;
   }
 
+  const face = isRevealed ? createRevealFront(element, isWinner) : element;
   const rank = formatCardCode(card).slice(0, -1);
   face.textContent = rank;
-  face.setAttribute("aria-label", `${rank} of ${card.suit}`);
+  element.setAttribute("aria-label", `${rank} of ${card.suit}`);
   face.classList.add("bg-white", "dark:bg-[#f4f5f7]");
   if (isWinner) {
+    element.classList.add("-translate-y-[6px]");
     face.classList.add(
-      "-translate-y-[6px]",
       "border-positive",
       "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
     );
-  } else if (isHinted) {
+  } else if (!isRevealed && options.isHinted) {
     face.classList.add(
       "holdem-card--hinted",
       "border-caution",
@@ -96,10 +129,9 @@ export function createCardElement(
 
   const isRed = card.suit === "hearts" || card.suit === "diamonds";
   if (isRed) {
-    face.classList.add("holdem-card--red", "text-suit-red");
-  } else {
-    face.classList.add("text-[#14171f]");
+    element.classList.add("holdem-card--red");
   }
+  face.classList.add(isRed ? "text-suit-red" : "text-[#14171f]");
 
   const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   icon.setAttribute("class", "size-[1em] overflow-visible");
@@ -110,5 +142,5 @@ export function createCardElement(
   path.setAttribute("fill", "currentColor");
   icon.append(path);
   face.append(icon);
-  return face;
+  return element;
 }

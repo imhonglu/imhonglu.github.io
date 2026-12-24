@@ -123,4 +123,85 @@ describe("createCardElement", () => {
     expect(card.classList).toContain("shadow-card");
     expect(card.getAttribute("aria-label")).toBe("10 of clubs");
   });
+
+  it("keeps a hidden card opaque even when a reveal is requested", () => {
+    const card = createCardElement(null, { isRevealed: true });
+
+    expect(card.classList).toContain("holdem-card--back");
+    expect(card.classList).not.toContain("holdem-card--reveal");
+    expect(card.getAttribute("aria-label")).toBe("Face down");
+    expect(card.childElementCount).toBe(0);
+    expect(card.textContent).toBe("");
+  });
+
+  it.each(suits)("flips a compact ten of $suit in place", ({ suit, isRed }) => {
+    const card = createCardElement({ rank: 10, suit }, { isCompact: true, isRevealed: true });
+
+    expect(card.classList).toContain("holdem-card");
+    expect(card.classList).toContain("holdem-card--reveal");
+    expect(card.classList).toContain("holdem-card--compact");
+    expect(card.classList.contains("holdem-card--red")).toBe(isRed);
+    expect(card.classList).not.toContain("holdem-card--winner");
+    expect(card.classList).toContain("w-9");
+    expect(card.classList).toContain("aspect-5/7");
+    expect(card.classList).toContain("[perspective:480px]");
+    expect(card.getAttribute("role")).toBe("img");
+    expect(card.lang).toBe("en");
+    expect(card.getAttribute("aria-label")).toBe(`10 of ${suit}`);
+    expect(card.textContent).toBe("10");
+
+    const flip = card.querySelector(".holdem-card-flip");
+    expect(flip?.classList).toContain("[transform-style:preserve-3d]");
+    expect(flip?.classList).toContain(
+      "motion-safe:animate-[holdem-card-flip_var(--reveal-duration,340ms)_var(--ease-out)_var(--reveal-delay,0ms)_both]",
+    );
+
+    const front = flip?.querySelector(".holdem-card-front");
+    expect(front?.classList).toContain("[backface-visibility:hidden]");
+    expect(front?.classList).toContain("bg-white");
+    expect(front?.classList).toContain("dark:bg-[#f4f5f7]");
+    expect(front?.classList).toContain(isRed ? "text-suit-red" : "text-[#14171f]");
+    expect(front?.classList).toContain("border-[#14171f]/16");
+    expect(front?.classList).toContain("shadow-card");
+    expect(front?.textContent).toBe("10");
+    expect(front?.querySelector("svg > path")?.getAttribute("fill")).toBe("currentColor");
+
+    const back = flip?.querySelector(".holdem-card-back");
+    expect(back?.getAttribute("aria-hidden")).toBe("true");
+    expect(back?.classList).toContain("[backface-visibility:hidden]");
+    expect(back?.classList).toContain("[transform:rotateY(180deg)]");
+    expect(back?.classList).toContain("motion-reduce:hidden");
+    expect(back?.className).toContain("repeating-linear-gradient");
+    expect(back?.textContent).toBe("");
+  });
+
+  it("lifts a revealed winner while drawing the ring only on its front", () => {
+    const card = createCardElement(
+      { rank: 14, suit: "hearts" },
+      { isRevealed: true, isWinner: true },
+    );
+
+    expect(card.classList).toContain("holdem-card--winner");
+    expect(card.classList).toContain("w-full");
+    expect(card.classList).toContain("-translate-y-[6px]");
+    expect(card.classList).toContain(
+      "motion-safe:animate-[holdem-reveal-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+    expect(card.classList).not.toContain("border");
+    expect(card.classList).not.toContain("border-white");
+    expect(card.classList).not.toContain("bg-white");
+    expect(card.className).not.toContain("shadow");
+    expect(card.className).not.toContain("holdem-reveal-ring");
+    expect(card.className).not.toContain("holdem-winner-lift");
+
+    const front = card.querySelector(".holdem-card-front");
+    expect(front?.classList).toContain("border-positive");
+    expect(front?.classList).toContain(
+      "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
+    );
+    expect(front?.classList).toContain(
+      "motion-safe:animate-[holdem-reveal-ring_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    );
+    expect(front?.classList).not.toContain("-translate-y-[6px]");
+  });
 });

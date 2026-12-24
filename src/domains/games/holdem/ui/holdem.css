@@ -9,6 +9,28 @@
     transform: translateY(-14px) scale(0.92);
   }
 }
+@keyframes holdem-card-flip {
+  0% {
+    transform: rotateY(180deg);
+  }
+  50% {
+    transform: rotateY(90deg) scale(1.06);
+  }
+  100% {
+    transform: rotateY(0deg);
+  }
+}
+@keyframes holdem-reveal-lift {
+  from {
+    translate: 0 0;
+  }
+}
+@keyframes holdem-reveal-ring {
+  from {
+    border-color: rgb(20 23 31 / 16%);
+    box-shadow: var(--card-shadow);
+  }
+}
 @keyframes holdem-winner-lift {
   from {
     translate: 0 0;

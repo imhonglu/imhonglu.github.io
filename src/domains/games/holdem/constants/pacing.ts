@@ -28,9 +28,15 @@ export interface HoldemPacingProfile {
   readonly streetBeatMs: number;
   /** Stagger interval between consecutive newly dealt cards. */
   readonly cardStaggerMs: number;
+  /** Duration in milliseconds of one opponent hole card's 3D flip at showdown. */
+  readonly revealDurationMs: number;
+  /** Milliseconds between the first flips of consecutive revealing opponents. */
+  readonly revealSeatStaggerMs: number;
+  /** Milliseconds between the starts of one opponent's first and second flips. */
+  readonly revealCardStaggerMs: number;
   /** Interval between Flop, Turn, and River reveals during a multi-street runout. */
   readonly runoutStreetMs: number;
-  /** Pause after the final board card lands before settlement emphasis and audio. */
+  /** Pause after the final board deal or hole card flip before settlement emphasis and audio. */
   readonly settleLeadMs: number;
 }
 
@@ -45,6 +51,9 @@ export const HOLDEM_PACING_PROFILES = {
     botHeavyMs: 1650,
     streetBeatMs: 800,
     cardStaggerMs: 145,
+    revealDurationMs: 420,
+    revealSeatStaggerMs: 240,
+    revealCardStaggerMs: 90,
     runoutStreetMs: 1000,
     settleLeadMs: 450,
   },
@@ -54,6 +63,9 @@ export const HOLDEM_PACING_PROFILES = {
     botHeavyMs: 1180,
     streetBeatMs: 550,
     cardStaggerMs: 110,
+    revealDurationMs: 340,
+    revealSeatStaggerMs: 180,
+    revealCardStaggerMs: 70,
     runoutStreetMs: 720,
     settleLeadMs: 340,
   },
@@ -63,6 +75,9 @@ export const HOLDEM_PACING_PROFILES = {
     botHeavyMs: 560,
     streetBeatMs: 260,
     cardStaggerMs: 65,
+    revealDurationMs: 220,
+    revealSeatStaggerMs: 110,
+    revealCardStaggerMs: 45,
     runoutStreetMs: 360,
     settleLeadMs: 180,
   },
