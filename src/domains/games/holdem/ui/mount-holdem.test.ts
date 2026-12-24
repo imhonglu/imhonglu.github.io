@@ -70,6 +70,24 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
   return { container, events, dispose, click, startHostMatch };
 }
 
+/** Deals a heads-up showdown where the bot calls and wins the opening all-in. */
+async function finishMatch(mode: "solo" | "host") {
+  const hub = new MockP2pHub();
+  const table = mountTable({
+    rng: () => 0.38,
+    generateCode: () => hub.roomCode,
+    connectTransport: () => Promise.resolve(hub.connect("host")),
+  });
+  if (mode === "host") {
+    table.click(".holdem-mode-p2p");
+    await table.startHostMatch();
+  }
+  table.click(".holdem-action-allin");
+  await vi.advanceTimersByTimeAsync(botDelayMs);
+  expect(table.container.querySelector(".holdem-match-over")).not.toBeNull();
+  return table;
+}
+
 describe("mountHoldem", () => {
   it("persists speed and sound and restores them on the next mount", () => {
     isolatePreferences();
@@ -239,6 +257,23 @@ describe("mountHoldem", () => {
 
     click(".holdem-next-hand");
     expect(container.querySelector(".holdem-hand")?.textContent).toBe("Hand #2");
+  });
+
+  it.each(["solo", "host"] as const)("restarts the %s match from the result dock", async (mode) => {
+    const { container, events, click } = await finishMatch(mode);
+
+    click(".holdem-rematch");
+    expect(events.at(-1)).toMatchObject({ scope: mode, type: "match-started", handNumber: 1 });
+    expect(container.querySelector(".holdem-match-over")).toBeNull();
+    expect(container.querySelector(".holdem-action-call")).not.toBeNull();
+  });
+
+  it("returns the host to the lobby from the result dock", async () => {
+    const { container, click } = await finishMatch("host");
+
+    click(".holdem-match-lobby");
+    const seats = container.querySelector('.holdem-overlay [data-testid="holdem-lobby-seats"]');
+    expect(seats?.children).toHaveLength(2);
   });
 
   it.each(["new-match", "seat-count-4"])("deals again on %s before the first action", (control) => {

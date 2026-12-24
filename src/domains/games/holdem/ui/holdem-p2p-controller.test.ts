@@ -22,7 +22,7 @@ function mountPeer(
   hub: MockP2pHub,
   peerId: string,
   search = "",
-  pacing: Pick<HoldemP2pControllerOptions, "speed" | "botDelayMs"> = { botDelayMs: 100 },
+  options: Pick<HoldemP2pControllerOptions, "speed" | "botDelayMs" | "rng"> = { botDelayMs: 100 },
 ) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -33,6 +33,8 @@ function mountPeer(
     callbacks: {
       onAction: (action) => controller.submitAction(action),
       onNextHand: () => controller.nextHand(),
+      onRematch: () => controller.rematch(),
+      onReturnToLobby: () => controller.returnToLobby(),
       onNewMatch: vi.fn<() => void>(),
     },
   });
@@ -61,8 +63,8 @@ function mountPeer(
     diagnostics,
     onEvent,
     now: () => 42,
-    ...pacing,
     rng: () => 0.99,
+    ...options,
     generateCode: () => hub.roomCode,
     getLocationUrl: () => "https://example.com/holdem?lang=en#local",
     copyText,
@@ -112,7 +114,68 @@ function mountPeer(
   };
 }
 
+/** Deals a heads-up match where the button wins an all-in showdown. */
+async function startHeadsUpMatch() {
+  const hub = new MockP2pHub();
+  const host = mountPeer(hub, "host", "", { rng: () => 0.25 });
+  const guest = mountPeer(hub, "guest", "?room=PLAY23");
+  await host.enter();
+  await guest.enter();
+  host.click("start-match");
+  return { hub, host, guest };
+}
+
 describe("HoldemP2pController", () => {
+  it("updates guest notices and deals hand one to both peers on rematch", async () => {
+    const { host, guest } = await startHeadsUpMatch();
+    host.click("action-fold");
+    expect(guest.find("dock-status")?.textContent).toBe(labels.p2p.waitingForNextHand);
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.waitingForNextHand);
+
+    host.click("next-hand");
+    expect(guest.controller.submitAction({ type: "all-in" })).toBe(true);
+    host.click("action-call");
+    const dock = host.container.querySelector(".holdem-action-dock");
+    expect(dock?.querySelector(".holdem-rematch")?.textContent).toBe(labels.rematch);
+    expect(dock?.querySelector(".holdem-match-lobby")?.textContent).toBe(labels.p2p.returnToLobby);
+    expect(guest.find("dock-status")?.textContent).toBe(labels.p2p.waitingForRematch);
+    expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.waitingForRematch);
+    expect(guest.find("rematch")).toBeNull();
+    expect(guest.find("match-lobby")).toBeNull();
+    expect(guest.controller.rematch()).toBe(false);
+    expect(guest.controller.returnToLobby()).toBe(false);
+
+    host.click("rematch");
+    for (const peer of [host, guest]) {
+      expect(peer.container.querySelector(".holdem-hand")?.textContent).toBe("Hand #1");
+      expect(peer.find("pot")?.textContent).toBe("Pot 30");
+      expect(peer.find("match-summary")).toBeNull();
+    }
+    expect(guest.find("p2p-live-banner")?.textContent).toBe("");
+    expect(host.find("action-call")).not.toBeNull();
+  });
+
+  it("returns both peers to the lobby from the host's match result", async () => {
+    const { host, guest } = await startHeadsUpMatch();
+    expect(host.controller.submitAction({ type: "all-in" })).toBe(true);
+    guest.click("action-call");
+    host.click("match-lobby");
+
+    for (const peer of [host, guest]) {
+      expect(peer.find("overlay")?.contains(peer.find("p2p-room"))).toBe(true);
+      expect(peer.find("lobby-seats")?.children).toHaveLength(2);
+    }
+  });
+
+  it("offers only lobby return when the host is the last connected seat", async () => {
+    const { hub, host } = await startHeadsUpMatch();
+    hub.disconnect("guest");
+    expect(host.find("rematch")).toBeNull();
+    expect(host.controller.rematch()).toBe(false);
+    host.click("match-lobby");
+    expect(host.find("lobby-seats")?.children).toHaveLength(1);
+  });
+
   it("cancels queued audio on mode changes, lobby return and room exit", async () => {
     const cancel = vi.spyOn(HoldemSoundEngine.prototype, "cancelPending");
     onTestFinished(() => cancel.mockRestore());
