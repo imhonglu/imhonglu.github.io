@@ -54,9 +54,10 @@ typography:
     code: 1.65
 layout:
   nav-height: "3.5rem"
+  app-bar-height: "3rem"
   content-width: "45rem"
   aside-width: "16rem"
-  app-width: "70rem"
+  app-width: "88rem"
   breakpoints:
     sm: "40rem"
     md: "48rem"
@@ -84,7 +85,10 @@ motion:
 ## 1. Visual Theme & Atmosphere
 
 - **모노톤 에디토리얼(Monochrome Editorial)**: 장식 색채를 배제하고 명도 단계, 1px 헤어라인 구분선, 정돈된 한글·영문 타이포그래피만으로 정보 위계를 표현합니다.
-- **문서와 앱의 연속성**: 글 읽기 화면(`ArticleShell`)과 인터랙티브 앱(`AppShell`)이 같은 상단 헤더(`SiteHeader`), 같은 표면 톤, 같은 보더·래디우스·포커스 링 규격을 공유합니다.
+- **문서와 앱의 역할 분리 및 톤 연속성**
+  - `ArticleShell`은 블로그 헤더(`SiteHeader`)와 푸터(`SiteFooter`)로 문서 간 이동을 돕습니다.
+  - `AppShell`은 블로그 내비게이션과 푸터를 생략합니다. 48px 높이의 콤팩트한 전용 상단 바에 홈 링크(`← imhonglu`), 앱 제목, 테마·언어 전환 컨트롤을 배치합니다.
+  - 두 레이아웃은 표면 색상, 테두리, 모서리 반경, 포커스 링에 같은 디자인 토큰을 사용합니다.
 - **라이트·다크 대칭 극성**: 두 테마 모두 순수 흰색(`#ffffff`) 위 절대 검정(`#000000`)의 눈부심을 피하고, 미세한 차가운 먹색/오프화이트 계열로 장시간 가독성을 유지합니다.
 
 ## 2. Color Palette & Semantic Roles
@@ -173,8 +177,9 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - 본문 최대 폭 `--content-width: 45rem` (한영 혼용 약 65ch), 목차 사이드바 `--aside-width: 16rem`.
   - 홈·블로그 목록·글 본문·소개·플레이 허브 모두 **좌측 정렬 에디토리얼 축**을 유지합니다(글 제목만 따로 가운데 정렬하지 않음).
 - **앱 레이아웃 (`AppShell`)**:
-  - 상단은 `ArticleShell`과 동일한 `SiteHeader`(`--nav-height: 3.5rem`)를 `variant="app"`으로 재사용하고 `SiteFooter`만 생략합니다.
-  - 앱 스테이지 최대 폭은 `--app-width: 70rem`, 최소 높이는 `calc(100dvh - var(--nav-height))`입니다.
+  - 전용 상단 바의 높이는 `--app-bar-height: 3rem`(48px)입니다. 앱 제목은 상단 바에 페이지의 유일한 `h1`으로 표시합니다.
+  - 앱 스테이지의 최소 높이는 `calc(100dvh - var(--app-bar-height))`입니다. 스테이지 안의 앱 콘텐츠는 최대 폭을 `--app-width: 88rem`으로 제한합니다.
+  - 데스크톱 게임 워크스페이스는 왼쪽에 게임 테이블을, 오른쪽에 사이드 레일을 배치하는 2컬럼 구조를 사용합니다.
 
 ## 5. Depth, Elevation & Borders
 
@@ -194,8 +199,9 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 ## 7. Component Stylings
 
-- **상단 헤더 (`SiteHeader`)**:
-  - 기본 높이는 `3.5rem`이며 하단에 `border-b border-line`으로 구분선을 둡니다. 모바일 앱 헤더는 이 값을 최소 높이로 사용하고, 내비게이션이 여러 줄로 늘어나면 높이도 함께 늘립니다.
+- **에디토리얼 전용 헤더 (`SiteHeader`)**
+  - `ArticleShell`에서 사용하며 기본 높이는 `--nav-height: 3.5rem`입니다. 하단에 `border-b border-line`으로 구분선을 둡니다.
+  - 모바일에서는 테마·언어 전환 컨트롤과 소셜 링크를 숨기고 내비게이션을 오른쪽에 정렬합니다. 헤더는 기본 높이를 최소 높이로 유지하고 내비게이션이 여러 줄이면 함께 늘어납니다.
   - 내비게이션 링크(`HeaderLink`)는 비활성 상태에 `text-ink-muted`, 호버·활성 상태에 `text-ink`를 적용합니다. 글자 굵기는 유지하고 하단에 `2px` 밑줄을 표시합니다.
 - **목록 행 (홈·블로그 목록·플레이 허브)**:
   - 항목 간 경계는 `border-t border-line`으로 통일합니다.

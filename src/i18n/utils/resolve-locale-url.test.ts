@@ -17,6 +17,8 @@ test("번역이 있는 글은 쿼리 인코딩과 해시를 유지한다", () =>
 });
 
 test.each([
+  ["/en/holdem/?room=PLAY23#top", "/ko/holdem/?room=PLAY23#top"],
+  ["/holdem/?room=PLAY23#top", "/ko/"],
   ["/en/index.html", "/ko/"],
   ["/en/play/index.html?room=PLAY23", "/ko/play/?room=PLAY23"],
   ["/play/holdem/?room=PLAY23#top", "/ko/"],

@@ -49,6 +49,7 @@
   --shadow-modal: var(--modal-shadow);
 
   --spacing-nav: var(--nav-height);
+  --spacing-app-bar: var(--app-bar-height);
   --spacing-content: var(--content-width);
   --spacing-aside: var(--aside-width);
   --spacing-app: var(--app-width);
@@ -88,9 +89,10 @@
 
   /* Layout */
   --nav-height: 3.5rem;
+  --app-bar-height: 3rem;
   --content-width: 45rem;
   --aside-width: 16rem;
-  --app-width: 70rem;
+  --app-width: 88rem;
 }
 
 :root[data-theme="dark"] {

@@ -94,8 +94,10 @@ describe("renderSeat", () => {
     }
 
     it("reserves compact card width and height for the opponent", () => {
-      const { cards } = expectSeatLayout("B");
+      const { root, cards } = expectSeatLayout("B");
 
+      expect(root.classList).toContain("gap-1.5");
+      expect(root.classList).toContain("py-2");
       expect(cards.classList).toContain("h-[3.15rem]");
       expect(cards.classList).toContain("w-19.5");
       expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
@@ -108,6 +110,12 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("grid");
       expect(root.classList).not.toContain("flex");
       expect(root.classList).toContain("grid-cols-[minmax(0,1fr)_auto]");
+      expect(root.classList).not.toContain("min-h-32");
+      expect(root.classList).toContain("gap-3");
+      expect(root.classList).toContain("px-3.5");
+      expect(root.classList).toContain("py-2");
+      expect(root.classList).toContain("max-sm:gap-2.5");
+      expect(root.classList).toContain("max-sm:p-2.5");
       expect(info.classList).toContain("min-h-21.5");
       expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
       expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");

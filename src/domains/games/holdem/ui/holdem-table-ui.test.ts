@@ -593,45 +593,86 @@ describe("HoldemTableUi", () => {
     expect(status).toContain("[&.holdem-status--settled]:bg-positive");
   });
 
-  it("keeps the status as wide as the board in a separate row from the opponents", () => {
+  it("centers the board and matching status between the opponents and the viewer", () => {
     const { ui, container } = mountTable();
     for (const view of [opening, finished]) {
       ui.render(view, betting);
       const table = container.querySelector(".holdem-table");
       expect(table?.classList).toContain("grid");
-      expect(table?.classList).toContain("grid-rows-[auto_1fr]");
+      expect(table?.classList).toContain("grid-rows-[auto_1fr_auto]");
       expect(table?.classList).not.toContain("justify-evenly");
-      const center = table?.querySelector(".holdem-opponents + .holdem-center");
+      expect(table?.children).toHaveLength(3);
+      const center = table?.querySelector(
+        ":scope > .holdem-opponents:first-child + .holdem-center",
+      );
       expect(center?.classList).toContain("w-full");
       expect(center?.classList).toContain("self-center");
+      const summary = center?.querySelector(".holdem-street + .holdem-pot")?.parentElement;
+      expect(summary?.classList).toContain("flex");
+      expect(summary?.classList).toContain("max-lg:contents");
       for (const selector of [".holdem-board", ".holdem-status"]) {
         const classes = center?.querySelector(selector)?.classList;
         expect(classes).toContain("w-full");
-        expect(classes).toContain("max-w-100");
+        expect(classes).toContain("max-w-92");
       }
       expect(center?.querySelector(".holdem-status")?.classList).toContain("min-h-9.5");
+      expect(center?.querySelector(".holdem-status")?.classList).toContain("leading-5");
+      const player = center?.nextElementSibling;
+      expect(player?.classList).toContain("holdem-player");
+      expect(player?.classList).toContain("w-full");
+      expect(player?.classList).toContain("max-w-88");
+      expect(player?.classList).toContain("justify-self-center");
+      expect(player?.classList).toContain("empty:hidden");
+      expect(player?.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(2);
     }
   });
 
-  it("moves the log below the player and stacks the panel on small screens", () => {
+  it("stacks the tracker and log rail below the main column on smaller screens", () => {
     const { ui, container } = mountTable();
     ui.render(opening, betting);
 
-    const panel = container.querySelector(".holdem-player-panel");
-    expect(panel?.classList).toContain("max-lg:grid-cols-[15.5rem_minmax(0,1fr)]");
-    expect(panel?.classList).toContain("max-sm:grid-cols-1");
-    expect(panel?.classList).toContain("has-[.holdem-player:empty]:grid-cols-1");
+    const stage = container.querySelector(".holdem-app > .holdem-stage");
+    expect(stage?.classList).toContain("grid");
+    expect(stage?.classList).toContain("grid-cols-[minmax(0,1fr)_18rem]");
+    expect(stage?.classList).toContain("max-lg:grid-cols-1");
+    expect(stage?.children).toHaveLength(3);
+    const main = stage?.firstElementChild;
+    expect(main?.classList).toContain("holdem-main");
+    expect(main?.querySelector(":scope > .holdem-table + .holdem-action-dock")).not.toBeNull();
+    const rail = main?.nextElementSibling;
+    expect(rail?.matches("aside.holdem-rail")).toBe(true);
+    expect(rail?.children).toHaveLength(2);
+    const tracker = rail?.firstElementChild;
+    expect(tracker?.matches("div.holdem-tracker-slot:empty")).toBe(true);
+    expect(tracker?.getAttribute("data-testid")).toBe("holdem-tracker-slot");
+    expect(tracker?.classList).toContain("empty:hidden");
+    expect(tracker?.nextElementSibling?.matches(".holdem-log")).toBe(true);
+    expect(rail?.querySelector(".holdem-log > .holdem-log-title + .holdem-history")).not.toBeNull();
 
-    const log = panel?.querySelector(".holdem-log");
-    expect(log?.classList).toContain("max-lg:col-span-full");
-    expect(log?.classList).toContain("max-lg:border-s-0");
-    expect(log?.classList).toContain("max-lg:border-t");
-    expect(log?.classList).toContain("max-lg:ps-0");
-    expect(log?.classList).toContain("max-lg:pt-2.5");
+    ui.render(finished, raising);
+    expect(container.querySelector(".holdem-tracker-slot")).toBe(tracker);
+  });
+
+  it("overlays the main column and hides the action dock and rail in the lobby", () => {
+    const { ui, container } = mountTable();
+    const stage = container.querySelector(".holdem-stage");
+    const overlay = ui.getStageOverlaySlot();
+    expect(stage?.lastElementChild).toBe(overlay);
+    expect(overlay.classList).toContain("empty:hidden");
+    expect(stage?.classList).toContain("has-[.holdem-overlay:not(:empty)]:grid-cols-1");
+    expect(stage?.classList).toContain("has-[.holdem-overlay:not(:empty)]:*:relative");
+    expect(stage?.classList).toContain("has-[.holdem-overlay:not(:empty)]:*:[grid-area:1/1]");
+    for (const selector of [".holdem-action-dock", ".holdem-rail"]) {
+      expect(stage?.querySelector(selector)?.classList).toContain(
+        "group-has-[.holdem-overlay:not(:empty)]/app:hidden",
+      );
+    }
   });
 
   it("reserves the same controls slot across turns and hides it for an empty player", () => {
     const { ui, container } = mountTable();
+    const dock = container.querySelector(".holdem-action-dock");
+    const controls = dock?.querySelector(":scope > .holdem-controls");
     for (const [view, legal, selector] of [
       [opening, betting, ".holdem-controls .holdem-sizing"],
       [{ ...opening, actingSeatId: "B" }, betting, ".holdem-controls:empty"],
@@ -643,8 +684,9 @@ describe("HoldemTableUi", () => {
       [finished, raising, ".holdem-controls .holdem-next-hand"],
     ] satisfies [SeatTableView, LegalActions, string][]) {
       ui.render(view, legal);
-      expect(container.querySelector(selector)).not.toBeNull();
-      const controls = container.querySelector(".holdem-player:not(:empty) + .holdem-controls");
+      expect(container.querySelector(".holdem-player:not(:empty)")).not.toBeNull();
+      expect(container.querySelector(".holdem-action-dock > .holdem-controls")).toBe(controls);
+      expect(dock?.querySelector(selector)).not.toBeNull();
       expect(controls?.classList).toContain("grid");
       expect(controls?.classList).toContain("grid-cols-1");
       expect(controls?.classList).toContain("content-center");
@@ -655,8 +697,15 @@ describe("HoldemTableUi", () => {
     }
 
     ui.render({ ...opening, viewerSeatId: null }, betting);
-    const empty = container.querySelector(".holdem-player:empty + .holdem-controls:empty");
-    expect(empty?.classList).toContain("[.holdem-player:empty+&]:empty:hidden");
+    expect(container.querySelector(".holdem-player:empty")).not.toBeNull();
+    expect(container.querySelector(".holdem-action-dock > .holdem-controls:empty")).toBe(controls);
+    expect(dock?.classList).toContain(
+      "group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden",
+    );
+
+    ui.render({ ...finished, viewerSeatId: null }, raising);
+    expect(container.querySelector(".holdem-player:empty")).not.toBeNull();
+    expect(controls?.querySelector(".holdem-next-hand")).not.toBeNull();
   });
 
   it.each([0, 1, 5])("reserves five single-line history rows with %i decisions", (count) => {

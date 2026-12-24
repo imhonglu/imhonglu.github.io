@@ -20,7 +20,7 @@ const CATALOG_APPS: readonly CatalogApp[] = [
   {
     id: "holdem",
     kind: "game",
-    href: "/play/holdem/",
+    href: "/holdem/",
     locales: ["ko", "en"],
     title: { ko: "Texas Hold'em", en: "Texas Hold'em" },
     summary: {
