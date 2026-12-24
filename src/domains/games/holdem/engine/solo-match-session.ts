@@ -22,10 +22,10 @@ import { startNextHand } from "./start-next-hand.ts";
 
 export type { SoloSeatCount };
 
-/** The human seat in every solo match. */
+/** 모든 1인 대전에서 플레이어의 자리를 나타냅니다. */
 const SOLO_PLAYER_ID = "player";
 
-/** The player's view and available decisions at one point in the session. */
+/** 세션의 특정 시점에 플레이어가 볼 수 있는 정보와 선택할 수 있는 행동을 담습니다. */
 export interface SoloSessionSnapshot {
   readonly seatCount: SoloSeatCount;
   readonly speed: HoldemSpeed;
@@ -34,41 +34,41 @@ export interface SoloSessionSnapshot {
   readonly isPaused: boolean;
 }
 
-/** Initial table settings, timing, randomness and observers for a solo session. */
+/** 1인 대전 세션의 초기 테이블 구성, 시간 설정, 난수 생성기와 관찰자를 지정합니다. */
 export interface SoloMatchSessionOptions {
   /**
-   * Number of seats at the first table, including the human player.
+   * 플레이어를 포함한 첫 테이블의 좌석 수를 지정합니다.
    *
    * @defaultValue `2`
    */
   readonly initialSeatCount?: SoloSeatCount;
   readonly config?: Partial<MatchConfig>;
   /**
-   * Initial pacing preset, retained across hands and matches.
+   * 핸드나 대전이 바뀌어도 유지할 초기 진행 속도를 지정합니다.
    *
    * @defaultValue `"normal"`
    */
   readonly initialSpeed?: HoldemSpeed;
-  /** Fixed delay in milliseconds overriding the pacing preset for every bot turn. */
+  /** 모든 봇 차례에 진행 속도 설정보다 우선하는 고정 대기 시간을 밀리초 단위로 지정합니다. */
   readonly botDelayMs?: number;
   /**
-   * Random number generator for dealing cards, pacing and choosing bot actions.
+   * 카드를 나누고 진행 속도를 조절하며 봇의 행동을 선택할 때 사용할 난수 생성기를 지정합니다.
    *
    * @defaultValue `Math.random`
    */
   readonly rng?: () => number;
   /**
-   * Clock for event timestamps in milliseconds.
+   * 이벤트 발생 시각을 밀리초 단위로 반환하는 함수를 지정합니다.
    *
    * @defaultValue `Date.now`
    */
   readonly now?: () => number;
   readonly onUpdate?: (snapshot: SoloSessionSnapshot) => void;
-  /** Only match start and session closure propagate observer errors. */
+  /** 대전을 시작하거나 세션을 종료할 때만 관찰자의 오류를 호출자에게 전달합니다. */
   readonly onEvent?: HoldemObserver;
 }
 
-/** Owns the private match state and schedules one bot decision at a time. */
+/** 대전 상태를 내부에서 관리하고 봇의 행동을 한 번에 하나씩 예약합니다. */
 export class SoloMatchSession {
   #state: GameState;
   #seatCount: SoloSeatCount;
@@ -85,7 +85,7 @@ export class SoloMatchSession {
   readonly #onLifecycleEvent: HoldemObserver | undefined;
   readonly #onHandEvent: HoldemObserver | undefined;
 
-  /** Starts a match and immediately publishes the initial player view. */
+  /** 대전을 시작하고 플레이어에게 보이는 초기 상태를 즉시 전달합니다. */
   constructor(options: SoloMatchSessionOptions = {}) {
     this.#seatCount = options.initialSeatCount ?? SOLO_SEAT_COUNTS[0];
     this.#config = options.config;
@@ -102,7 +102,7 @@ export class SoloMatchSession {
         try {
           onEvent(event);
         } catch {
-          // A failed action observer must not suppress the settlement event.
+          // 행동 이벤트를 처리하는 관찰자에서 오류가 발생해도 정산 이벤트는 전달해야 합니다.
         }
       };
     }
@@ -111,7 +111,7 @@ export class SoloMatchSession {
     this.#publishMatchStart();
   }
 
-  /** Projects the current table and legal actions for the human seat. */
+  /** 플레이어에게 보이는 현재 테이블 상태와 선택할 수 있는 행동을 반환합니다. */
   getSnapshot(): SoloSessionSnapshot {
     return {
       seatCount: this.#seatCount,
@@ -122,7 +122,7 @@ export class SoloMatchSession {
     };
   }
 
-  /** Returns whether the engine accepted the player's decision. */
+  /** 엔진이 플레이어의 행동을 받아들였는지 반환합니다. */
   submitAction(action: PlayerAction): boolean {
     if (this.#disposed || this.#paused || this.#state.actingSeatId === null) {
       return false;
@@ -131,7 +131,7 @@ export class SoloMatchSession {
     return this.#applyAction(SOLO_PLAYER_ID, action);
   }
 
-  /** Deals another hand only after settlement and before a match winner emerges. */
+  /** 핸드 정산이 끝나고 대전 승자가 아직 정해지지 않았을 때만 다음 핸드를 시작합니다. */
   nextHand(): boolean {
     if (
       this.#disposed ||
@@ -148,7 +148,7 @@ export class SoloMatchSession {
     return true;
   }
 
-  /** Replaces the match while retaining the pause setting and session options. */
+  /** 일시 정지 상태와 세션 설정을 유지한 채 새 대전을 시작합니다. */
   newMatch(seatCount: SoloSeatCount = this.#seatCount): boolean {
     if (this.#disposed) {
       return false;
@@ -162,7 +162,7 @@ export class SoloMatchSession {
     return true;
   }
 
-  /** Restarts a pending bot delay at the new speed without republishing the table. */
+  /** 테이블 상태를 다시 전달하지 않고 새 속도에 맞춰 봇의 대기 시간을 처음부터 다시 잽니다. */
   setSpeed(speed: HoldemSpeed): void {
     if (this.#disposed || this.#speed === speed) {
       return;
@@ -175,7 +175,7 @@ export class SoloMatchSession {
     }
   }
 
-  /** Suspends play or resumes with a full delay for the pending bot turn. */
+  /** 게임을 일시 정지하거나 재개하며, 재개 시 대기 중이던 봇은 대기 시간 전체를 다시 기다립니다. */
   setPaused(paused: boolean): void {
     if (this.#disposed || this.#paused === paused) {
       return;
@@ -188,7 +188,7 @@ export class SoloMatchSession {
     this.#update();
   }
 
-  /** Cancels pending play and reports closure once. */
+  /** 예약한 행동을 취소하고 세션 종료를 한 번만 알립니다. */
   dispose(): void {
     if (this.#disposed) {
       return;
@@ -208,7 +208,7 @@ export class SoloMatchSession {
     return createMatch(seats, this.#config, this.#rng);
   }
 
-  /** Announces a fresh deal without carrying over a previous board pause. */
+  /** 이전 보드를 확인하기 위한 대기 시간을 초기화하고 새 핸드의 시작을 알립니다. */
   #publishMatchStart() {
     this.#pendingStreetBeat = false;
     this.#onLifecycleEvent?.({
@@ -221,7 +221,7 @@ export class SoloMatchSession {
     this.#publishHand();
   }
 
-  /** Lets the engine validate turn ownership and retains the original rejection reason. */
+  /** 해당 좌석의 차례인지 엔진이 확인하도록 하고 거절 사유를 그대로 유지합니다. */
   #applyAction(seatId: SeatId, action: PlayerAction): boolean {
     const { handNumber, street: previousStreet } = this.#state;
     try {
@@ -249,7 +249,7 @@ export class SoloMatchSession {
     return true;
   }
 
-  /** Publishes a deal or decision before reporting the recorded action and settlement. */
+  /** 카드를 나누거나 행동을 반영한 상태를 먼저 전달한 뒤 기록된 행동과 정산 결과를 알립니다. */
   #publishHand() {
     const { result, handNumber, log } = this.#state;
     const lastAction = log.at(-1);
@@ -279,13 +279,13 @@ export class SoloMatchSession {
     }
   }
 
-  /** Publishes the player view before scheduling the acting bot's decision. */
+  /** 플레이어에게 보이는 상태를 전달한 뒤 현재 차례인 봇의 행동을 예약합니다. */
   #update() {
     this.#onUpdate?.(this.getSnapshot());
     this.#scheduleBot();
   }
 
-  /** Preserves the board pause until the first action on the new street. */
+  /** 새 베팅 라운드에서 첫 행동이 나올 때까지 보드 확인용 대기 시간을 유지합니다. */
   #scheduleBot() {
     const state = this.#state;
     const { actingSeatId } = state;

@@ -2,21 +2,21 @@
 import type { Card } from "./card.ts";
 import type { EvaluatedHand } from "./hand-rank.ts";
 
-/** Stable seat identifier independent of position and controller. */
+/** 좌석의 위치나 조작 주체가 바뀌어도 유지되는 좌석 식별자입니다. */
 export type SeatId = string;
 
-/** Who controls a seat in a local or multiplayer match. */
+/** 로컬 또는 멀티플레이 경기에서 사람과 봇 중 누가 좌석을 조작하는지 나타냅니다. */
 export type SeatKind = "human" | "bot";
 
-/** The current betting round or showdown. */
+/** 현재 베팅 라운드나 쇼다운 단계를 나타냅니다. */
 export type Street = "preflop" | "flop" | "turn" | "river" | "showdown";
 
 /**
- * A seat's decision on its turn.
+ * 각 좌석이 자기 차례에 선택하는 액션을 나타냅니다.
  *
- * For both `bet` and `raise`, `amount` is the target total commitment for
- * this street (`betTo`), including chips already committed. The seat adds
- * `amount - streetBet` chips from its stack.
+ * @remarks
+ * `bet`과 `raise`에서 `amount`는 이번 라운드에 이미 건 칩을 포함한 목표 베팅 총액(`betTo`)입니다.
+ * 해당 좌석은 보유한 칩 중 `amount - streetBet`개를 추가로 겁니다.
  */
 export type PlayerAction =
   | { readonly type: "fold" }
@@ -26,7 +26,7 @@ export type PlayerAction =
   | { readonly type: "raise"; readonly amount: number }
   | { readonly type: "all-in" };
 
-/** Available actions, additional chips to call and limits on street totals. */
+/** 선택할 수 있는 액션, 콜에 필요한 추가 칩 수, 이번 라운드의 베팅 총액 범위를 나타냅니다. */
 export interface LegalActions {
   readonly canFold: boolean;
   readonly canCheck: boolean;
@@ -38,7 +38,7 @@ export interface LegalActions {
   readonly canAllIn: boolean;
 }
 
-/** A seat joining the match, optionally overriding the starting stack. */
+/** 경기에 참가할 좌석을 설정하며 시작 칩 수를 따로 지정할 수 있습니다. */
 export interface SeatSetup {
   readonly id: SeatId;
   readonly name: string;
@@ -46,7 +46,7 @@ export interface SeatSetup {
   readonly stack?: number;
 }
 
-/** A seat's private cards, remaining chips and commitments for this hand. */
+/** 이번 핸드에서 해당 좌석의 손패와 남은 칩 수, 베팅액을 나타냅니다. */
 export interface SeatState {
   readonly id: SeatId;
   readonly name: string;
@@ -58,18 +58,18 @@ export interface SeatState {
   readonly hasFolded: boolean;
   readonly isAllIn: boolean;
   readonly hasActed: boolean;
-  /** Table bet when this seat last acted on this street, or `null` if it has yet to act. */
+  /** 이번 라운드에서 해당 좌석이 마지막으로 행동했을 때의 테이블 베팅액이며, 아직 행동하지 않았으면 `null`입니다. */
   readonly actedAtBet: number | null;
   readonly isSittingOut: boolean;
 }
 
-/** Chips in the main pot or a side pot and the seats that can win them. */
+/** 메인 팟이나 사이드 팟의 칩 수와 해당 칩을 받을 자격이 있는 좌석을 나타냅니다. */
 export interface SidePot {
   readonly amount: number;
   readonly eligibleSeatIds: readonly SeatId[];
 }
 
-/** Settlement of one pot, indexed from the main pot at zero. */
+/** 팟 하나의 정산 결과를 나타내며 메인 팟의 인덱스는 0입니다. */
 export interface PotPayout {
   readonly potIndex: number;
   readonly amount: number;
@@ -77,13 +77,13 @@ export interface PotPayout {
   readonly shares: Readonly<Record<SeatId, number>>;
 }
 
-/** A seat's best hand at showdown. */
+/** 쇼다운에서 해당 좌석이 완성한 가장 강한 패를 나타냅니다. */
 interface ShowdownSeatSummary {
   readonly seatId: SeatId;
   readonly hand: EvaluatedHand;
 }
 
-/** Settlement of a completed hand across all pots, excluding uncalled chips. */
+/** 핸드가 끝나면 상대가 콜하지 않은 칩을 제외하고 모든 팟을 정산한 결과를 나타냅니다. */
 export interface HandResult {
   readonly reason: "fold" | "showdown";
   readonly potAwarded: number;
@@ -93,7 +93,7 @@ export interface HandResult {
   readonly showdowns: readonly ShowdownSeatSummary[];
 }
 
-/** A recorded decision and the chip change it caused. */
+/** 선택한 액션과 그에 따른 칩 수 변화를 기록합니다. */
 export interface ActionLogEntry {
   readonly street: Street;
   readonly actorId: SeatId;
@@ -102,14 +102,14 @@ export interface ActionLogEntry {
   readonly chipsDelta: number;
 }
 
-/** Starting chips per seat and blind amounts for the match. */
+/** 좌석별 시작 칩 수와 경기의 블라인드 금액을 설정합니다. */
 export interface MatchConfig {
   readonly startingStack: number;
   readonly smallBlind: number;
   readonly bigBlind: number;
 }
 
-/** Private engine state for two to six seats in table order. */
+/** 테이블 순서대로 좌석 2~6개를 관리하는 게임 엔진의 비공개 상태를 나타냅니다. */
 export interface GameState {
   readonly config: MatchConfig;
   readonly handNumber: number;
@@ -129,7 +129,7 @@ export interface GameState {
   readonly matchWinnerId: SeatId | null;
 }
 
-/** Seat information for one viewer, with null in place of hidden cards. */
+/** 각자 볼 수 있는 좌석 정보를 나타내며 숨긴 카드는 null로 표시합니다. */
 export interface PublicSeatView {
   readonly id: SeatId;
   readonly name: string;
@@ -144,7 +144,7 @@ export interface PublicSeatView {
   readonly isSittingOut: boolean;
 }
 
-/** Table information visible to a player or spectator, excluding the deck. */
+/** 덱을 제외하고 플레이어나 관전자가 볼 수 있는 테이블 정보를 나타냅니다. */
 export interface SeatTableView {
   readonly viewerSeatId: SeatId | null;
   readonly config: MatchConfig;

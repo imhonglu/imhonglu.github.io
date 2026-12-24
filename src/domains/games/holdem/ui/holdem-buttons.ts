@@ -14,7 +14,7 @@ const segmentButton = [
   "max-md:min-h-[44px] max-md:min-w-[44px] max-sm:flex-auto",
 ].join(" ");
 
-/** Shared styles for Hold'em controls and the chip rings beside stack and pot amounts. */
+/** 홀덤 조작 버튼과 스택 및 팟 금액 옆의 칩 모양 테두리에 쓰는 공통 스타일을 정의합니다. */
 export const holdemButtons = {
   base: buttonBase,
   secondary: `${standardButton} border-control bg-elevated text-ink`,

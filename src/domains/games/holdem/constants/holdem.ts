@@ -2,13 +2,13 @@ import type { Rank, Suit } from "../types/card.ts";
 import type { MatchConfig } from "../types/game.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 
-/** Suit order in a fresh deck. */
+/** 새 덱의 카드 무늬 순서를 정의합니다. */
 export const SUITS: readonly Suit[] = ["spades", "hearts", "diamonds", "clubs"];
 
-/** Ranks in ascending order within each suit. */
+/** 각 무늬의 카드 등급을 오름차순으로 나열합니다. */
 export const RANKS: readonly Rank[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
-/** Leading base-15 digit of each hand score. */
+/** 족보별로 15진수 핸드 점수의 최상위 자릿값을 정의합니다. */
 export const HAND_CATEGORY_SCORE: Readonly<Record<HandCategory, number>> = {
   "high-card": 0,
   "one-pair": 1,
@@ -22,13 +22,13 @@ export const HAND_CATEGORY_SCORE: Readonly<Record<HandCategory, number>> = {
   "royal-flush": 9,
 };
 
-/** Minimum number of seats for a match. */
+/** 경기에 필요한 최소 좌석 수를 정의합니다. */
 export const MIN_SEATS = 2;
 
-/** Maximum number of seats at the table. */
+/** 테이블의 최대 좌석 수를 정의합니다. */
 export const MAX_SEATS = 6;
 
-/** Starting chips and blinds for a standard match. */
+/** 일반 경기의 시작 칩 수와 블라인드 금액을 정의합니다. */
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   startingStack: 1000,
   smallBlind: 10,

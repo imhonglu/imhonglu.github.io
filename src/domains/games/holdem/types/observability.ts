@@ -1,7 +1,7 @@
 // cspell:words holdem
 import type { HandResult, PlayerAction, SeatId } from "./game.ts";
 
-/** Identifies the session or component that reported an event. */
+/** 이벤트를 보고한 세션이나 구성 요소를 식별합니다. */
 type HoldemEventScope = "solo" | "host" | "guest" | "transport" | "ui";
 
 interface EventContext {
@@ -19,7 +19,12 @@ interface PeerContext {
   readonly peerId: string;
 }
 
-/** Public diagnostics shared across sessions, transport and UI. Never include private cards. */
+/**
+ * 세션과 전송 계층, UI가 공유하는 공개 진단 정보입니다.
+ *
+ * @remarks
+ * 비공개 카드는 절대 포함하지 않습니다.
+ */
 export type HoldemEvent = EventContext &
   (
     | (HandContext & {
@@ -105,5 +110,5 @@ export type HoldemEvent = EventContext &
       }
   );
 
-/** Receives a single public event at the time it occurs. */
+/** 공개 이벤트가 발생할 때마다 해당 이벤트를 하나씩 받습니다. */
 export type HoldemObserver = (event: HoldemEvent) => void;

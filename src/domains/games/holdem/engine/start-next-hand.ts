@@ -8,11 +8,11 @@ import { isSeatActive } from "./is-seat-active.ts";
 import { shuffleDeck } from "./shuffle-deck.ts";
 
 /**
- * Starts a hand with capped blinds or ends the match if fewer than two seats can play.
+ * 각자의 보유 칩 한도 내에서 블라인드를 받고 핸드를 시작하며, 참여자가 두 명 미만이면 대전을 종료합니다.
  *
- * @param rng - Supplies shuffle draws in `[0, 1)` and defaults to `Math.random`.
+ * @param rng - 카드를 섞을 때 `[0, 1)` 범위의 난수를 제공합니다. 기본값은 `Math.random`입니다.
  *
- * @throws `RangeError` synchronously if a shuffle draw is invalid.
+ * @throws `RangeError` - 카드를 섞을 때 난숫값이 유효하지 않으면 동기적으로 던집니다.
  */
 export function startNextHand(state: GameState, rng: () => number = Math.random): GameState {
   const table = state.seats.map((seat) =>
@@ -50,7 +50,7 @@ export function startNextHand(state: GameState, rng: () => number = Math.random)
   });
 
   const posted = Math.max(...seats.map((seat) => seat.streetBet));
-  // A short big blind still sets the minimum opening price for a contested side pot.
+  // 빅 블라인드를 일부만 내도 사이드 팟을 두고 경쟁할 때는 빅 블라인드 전액을 최소 베팅액으로 적용합니다.
   const currentBet = seats.filter(canSeatAct).length > 1 ? config.bigBlind : posted;
   return advanceHand(
     {

@@ -1,6 +1,6 @@
 import type { LegalActions, PlayerAction, SeatId, SeatKind, SeatTableView } from "./game.ts";
 
-/** Reasons the host can send a notice to a peer. */
+/** 호스트가 피어에게 알림을 보낼 수 있는 사유를 나타냅니다. */
 export type P2pNoticeCode =
   | "room-full"
   | "match-in-progress"
@@ -8,10 +8,10 @@ export type P2pNoticeCode =
   | "not-your-turn"
   | "host-closed";
 
-/** Whether the host has started the match. */
+/** 호스트가 경기를 시작했는지 나타냅니다. */
 type LobbyStatus = "waiting" | "playing";
 
-/** Public identity of a seat in the lobby. */
+/** 로비에서 공개하는 좌석 식별 정보를 나타냅니다. */
 export interface LobbySeatInfo {
   readonly id: SeatId;
   readonly name: string;
@@ -19,7 +19,7 @@ export interface LobbySeatInfo {
   readonly isHost: boolean;
 }
 
-/** Room membership and status published by the host. */
+/** 호스트가 공개하는 방의 참가자 목록과 상태를 나타냅니다. */
 export interface LobbySnapshot {
   readonly roomCode: string;
   readonly hostPeerId: string;
@@ -28,7 +28,7 @@ export interface LobbySnapshot {
   readonly seats: readonly LobbySeatInfo[];
 }
 
-/** Requests a client can submit to the host. */
+/** 클라이언트가 호스트에 보낼 수 있는 요청을 나타냅니다. */
 export type ClientToHostMessage =
   | { readonly type: "hello"; readonly name: string }
   | {
@@ -38,7 +38,7 @@ export type ClientToHostMessage =
       readonly action: PlayerAction;
     };
 
-/** Lobby updates, per-viewer table state and notices from the host. */
+/** 호스트가 보내는 로비 변경 사항, 수신자별 테이블 상태, 알림을 나타냅니다. */
 export type HostToClientMessage =
   | { readonly type: "lobby"; readonly lobby: LobbySnapshot }
   | {
@@ -50,5 +50,5 @@ export type HostToClientMessage =
     }
   | { readonly type: "notice"; readonly code: P2pNoticeCode; readonly message: string };
 
-/** A message exchanged over the Hold'em channel. */
+/** Hold'em 채널에서 주고받는 메시지를 나타냅니다. */
 export type P2pMessage = ClientToHostMessage | HostToClientMessage;

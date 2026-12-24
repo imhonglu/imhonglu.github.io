@@ -3,15 +3,15 @@ import { HAND_CATEGORY_SCORE } from "../constants/holdem.ts";
 import type { Card, Rank } from "../types/card.ts";
 import type { EvaluatedHand, HandCategory } from "../types/hand-rank.ts";
 
-/** A complete candidate for evaluation. */
+/** 족보를 평가할 카드 5장의 조합을 나타냅니다. */
 type FiveCards = EvaluatedHand["bestCards"];
 
-/** Narrows the current selection to a complete five-card hand. */
+/** 선택한 카드가 5장이면 타입을 `FiveCards`로 좁힙니다. */
 function isComplete(cards: readonly Card[]): cards is FiveCards {
   return cards.length === 5;
 }
 
-/** Orders a private copy by group size, then rank, with a low ace for wheels. */
+/** 복사한 카드를 같은 랭크의 카드 수가 많은 순으로 정렬하고, 수가 같으면 높은 랭크를 앞에 둡니다. A-2-3-4-5에서는 에이스를 가장 낮게 봅니다. */
 function evaluateFive(selection: FiveCards): EvaluatedHand {
   const cards: [...FiveCards] = [...selection];
   const counts = new Map<Rank, number>();
@@ -29,7 +29,7 @@ function evaluateFive(selection: FiveCards): EvaluatedHand {
   const bestCards: FiveCards = isWheel ? [second, third, fourth, fifth, first] : cards;
   const tiebreakers = isWheel ? [5, 4, 3, 2, 1] : [...new Set(cards.map((card) => card.rank))];
 
-  /** Appends five base-15 digits to the category, padding unused places on the right. */
+  /** 족보 점수 뒤에 15진수 다섯 자리를 붙이고 오른쪽의 남는 자리는 0으로 채웁니다. */
   function result(category: HandCategory): EvaluatedHand {
     let score = HAND_CATEGORY_SCORE[category];
 
@@ -74,10 +74,10 @@ function evaluateFive(selection: FiveCards): EvaluatedHand {
 }
 
 /**
- * Selects the highest-scoring five-card combination from five to seven cards.
+ * 카드 5~7장에서 점수가 가장 높은 5장 조합을 선택합니다.
  *
- * @throws `RangeError` - Synchronously throws if the input has fewer than five or more than
- * seven cards, or if a card is missing.
+ * @throws `RangeError` - 입력 카드가 5장 미만이거나 7장을 초과하거나
+ * 카드가 누락되면 동기적으로 던집니다.
  */
 export function evaluateBestHand(cards: readonly Card[]): EvaluatedHand {
   if (cards.length < 5 || cards.length > 7) {
@@ -87,7 +87,7 @@ export function evaluateBestHand(cards: readonly Card[]): EvaluatedHand {
   const selected: Card[] = [];
   let best: EvaluatedHand | undefined;
 
-  /** Visits each combination once by selecting cards in increasing index order. */
+  /** 인덱스가 증가하는 순서로 카드를 선택해 각 조합을 한 번씩 탐색합니다. */
   function visit(start: number): void {
     if (isComplete(selected)) {
       const hand = evaluateFive(selected);

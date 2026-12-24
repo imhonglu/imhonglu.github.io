@@ -12,7 +12,7 @@ function rank(value: Rank): string {
   return ["T", "J", "Q", "K", "A"][value - 10] ?? String(value);
 }
 
-/** Formats the starting shape or made hand as one localized line without kickers. */
+/** 시작 패의 유형이나 현재 완성한 족보를 키커 없이 선택한 언어로 한 줄에 표시합니다. */
 export function formatHandSummary(hint: HandHint, labels: HoldemLabels): string {
   const { street, preflopShape, currentCategory, currentRanks, currentSuit } = hint;
   const first = currentRanks[0];

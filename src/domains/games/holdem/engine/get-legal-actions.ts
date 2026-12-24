@@ -1,7 +1,7 @@
 import type { GameState, LegalActions, SeatId } from "../types/game.ts";
 import { canSeatAct } from "./can-seat-act.ts";
 
-/** Returns the chips needed to call and the legal street totals for the acting seat. */
+/** 현재 차례인 플레이어의 콜에 필요한 칩 수와 이번 스트리트에서 허용되는 총 베팅액 범위를 반환합니다. */
 export function getLegalActions(state: GameState, seatId?: SeatId): LegalActions {
   const targetSeatId = seatId ?? state.actingSeatId;
   const seat =

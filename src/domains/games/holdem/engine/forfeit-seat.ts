@@ -3,9 +3,9 @@ import { matchWinner } from "./match-winner.ts";
 import { recordAction } from "./record-action.ts";
 
 /**
- * Sits a departing player out of future hands and immediately folds any live hand.
+ * 떠나는 플레이어를 이후 핸드에서 제외하고, 현재 핸드에 참여 중이면 즉시 폴드 처리합니다.
  *
- * @returns The original state if the seat is unknown.
+ * @returns 해당 좌석을 찾을 수 없으면 원래 상태를 반환합니다.
  */
 export function forfeitSeat(state: GameState, seatId: SeatId): GameState {
   const departing = state.seats.find((seat) => seat.id === seatId);

@@ -21,7 +21,7 @@ import { readInteger } from "./read-integer.ts";
 import { readObject } from "./read-object.ts";
 import { readString } from "./read-string.ts";
 
-/** Rejects blank identifiers while preserving the original seat or peer ID. */
+/** 좌석이나 피어 ID가 빈 문자열이거나 공백뿐이면 거부하고, 그 외에는 원래 값을 반환합니다. */
 function readId(value: unknown) {
   const id = readString(value);
   if (id.trim().length === 0) {
@@ -49,7 +49,7 @@ function readNullable<T>(value: unknown, read: (input: unknown) => T): T | null 
   return value === null ? null : read(value);
 }
 
-/** Checks every index, including holes, without calling methods on the incoming array. */
+/** 입력 배열의 메서드를 호출하지 않고 빈 슬롯을 포함한 모든 인덱스를 검사합니다. */
 function readList<T>(value: unknown, read: (item: unknown) => T, min = 0, max = Infinity): T[] {
   if (Array.isArray(value)) {
     const length = readInteger(value.length, min, max);
@@ -62,7 +62,7 @@ function readList<T>(value: unknown, read: (item: unknown) => T, min = 0, max = 
   throw new TypeError("Expected an array.");
 }
 
-/** Normalizes the room code and limits the seat list to the advertised capacity. */
+/** 방 코드를 정규화하고 좌석 목록의 길이가 로비에 명시된 정원을 넘지 않는지 확인합니다. */
 function readLobby(value: unknown): LobbySnapshot {
   const lobby = readObject(value);
   const roomCode = normalizeRoomCode(readString(lobby.roomCode));
@@ -104,7 +104,7 @@ function readStreet(value: unknown): Street {
   return readChoice(value, ["preflop", "flop", "turn", "river", "showdown"]);
 }
 
-/** Requires visible hole cards to match the seat's reported card count. */
+/** 홀 카드가 공개되면 실제 장수가 좌석 정보에 명시된 장수와 일치하는지 확인합니다. */
 function readSeat(value: unknown): PublicSeatView {
   const seat = readObject(value);
   const holeCardCount = readInteger(seat.holeCardCount, 0, 2);
@@ -144,7 +144,7 @@ function readLogEntry(value: unknown): ActionLogEntry {
   };
 }
 
-/** Preserves ordinary data keys even for seat identifiers like "__proto__". */
+/** "__proto__" 같은 좌석 ID도 일반 데이터 속성의 키로 보존합니다. */
 function readPayouts(value: unknown): Readonly<Record<SeatId, number>> {
   const entries = Object.entries(readObject(value));
   return Object.fromEntries(
@@ -170,7 +170,7 @@ function isFiveCards(cards: readonly Card[]): cards is EvaluatedHand["bestCards"
   return cards.length === 5;
 }
 
-/** Requires a known hand category and exactly five cards at showdown. */
+/** 쇼다운에서 족보가 유효하고 카드가 정확히 5장인지 확인합니다. */
 function readHand(value: unknown): EvaluatedHand {
   const hand = readObject(value);
   const category = readString(hand.category);
@@ -201,7 +201,7 @@ function readResult(value: unknown): HandResult {
   };
 }
 
-/** Copies only the fields visible to the receiving seat. */
+/** 메시지를 받는 좌석에서 볼 수 있는 필드만 복사합니다. */
 function readView(value: unknown): SeatTableView {
   const view = readObject(value);
   const config = readObject(view.config);
@@ -245,7 +245,7 @@ function readLegalActions(value: unknown): LegalActions {
   };
 }
 
-/** Decodes only public fields of a host update or returns null for invalid input. */
+/** 호스트가 보낸 업데이트에서 공개 필드만 디코딩하고 입력이 잘못되면 `null`을 반환합니다. */
 export function parseHostToClientMessage(raw: unknown): HostToClientMessage | null {
   return parseWireMessage<HostToClientMessage>(raw, (message) => {
     const { type } = message;

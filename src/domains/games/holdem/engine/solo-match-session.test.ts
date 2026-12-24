@@ -7,7 +7,7 @@ import { SoloMatchSession } from "./solo-match-session.ts";
 
 const PLAYER_ID = "player";
 
-/** Keeps the deck in rank order and measures event times from a fixed origin. */
+/** 덱을 카드 등급 순으로 유지하고 고정된 시점을 기준으로 이벤트 발생 시각을 측정합니다. */
 function startSession(options: SoloMatchSessionOptions = {}) {
   vi.useFakeTimers();
   onTestFinished(() => {
@@ -32,7 +32,7 @@ function startSession(options: SoloMatchSessionOptions = {}) {
   return { session, events, updates };
 }
 
-/** Opens the flop heads-up with the bot first to act at normal speed. */
+/** 보통 속도의 일대일 대전에서 봇이 먼저 행동하는 플롭까지 진행합니다. */
 async function openFlop(session: SoloMatchSession) {
   expect(session.submitAction({ type: "call" })).toBe(true);
   await vi.advanceTimersByTimeAsync(949);
@@ -185,7 +185,7 @@ describe("SoloMatchSession", () => {
     expect(updates[0]?.speed).toBe("normal");
     await openFlop(session);
 
-    // The quick decision takes 693 ms at this draw, plus 550 ms to read the flop.
+    // 이 난숫값에서는 봇이 빠르게 결정하는 데 693밀리초, 플롭을 확인하는 데 550밀리초가 더 걸립니다.
     await vi.advanceTimersByTimeAsync(1242);
     expect(session.getSnapshot().view.actingSeatId).toBe("bot-1");
     await vi.advanceTimersByTimeAsync(1);
@@ -197,7 +197,7 @@ describe("SoloMatchSession", () => {
     await openFlop(session);
     session.setSpeed("fast");
 
-    // The fast decision takes 335 ms at this draw, plus 260 ms to read the flop.
+    // 이 난숫값에서는 빠른 속도로 설정한 봇이 결정하는 데 335밀리초, 플롭을 확인하는 데 260밀리초가 더 걸립니다.
     await vi.advanceTimersByTimeAsync(594);
     expect(session.getSnapshot().view.actingSeatId).toBe("bot-1");
     await vi.advanceTimersByTimeAsync(1);
@@ -328,7 +328,7 @@ describe("SoloMatchSession", () => {
   });
 
   it("reports a forced showdown once and stops at a match winner", () => {
-    // Swap the last board card with the ace of clubs to break the shared straight flush.
+    // 보드의 마지막 카드와 클럽 에이스를 맞바꿔 두 플레이어가 같은 스트레이트 플러시를 완성하지 못하게 합니다.
     const rng = vi.fn<() => number>(() => 0.99).mockReturnValueOnce(8 / 52);
     const { session, events } = startSession({ config: { startingStack: 10 }, rng });
     expect(session.getSnapshot().view.matchWinnerId).toBe(PLAYER_ID);

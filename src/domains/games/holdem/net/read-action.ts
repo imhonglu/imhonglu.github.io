@@ -2,7 +2,7 @@ import type { PlayerAction } from "../types/game.ts";
 import { readInteger } from "./read-integer.ts";
 import { readObject } from "./read-object.ts";
 
-/** Copies only the fields required by the action and validates bet and raise targets. */
+/** 액션에 필요한 필드만 복사하고 베팅과 레이즈의 목표 금액을 검증합니다. */
 export function readAction(value: unknown): PlayerAction {
   const action = readObject(value);
   const { type } = action;

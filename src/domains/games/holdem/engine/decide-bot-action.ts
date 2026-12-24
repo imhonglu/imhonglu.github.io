@@ -5,7 +5,7 @@ import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts
 import type { HandCategory } from "../types/hand-rank.ts";
 import { evaluateBestHand } from "./evaluate-best-hand.ts";
 
-/** Relative strength for pot odds, with room for draws below a made straight. */
+/** 팟 오즈와 비교할 족보별 상대 강도를 정합니다. 스트레이트 미만의 족보에는 드로 가점을 고려합니다. */
 const categoryStrength = {
   "high-card": 0.12,
   "one-pair": 0.39,
@@ -19,7 +19,7 @@ const categoryStrength = {
   "royal-flush": 1,
 } satisfies Record<HandCategory, number>;
 
-/** Counts only runs with two possible ends, including 2-5 and 10-K. */
+/** 2-5와 10-K처럼 양쪽 끝 어느 쪽으로도 스트레이트를 완성할 수 있는 연속된 네 장만 인정합니다. */
 function hasOpenEndedDraw(cards: readonly Card[]) {
   const ranks = new Set<number>(cards.map(({ rank }) => rank));
 
@@ -32,7 +32,7 @@ function hasOpenEndedDraw(cards: readonly Card[]) {
   return false;
 }
 
-/** Estimates strength from the viewer's cards and public information. */
+/** 봇의 홀 카드와 공개 정보로 핸드 강도를 추정합니다. */
 function handStrength(view: SeatTableView) {
   const holeCards = view.seats.find(({ id }) => id === view.viewerSeatId)?.holeCards;
   const [first, second] = holeCards ?? [];
@@ -76,9 +76,9 @@ function handStrength(view: SeatTableView) {
 }
 
 /**
- * Chooses a legal action for the viewer on a live betting turn.
+ * 현재 베팅 차례에 봇이 할 수 있는 액션 중 하나를 선택합니다.
  *
- * @throws `RangeError` - Synchronously throws if no legal action is available.
+ * @throws `RangeError` - 가능한 액션이 없으면 동기적으로 던집니다.
  */
 export function decideBotAction(
   view: SeatTableView,

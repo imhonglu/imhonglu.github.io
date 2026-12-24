@@ -12,7 +12,7 @@ import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
 import type { P2pTransport } from "./trystero-transport.ts";
 
-/** Checks the raw wire too, since the decoder discards unexpected fields. */
+/** 디코더가 예상 밖의 필드를 버리므로 전송 원문도 검사합니다. */
 function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {
   expect(hub.broadcasts.filter((raw) => /"type"\s*:\s*"table-state"/.test(raw))).toEqual([]);
   expect(hub.broadcasts.filter((raw) => /"deck"\s*:/.test(raw))).toEqual([]);
@@ -49,7 +49,7 @@ function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {
   }
 }
 
-/** Uses the real wire protocol with synchronous peers and a rank-ordered deck. */
+/** 동기적으로 응답하는 피어와 카드 값 순으로 정렬한 덱을 사용해 실제 통신 프로토콜로 테스트합니다. */
 function openRoom(
   options: Pick<HostSessionOptions, "config" | "botDelayMs" | "speed" | "onEvent" | "rng"> = {},
 ) {
@@ -98,7 +98,7 @@ function openRoom(
   return { session, hub, transport, events, updates, join, send, received };
 }
 
-/** The guest wins the second hand's all-in after the third seat leaves. */
+/** 세 번째 좌석의 참가자가 떠난 뒤 게스트가 두 번째 핸드에서 올인해 승리합니다. */
 function finishMatch() {
   const room = openRoom({ config: { startingStack: 100 }, rng: () => 0.25 });
   const { session, join, hub, send } = room;
@@ -122,7 +122,7 @@ function expectRematchRejected({ session, events, updates, hub }: ReturnType<typ
   expect([events.length, updates.length, hub.packets.length]).toEqual(counts);
 }
 
-/** Starts heads-up with a controlled clock for bot timing assertions. */
+/** 봇의 행동 시점을 검증할 수 있도록 시간을 제어하며 헤즈업 경기를 시작합니다. */
 function startBotMatch(speed?: HostSessionOptions["speed"]) {
   vi.useFakeTimers();
   onTestFinished(() => {

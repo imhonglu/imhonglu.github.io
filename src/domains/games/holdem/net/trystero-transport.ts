@@ -2,10 +2,10 @@ import { MAX_SEATS } from "../constants/holdem.ts";
 import type { HoldemObserver } from "../types/observability.ts";
 import { normalizeRoomCode } from "./normalize-room-code.ts";
 
-/** Identifies this site's Hold'em rooms on the signaling network. */
+/** 시그널링 네트워크에서 이 사이트의 홀덤 방을 식별합니다. */
 const DEFAULT_HOLDEM_APP_ID = "imhonglu.github.io/holdem";
 
-/** Describes a room or delivery failure for local error handlers. */
+/** 로컬 오류 처리기에 전달할 방 오류나 메시지 전송 실패 정보를 담습니다. */
 export interface P2pTransportError {
   readonly code: string;
   readonly message: string;
@@ -14,23 +14,23 @@ export interface P2pTransportError {
   readonly cause?: unknown;
 }
 
-/** Exchanges serialized Hold'em messages with peers in one room. */
+/** 같은 방의 피어들과 직렬화한 홀덤 메시지를 주고받습니다. */
 export interface P2pTransport {
   readonly roomCode: string;
   readonly selfPeerId: string;
-  /** Sends a private message to one peer. */
+  /** 지정한 피어 한 명에게만 메시지를 보냅니다. */
   readonly sendTo: (peerId: string, payload: string) => Promise<void>;
-  /** Sends a message to all other peers. */
+  /** 다른 모든 피어에게 메시지를 보냅니다. */
   readonly broadcast: (payload: string) => Promise<void>;
-  /** Subscribes to incoming messages and returns an unsubscribe function. */
+  /** 수신 메시지를 구독하고 구독 해제 함수를 반환합니다. */
   readonly onMessage: (handler: (payload: string, fromPeerId: string) => void) => () => void;
-  /** Replays current peers and subscribes to new arrivals. */
+  /** 현재 방에 있는 피어를 차례로 알리고 새 피어의 입장을 구독합니다. */
   readonly onPeerJoin: (handler: (peerId: string) => void) => () => void;
-  /** Subscribes to departures. */
+  /** 피어의 퇴장을 구독합니다. */
   readonly onPeerLeave: (handler: (peerId: string) => void) => () => void;
-  /** Subscribes to transport failures. */
+  /** 전송 오류를 구독합니다. */
   readonly onError: (handler: (error: P2pTransportError) => void) => () => void;
-  /** Ends the connection and releases all subscriptions once. */
+  /** 연결 종료와 모든 구독 해제를 한 번만 수행합니다. */
   readonly leave: () => Promise<void>;
 }
 
@@ -43,27 +43,27 @@ interface HoldemChannel {
   readonly onMessage: (handler: (payload: unknown, peer: Peer) => void) => () => void;
 }
 
-/** The subset of a Trystero room used by Hold'em. */
+/** 홀덤에서 사용하는 Trystero 방의 기능만 정의합니다. */
 export interface TrysteroRoomLike {
   readonly ready: Promise<void>;
-  /** Resolves the local peer identity. */
+  /** 로컬 피어의 식별 정보를 비동기로 반환합니다. */
   readonly getSelf: () => Promise<Peer>;
-  /** Opens the named message channel. */
+  /** 지정한 이름의 메시지 채널을 엽니다. */
   readonly makeAction: (name: string) => HoldemChannel;
-  /** Subscribes to arrivals with optional replay. */
+  /** 피어의 입장을 구독하며 현재 방에 있는 피어도 알리도록 설정할 수 있습니다. */
   readonly onPeerJoin: (
     handler: (peer: Peer) => void,
     options?: { replay?: boolean },
   ) => () => void;
-  /** Subscribes to peer departures. */
+  /** 피어의 퇴장을 구독합니다. */
   readonly onPeerLeave: (handler: (peer: Peer) => void) => () => void;
-  /** Subscribes to room errors. */
+  /** 방 오류를 구독합니다. */
   readonly onError: (handler: (error: P2pTransportError) => void) => () => void;
-  /** Closes the room connection. */
+  /** 방 연결을 종료합니다. */
   readonly leave: () => Promise<void>;
 }
 
-/** Configures room discovery, diagnostics and the room provider. */
+/** 방 검색과 진단, 방 제공자를 설정합니다. */
 export interface TrysteroTransportOptions {
   /** @defaultValue `"imhonglu.github.io/holdem"` */
   readonly appId?: string;
@@ -73,9 +73,9 @@ export interface TrysteroTransportOptions {
   /** @defaultValue `Date.now` */
   readonly now?: () => number;
   /**
-   * Supplies a room without loading the default Trystero provider.
+   * 기본 Trystero 제공자를 불러오지 않고 방을 제공합니다.
    *
-   * @defaultValue Trystero's lazily imported `joinRoom` function.
+   * @defaultValue 필요할 때 불러오는 Trystero의 `joinRoom` 함수입니다.
    */
   readonly joinRoom?: (
     config: { readonly appId: string; readonly identity: "none"; readonly maxUsers: number },
@@ -89,11 +89,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Owns a ready Trystero room and its Hold'em channel. */
+/** 사용할 준비가 된 Trystero 방과 해당 방의 홀덤 채널을 소유합니다. */
 export class TrysteroTransport implements P2pTransport {
-  /** Canonical invitation code. */
+  /** 정규화한 초대 코드입니다. */
   readonly roomCode: string;
-  /** Local peer identifier for this connection. */
+  /** 이 연결에서 사용하는 로컬 피어 식별자입니다. */
   readonly selfPeerId: string;
 
   readonly #room: TrysteroRoomLike;
@@ -129,12 +129,12 @@ export class TrysteroTransport implements P2pTransport {
   }
 
   /**
-   * Joins a validated room and resolves once the local peer and channel are ready.
+   * 방 코드를 검증한 뒤 입장하고 로컬 피어와 채널이 준비되면 연결 객체를 반환합니다.
    *
-   * @throws `RangeError` - The promise rejects before joining if the room code is invalid.
-   * @throws The promise rejects with the original connection error after rollback.
-   * @throws `AggregateError` - If subscription setup and cleanup both fail, the promise
-   * rejects with the setup error first, followed by cleanup errors in order.
+   * @throws `RangeError` - 방 코드가 유효하지 않으면 입장 전에 이 오류로 Promise가 거부됩니다.
+   * @throws 연결에 실패하면 정리 후 원래 연결 오류로 Promise가 거부됩니다.
+   * @throws `AggregateError` - 구독 설정과 정리가 모두 실패하면 이 오류로 Promise가 거부됩니다.
+   * 설정 오류가 먼저 오고 정리 오류가 발생 순서대로 이어집니다.
    */
   static async connect(
     roomCode: string,
@@ -155,7 +155,7 @@ export class TrysteroTransport implements P2pTransport {
     let transport: TrysteroTransport | undefined;
     try {
       const joinRoom = options.joinRoom ?? (await import("trystero")).joinRoom;
-      // Use session peer IDs so a game never persists a player identity across visits.
+      // 다음 방문까지 플레이어 식별 정보가 남지 않도록 세션별 피어 ID를 사용합니다.
       // https://github.com/dmotz/trystero#joinroom
       room = joinRoom({ appId, identity: "none", maxUsers }, code);
       await room.ready;
@@ -174,7 +174,7 @@ export class TrysteroTransport implements P2pTransport {
           message: errorMessage(error),
         });
       } catch {
-        // A failing observer must not prevent room cleanup.
+        // 관찰자에서 오류가 발생해도 방을 정리해야 합니다.
       }
       if (transport) {
         await transport.#close(error);
@@ -182,24 +182,24 @@ export class TrysteroTransport implements P2pTransport {
         try {
           await room?.leave();
         } catch {
-          // Preserve the original connection failure before the transport takes ownership.
+          // 전송 객체가 방의 소유권을 넘겨받기 전에는 원래 연결 오류를 보존합니다.
         }
       }
       throw error;
     }
   }
 
-  /** Sends a private payload and reports failures with the target peer. */
+  /** 지정한 피어에게만 데이터를 보내고 실패하면 오류와 함께 대상 피어 ID를 보고합니다. */
   readonly sendTo = (peerId: string, payload: string): Promise<void> => this.#send(payload, peerId);
 
-  /** Sends a payload to all other peers. */
+  /** 다른 모든 피어에게 데이터를 보냅니다. */
   readonly broadcast = (payload: string): Promise<void> => this.#send(payload);
 
-  /** Subscribes to string payloads and their senders. */
+  /** 수신한 문자열과 발신 피어 정보를 구독합니다. */
   readonly onMessage: P2pTransport["onMessage"] = (handler) =>
     this.#subscribe(this.#messageHandlers, handler);
 
-  /** Replays known peers without repeating diagnostic events. */
+  /** 이미 연결된 피어를 차례로 알리되 진단 이벤트는 다시 발생시키지 않습니다. */
   readonly onPeerJoin: P2pTransport["onPeerJoin"] = (handler) => {
     const unsubscribe = this.#subscribe(this.#joinHandlers, handler);
     for (const peerId of this.#peers) {
@@ -208,26 +208,26 @@ export class TrysteroTransport implements P2pTransport {
     return unsubscribe;
   };
 
-  /** Subscribes to peer departures. */
+  /** 피어의 퇴장을 구독합니다. */
   readonly onPeerLeave: P2pTransport["onPeerLeave"] = (handler) =>
     this.#subscribe(this.#leaveHandlers, handler);
 
-  /** Subscribes to full room and delivery errors. */
+  /** 방 오류와 메시지 전송 오류의 세부 정보를 모두 구독합니다. */
   readonly onError: P2pTransport["onError"] = (handler) =>
     this.#subscribe(this.#errorHandlers, handler);
 
   /**
-   * Shares one close operation across all callers.
+   * 여러 번 호출해도 모든 호출자가 하나의 종료 작업을 공유합니다.
    *
-   * @throws The promise rejects with the original error if one cleanup step fails.
-   * @throws `AggregateError` - If several steps fail, the promise rejects with all errors in order.
+   * @throws 정리 단계 중 하나만 실패하면 원래 오류로 Promise가 거부됩니다.
+   * @throws `AggregateError` - 여러 단계가 실패하면 모든 오류를 발생 순서대로 담은 이 오류로 Promise가 거부됩니다.
    */
   readonly leave = (): Promise<void> => {
     this.#leaving ??= this.#close();
     return this.#leaving;
   };
 
-  /** Registers each subscription immediately so a partial setup can use the normal shutdown. */
+  /** 설정 도중에 실패해도 일반 종료 절차로 정리할 수 있도록 구독할 때마다 해제 함수를 즉시 등록합니다. */
   #subscribeRoom() {
     this.#unsubscribes.push(this.#room.onError((error) => this.#reportError(error)));
     this.#unsubscribes.push(
@@ -315,7 +315,7 @@ export class TrysteroTransport implements P2pTransport {
     }
   }
 
-  /** Keep causes and relay details local to error subscribers. */
+  /** 오류 원인과 릴레이 세부 정보는 로컬 오류 구독자에게만 전달합니다. */
   #reportError(error: P2pTransportError) {
     const { code, message, peerId } = error;
     this.#onEvent?.({
@@ -332,7 +332,7 @@ export class TrysteroTransport implements P2pTransport {
     }
   }
 
-  /** Preserves a setup failure before any errors from closing the transport. */
+  /** 설정 오류를 연결 종료 중 발생한 오류보다 먼저 기록합니다. */
   async #close(...errors: unknown[]) {
     this.#peers.clear();
     this.#joinHandlers.clear();

@@ -17,7 +17,7 @@ type Connect = NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
 const labels = getHoldemLabels("en");
 const invitation = "https://example.com/holdem?lang=en&room=PLAY23";
 
-/** Attaches a real table so that focus, selection and live diagnostics are observable. */
+/** 포커스와 텍스트 선택, 실시간 진단 정보를 확인할 수 있도록 실제 테이블을 DOM에 추가합니다. */
 function mountPeer(
   hub: MockP2pHub,
   peerId: string,
@@ -114,7 +114,7 @@ function mountPeer(
   };
 }
 
-/** Deals a heads-up match where the button wins an all-in showdown. */
+/** 버튼 위치의 플레이어가 올인 쇼다운에서 이기도록 헤즈업 경기의 카드를 나눕니다. */
 async function startHeadsUpMatch() {
   const hub = new MockP2pHub();
   const host = mountPeer(hub, "host", "", { rng: () => 0.25 });

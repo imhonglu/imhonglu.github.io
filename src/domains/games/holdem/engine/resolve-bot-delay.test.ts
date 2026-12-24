@@ -6,7 +6,7 @@ import type { SeatState } from "../types/game.ts";
 import { resolveBotDelay } from "./resolve-bot-delay.ts";
 import type { ResolveBotDelayInput } from "./resolve-bot-delay.ts";
 
-/** A routine call with a neutral draw so the preset times are directly observable. */
+/** 일반적인 콜 상황에서 기본 대기 시간을 그대로 확인할 수 있도록 난숫값을 0.5로 고정합니다. */
 const decision: ResolveBotDelayInput = {
   state: { pot: 200, currentBet: 20, config: DEFAULT_MATCH_CONFIG, seats: [] },
   legalActions: { callAmount: 20 },

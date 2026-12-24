@@ -13,46 +13,46 @@ import type { HoldemLabels, HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { HoldemRoomUi } from "./holdem-room-ui.ts";
 import type { HoldemTableUi } from "./holdem-table-ui.ts";
 
-/** Supplies the shared table, room services and public event observers. */
+/** 공유 테이블과 방 관련 서비스, 공개 이벤트 관찰자를 제공합니다. */
 export interface HoldemP2pControllerOptions {
-  /** The caller owns the table and its lifetime. */
+  /** 호출자가 테이블을 소유하고 수명을 관리합니다. */
   readonly ui: HoldemTableUi;
-  /** Localized table and room copy. */
+  /** 테이블과 방에 표시할 문구를 사용자 언어로 제공합니다. */
   readonly labels: HoldemLabels;
-  /** Opens setup with a prefilled code without connecting. */
+  /** 방에 연결하지 않고 방 코드를 미리 입력한 상태로 설정 화면을 엽니다. */
   readonly initialRoomCode: string | null;
-  /** Suspends or restores the caller's solo session. */
+  /** 호출자의 솔로 세션을 일시 중지하거나 재개합니다. */
   readonly onModeChange: (mode: "solo" | "p2p") => void;
   /**
-   * Retains room events for the diagnostics panel.
+   * 진단 패널에 표시할 방 이벤트를 보관합니다.
    *
-   * @defaultValue A new diagnostics instance for this controller.
+   * @defaultValue 이 컨트롤러 전용으로 새로 생성한 진단 인스턴스입니다.
    */
   readonly diagnostics?: HoldemDiagnostics;
-  /** Receives each event after it has been recorded. */
+  /** 각 이벤트를 기록한 뒤에 해당 이벤트를 받습니다. */
   readonly onEvent?: HoldemObserver;
   /**
-   * Supplies timestamps for all room components.
+   * 방의 모든 구성 요소에 타임스탬프를 제공합니다.
    *
    * @defaultValue `Date.now`
    */
   readonly now?: () => number;
   /**
-   * Selects the initial pacing for host bots.
+   * 호스트가 제어하는 봇의 초기 행동 속도를 설정합니다.
    *
    * @defaultValue `"normal"`
    */
   readonly speed?: HoldemSpeed;
-  /** Overrides speed-based bot pacing with a fixed delay in milliseconds. */
+  /** 속도 설정과 관계없이 봇의 행동 지연 시간을 밀리초 단위로 고정합니다. */
   readonly botDelayMs?: number;
   /**
-   * Supplies randomness for host deals and bot decisions.
+   * 호스트가 카드를 나누고 봇이 행동을 결정할 때 쓸 난수를 제공합니다.
    *
    * @defaultValue `Math.random`
    */
   readonly rng?: () => number;
   /**
-   * Opens a room connection that the controller or its session will close.
+   * 방에 연결하고 컨트롤러나 해당 세션에 연결 종료를 맡깁니다.
    *
    * @defaultValue `TrysteroTransport.connect`
    */
@@ -61,21 +61,21 @@ export interface HoldemP2pControllerOptions {
     options: { readonly onEvent?: HoldemObserver; readonly now?: () => number },
   ) => Promise<P2pTransport>;
   /**
-   * Generates a new host invitation code.
+   * 호스트가 사용할 새 초대 코드를 생성합니다.
    *
    * @defaultValue `generateRoomCode`
    */
   readonly generateCode?: () => string;
   /**
-   * Supplies the base URL for invitations.
+   * 초대 링크의 기본 URL을 제공합니다.
    *
    * @defaultValue `() => window.location.href`
    */
   readonly getLocationUrl?: () => string;
   /**
-   * Writes an invitation or rejects to request manual selection.
+   * 초대 링크를 클립보드에 복사하고, 실패하면 사용자가 직접 선택할 수 있도록 Promise를 거부합니다.
    *
-   * @defaultValue `copyInvitation` using `navigator.clipboard.writeText`.
+   * @defaultValue `copyInvitation`이며, 내부에서 `navigator.clipboard.writeText`를 호출합니다.
    */
   readonly copyText?: (text: string) => Promise<void>;
 }
@@ -86,7 +86,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Maps transport failures to localized warnings without exposing their payloads. */
+/** 전송 오류의 세부 데이터를 노출하지 않고 오류에 맞는 경고 문구를 사용자 언어로 반환합니다. */
 function warning(labels: HoldemP2pLabels, code: unknown) {
   switch (code) {
     case "peer-connect-failed":
@@ -100,7 +100,7 @@ function warning(labels: HoldemP2pLabels, code: unknown) {
   }
 }
 
-/** Only display public identifiers, never message bodies or table data. */
+/** 공개 식별자만 표시하고 메시지 본문과 테이블 데이터는 노출하지 않습니다. */
 function eventLine(event: HoldemEvent) {
   const code = "code" in event ? event.code : undefined;
   const peer =
@@ -115,7 +115,7 @@ function eventLine(event: HoldemEvent) {
   return `[${event.scope}] ${event.type}${detail ? ` (${detail})` : ""}`;
 }
 
-/** Rejects when the clipboard cannot accept the invitation so it can be selected manually. */
+/** 초대 링크를 클립보드에 복사할 수 없으면 사용자가 직접 선택할 수 있도록 Promise를 거부합니다. */
 async function copyInvitation(text: string) {
   if (navigator.clipboard === undefined) {
     throw new Error("Clipboard unavailable.");
@@ -123,7 +123,7 @@ async function copyInvitation(text: string) {
   await navigator.clipboard.writeText(text);
 }
 
-/** Coordinates the room and table UIs with one pending connection or active session. */
+/** 연결 시도나 활성 세션을 한 번에 하나만 관리하며 방과 테이블 UI를 조율합니다. */
 export class HoldemP2pController {
   readonly #table: HoldemTableUi;
   readonly #room: HoldemRoomUi;
@@ -146,7 +146,7 @@ export class HoldemP2pController {
   #generation = 0;
   #copyTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Installs the mode switch and opens setup for an invitation. */
+  /** 모드 전환 버튼을 배치하고 초대를 받으면 설정 화면을 엽니다. */
   constructor(options: HoldemP2pControllerOptions) {
     this.#table = options.ui;
     this.#labels = options.labels.p2p;
@@ -195,38 +195,38 @@ export class HoldemP2pController {
     });
   }
 
-  /** Returns the current destination for table decisions. */
+  /** 테이블에서 선택한 행동을 처리할 현재 모드를 반환합니다. */
   getMode(): "solo" | "p2p" {
     return this.#mode;
   }
 
-  /** Updates the current host's bot pacing and remembers it for future rooms. */
+  /** 현재 호스트가 제어하는 봇의 행동 속도를 변경하고 다음 방에서도 이 설정을 유지합니다. */
   setSpeed(speed: HoldemSpeed): void {
     this.#speed = speed;
     this.#host()?.setSpeed(speed);
   }
 
-  /** Submits a decision to the current host or guest session. */
+  /** 선택한 행동을 현재 호스트 또는 게스트 세션에 전달합니다. */
   submitAction(action: PlayerAction): boolean {
     return this.#session?.submitAction(action) ?? false;
   }
 
-  /** Deals the next hand only when the local seat is the host. */
+  /** 로컬 플레이어가 호스트일 때만 다음 핸드의 카드를 나눕니다. */
   nextHand(): boolean {
     return this.#host()?.nextHand() ?? false;
   }
 
-  /** Starts a rematch for the host when enough seats remain after the match. */
+  /** 경기 종료 후 참가자가 충분히 남아 있으면 호스트가 재경기를 시작합니다. */
   rematch(): boolean {
     return this.#host()?.rematch() ?? false;
   }
 
-  /** Returns the room to the lobby only when the local seat is the host. */
+  /** 로컬 플레이어가 호스트일 때만 방을 로비로 되돌립니다. */
   returnToLobby(): boolean {
     return this.#host()?.returnToLobby() ?? false;
   }
 
-  /** Cancels pending work and releases room resources without disposing the shared table. */
+  /** 대기 중인 작업을 취소하고 방 리소스를 해제하되 공유 테이블은 유지합니다. */
   dispose(): void {
     if (this.#isDisposed) {
       return;
@@ -261,7 +261,7 @@ export class HoldemP2pController {
     this.#room.renderDiagnostics(recent.map(eventLine));
   }
 
-  /** Ignores repeated selections and cancels pending room work before resuming solo play. */
+  /** 같은 모드를 다시 선택하면 무시하고 솔로 플레이를 재개하기 전에 대기 중인 방 작업을 취소합니다. */
   #switchMode(mode: "solo" | "p2p") {
     if (this.#mode === mode) {
       return;
@@ -278,7 +278,7 @@ export class HoldemP2pController {
     this.#onModeChange(mode);
   }
 
-  /** Invalidates outstanding connections and clipboard requests before closing the session. */
+  /** 세션을 닫기 전에 진행 중인 연결 시도와 클립보드 요청을 무효화합니다. */
   #reset() {
     this.#generation++;
     clearTimeout(this.#copyTimer);
@@ -289,7 +289,7 @@ export class HoldemP2pController {
     }
   }
 
-  /** Reports cleanup failures even when the attempt has already been cancelled. */
+  /** 연결 시도를 이미 취소했더라도 정리 중 발생한 오류를 보고합니다. */
   async #close(resource: HostMatchSession | GuestMatchSession | P2pTransport) {
     try {
       if ("close" in resource) {
@@ -312,7 +312,7 @@ export class HoldemP2pController {
     this.#room.showSetup();
   }
 
-  /** Opens a session, closing stale connections and showing only the current attempt's errors. */
+  /** 세션을 열 때 이전 시도의 연결을 닫고 현재 시도에서 발생한 오류만 표시합니다. */
   async #connect(role: "host" | "guest") {
     const generation = ++this.#generation;
     let transport: P2pTransport | undefined;
@@ -370,7 +370,7 @@ export class HoldemP2pController {
     }
   }
 
-  /** Confirms a copy or selects the link on failure while the request's room is current. */
+  /** 복사를 요청한 방에 계속 머무는 동안 복사 성공을 알리거나 실패 시 링크를 선택합니다. */
   async #copyLink() {
     const generation = this.#generation;
     try {
@@ -389,7 +389,7 @@ export class HoldemP2pController {
     }
   }
 
-  /** Updates the lobby or table unless rejection or host loss invalidates the last view. */
+  /** 참가가 거부되거나 호스트와의 연결이 끊기지 않는 한 로비나 테이블을 갱신합니다. */
   #render(snapshot: RoomSnapshot) {
     const labels = this.#labels;
     const { view, legalActions, error, roomCode } = snapshot;
@@ -448,7 +448,7 @@ export class HoldemP2pController {
     });
   }
 
-  /** Derives lobby actions and status even before a guest finds the host. */
+  /** 게스트가 호스트를 찾기 전에도 로비 상태와 가능한 행동을 결정합니다. */
   #renderLobby(snapshot: RoomSnapshot, isHost: boolean, alert: string) {
     const labels = this.#labels;
     const { lobby, roomCode, selfPeerId } = snapshot;

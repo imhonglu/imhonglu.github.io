@@ -3,13 +3,13 @@ import { createElement } from "./create-element.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
-/** Dedicated table slots whose contents the room UI owns until disposal. */
+/** 방 UI가 해제될 때까지 전용 테이블 슬롯의 내용을 관리합니다. */
 export interface HoldemRoomUiSlots {
   readonly toolbarExtra: HTMLElement;
   readonly stageOverlay: HTMLElement;
 }
 
-/** User requests handled by the controller that owns the room session. */
+/** 방 세션을 소유한 컨트롤러가 처리할 사용자 요청을 정의합니다. */
 export interface HoldemRoomUiCallbacks {
   readonly onSwitchMode: (mode: "solo" | "p2p") => void;
   readonly onCreateRoom: () => void;
@@ -22,14 +22,14 @@ export interface HoldemRoomUiCallbacks {
   readonly onCopyInvite: () => void;
 }
 
-/** Localized room controls and an optional invitation to prefill without joining. */
+/** 사용자 언어에 맞는 방 컨트롤을 설정하고 필요하면 방에 참가하지 않고 초대 코드를 미리 입력합니다. */
 export interface HoldemRoomUiOptions {
   readonly labels: HoldemP2pLabels;
   readonly callbacks: HoldemRoomUiCallbacks;
   readonly initialRoomCode?: string | null;
 }
 
-/** Lobby contents and permissions for the current viewer. */
+/** 현재 사용자에게 표시할 로비 내용과 사용자 권한을 정의합니다. */
 export interface HoldemRoomLobbyState {
   readonly roomCode: string;
   readonly inviteUrl: string;
@@ -43,7 +43,7 @@ export interface HoldemRoomLobbyState {
   readonly alert?: string;
 }
 
-/** Room identity and optional announcement shown during a match. */
+/** 경기 중에 표시할 방 정보와 필요할 때 표시할 알림을 정의합니다. */
 export interface HoldemRoomLiveBarState {
   readonly roomCode: string;
   readonly isHost: boolean;
@@ -74,7 +74,7 @@ function field(title: string, input: HTMLInputElement) {
   return label;
 }
 
-/** Presents the mode switch, room cards and live controls in the table's two slots. */
+/** 테이블의 두 슬롯에 모드 전환 버튼과 방 카드, 경기 중 사용할 컨트롤을 표시합니다. */
 export class HoldemRoomUi {
   readonly #slots: HoldemRoomUiSlots;
   readonly #labels: HoldemP2pLabels;
@@ -141,7 +141,7 @@ export class HoldemRoomUi {
   readonly #return: HTMLButtonElement;
   readonly #ended = createElement("section", roomCard, "", "p2p-ended");
 
-  /** Mounts the mode switch in solo mode and prepares the reusable room controls. */
+  /** 솔로 모드에서 모드 전환 버튼을 배치하고 재사용할 방 컨트롤을 준비합니다. */
   constructor(
     slots: HoldemRoomUiSlots,
     { labels, callbacks, initialRoomCode }: HoldemRoomUiOptions,
@@ -262,7 +262,7 @@ export class HoldemRoomUi {
     this.renderDiagnostics([]);
   }
 
-  /** Reflects the controller's mode and releases both room surfaces on return to solo. */
+  /** 컨트롤러의 모드를 반영하고 솔로로 돌아가면 방 UI가 쓰던 두 영역을 비웁니다. */
   setMode(mode: "solo" | "p2p"): void {
     this.#solo.setAttribute("aria-pressed", String(mode === "solo"));
     this.#p2p.setAttribute("aria-pressed", String(mode === "p2p"));
@@ -272,27 +272,27 @@ export class HoldemRoomUi {
     }
   }
 
-  /** Returns the nickname as entered for the next connection. */
+  /** 다음 연결에 사용할 닉네임을 입력한 그대로 반환합니다. */
   getNickname(): string {
     return this.#nickname.value;
   }
 
-  /** Returns the raw room code for validation by the controller. */
+  /** 컨트롤러가 검증할 수 있도록 방 코드를 입력한 그대로 반환합니다. */
   getRoomCodeInput(): string {
     return this.#code.value;
   }
 
-  /** Stores the invitation for both the lobby and live copy controls. */
+  /** 로비와 경기 화면의 복사 버튼에서 사용할 초대 링크를 저장합니다. */
   setInviteUrl(url: string): void {
     this.#invite.value = url;
   }
 
-  /** Returns the current invitation for the clipboard. */
+  /** 클립보드에 복사할 현재 초대 링크를 반환합니다. */
   getInviteUrl(): string {
     return this.#invite.value;
   }
 
-  /** Exposes the read-only invitation for manual copying if the clipboard fails. */
+  /** 클립보드 복사에 실패하면 직접 복사할 수 있도록 읽기 전용 초대 링크를 표시합니다. */
   selectInviteInput(): void {
     if (!this.isOverlayOpen() && this.#inviteField.parentElement !== this.#bar) {
       this.#bar.append(this.#inviteField);
@@ -301,14 +301,14 @@ export class HoldemRoomUi {
     this.#invite.select();
   }
 
-  /** Keeps both copy buttons in sync across lobby and match transitions. */
+  /** 로비와 경기 화면 사이를 전환해도 두 복사 버튼의 상태를 동일하게 유지합니다. */
   setCopied(isCopied: boolean): void {
     const text = isCopied ? this.#labels.copied : this.#labels.copyInvite;
     this.#copy.textContent = text;
     this.#lobbyCopy.textContent = text;
   }
 
-  /** Locks the setup form while connecting and offers a way to cancel. */
+  /** 연결 중에는 설정 양식을 잠그고 연결을 취소할 수 있도록 합니다. */
   showSetup({
     alert = "",
     isConnecting = false,
@@ -326,7 +326,7 @@ export class HoldemRoomUi {
     this.#showCard(this.#setup, isConnecting ? this.#labels.connecting : "", alert);
   }
 
-  /** Displays the room invitation, seats and available host actions. */
+  /** 방 초대 링크와 좌석, 호스트가 할 수 있는 행동을 표시합니다. */
   showRoom(state: HoldemRoomLobbyState): void {
     const { roomCode, inviteUrl, isHost, seats, selfPeerId } = state;
     const labels = this.#labels;
@@ -367,7 +367,7 @@ export class HoldemRoomUi {
     this.#showCard(this.#room, state.status, state.alert ?? "");
   }
 
-  /** Frees the stage for play while keeping live controls stable between updates. */
+  /** 경기를 위해 테이블 위의 오버레이를 비우고 화면을 갱신해도 경기 컨트롤을 유지합니다. */
   showLiveBar({ roomCode, isHost, notice = "" }: HoldemRoomLiveBarState): void {
     this.#showBar(roomCode, isHost);
     this.#return.hidden = !isHost;
@@ -385,23 +385,23 @@ export class HoldemRoomUi {
     this.showLiveNotice(notice);
   }
 
-  /** Replaces the active room with the reason play ended and recovery actions. */
+  /** 방 화면을 플레이 종료 사유와 이후에 할 수 있는 행동을 안내하는 화면으로 바꿉니다. */
   showEnded(status: string, alert = ""): void {
     this.clearSessionUi();
     this.#showCard(this.#ended, status, alert);
   }
 
-  /** Announces a live update without reopening the overlay. */
+  /** 오버레이를 다시 열지 않고 실시간으로 변경 사항을 알립니다. */
   showLiveNotice(message: string): void {
     this.#banner.textContent = message;
   }
 
-  /** Reports whether a room card covers the table. */
+  /** 방 카드가 테이블을 덮고 있는지 반환합니다. */
   isOverlayOpen(): boolean {
     return this.#slots.stageOverlay.childElementCount > 0;
   }
 
-  /** Displays public event lines in the supplied order without closing the disclosure. */
+  /** 진단 패널을 닫지 않고 공개 이벤트를 전달받은 순서대로 한 줄씩 표시합니다. */
   renderDiagnostics(lines: readonly string[]): void {
     const entries = lines.length === 0 ? [this.#labels.diagnosticsEmpty] : lines;
     this.#events.replaceChildren(
@@ -409,14 +409,14 @@ export class HoldemRoomUi {
     );
   }
 
-  /** Clears session controls and copy feedback while keeping the mode switch. */
+  /** 모드 전환 버튼은 유지하고 세션 컨트롤과 복사 결과 표시를 지웁니다. */
   clearSessionUi(): void {
     this.#bar.remove();
     this.#bar.replaceChildren();
     this.setCopied(false);
   }
 
-  /** Detaches all listeners and releases the two slots for reuse. */
+  /** 모든 이벤트 리스너를 제거하고 두 슬롯을 다시 쓸 수 있도록 비웁니다. */
   dispose(): void {
     if (this.#lifetime.signal.aborted) {
       return;
@@ -433,7 +433,7 @@ export class HoldemRoomUi {
     return button;
   }
 
-  /** Shares the same role badge between the lobby and live toolbar. */
+  /** 로비와 경기 중 도구 모음에서 같은 역할 배지를 사용합니다. */
   #showBar(roomCode: string, isHost: boolean) {
     this.#badge.textContent = `${isHost ? this.#labels.roleHost : this.#labels.roleGuest} / ${roomCode}`;
     if (this.#bar.parentElement === null) {
@@ -441,7 +441,7 @@ export class HoldemRoomUi {
     }
   }
 
-  /** Moves the shared live regions and diagnostics only when the active card changes. */
+  /** 활성 카드가 바뀔 때만 공유 라이브 영역과 진단 패널을 옮깁니다. */
   #showCard(card: HTMLElement, status: string, alert: string) {
     this.#status.textContent = status;
     this.#alert.textContent = alert;

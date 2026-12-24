@@ -6,7 +6,7 @@ import type { HandCategory } from "../types/hand-rank.ts";
 import { createDeck } from "./create-deck.ts";
 import { evaluateBestHand } from "./evaluate-best-hand.ts";
 
-/** Number of grouped cards before the kickers in hands made by matching ranks. */
+/** 같은 랭크의 카드로 만든 족보에서 키커 앞에 오는 카드 수를 나타냅니다. */
 const groupSizes: Partial<Record<HandCategory, number>> = {
   "one-pair": 2,
   "two-pair": 4,
@@ -14,7 +14,7 @@ const groupSizes: Partial<Record<HandCategory, number>> = {
   "four-of-a-kind": 4,
 };
 
-/** Classifies starting cards with the ace adjacent to both king and two. */
+/** 에이스가 킹과 2에 모두 이어지는 것으로 보고 시작 패를 분류합니다. */
 function preflopShape(first: Card, second: Card): PreflopShape {
   const gap = Math.abs(first.rank - second.rank);
 
@@ -31,7 +31,7 @@ function preflopShape(first: Card, second: Card): PreflopShape {
   return isConnected ? "connector" : "high-card";
 }
 
-/** Probability of hitting a fixed set of outs at least once without replacement. */
+/** 뽑은 카드를 덱에 돌려놓지 않을 때 정해진 아웃 중 하나 이상이 나올 확률을 계산합니다. */
 function hitProbability(street: HandHint["street"], count: number): number {
   switch (street) {
     case "preflop":
@@ -45,7 +45,7 @@ function hitProbability(street: HandHint["street"], count: number): number {
   }
 }
 
-/** Assigns each improvement to its strongest category only when a hole card contributes. */
+/** 홀 카드가 족보 향상에 기여할 때만 각 아웃을 가장 높은 족보 하나로 분류합니다. */
 function collectDraws(
   street: "flop" | "turn",
   holeCards: readonly Card[],
@@ -84,9 +84,9 @@ function collectDraws(
 }
 
 /**
- * Computes a viewer's hand hint from their hole cards and the public board.
+ * 플레이어의 홀 카드와 공개된 커뮤니티 카드로 핸드 힌트를 계산합니다.
  *
- * @returns The hint, or null for a folded viewer, an incomplete deal or duplicate cards.
+ * @returns 핸드 힌트를 반환합니다. 플레이어가 폴드했거나 카드 수가 맞지 않거나 카드가 중복되면 `null`을 반환합니다.
  */
 export function analyzeHandHint(
   holeCards: readonly Card[] | null,
@@ -108,7 +108,7 @@ export function analyzeHandHint(
     (card) => !known.some(({ rank, suit }) => card.rank === rank && card.suit === suit),
   );
 
-  // Each visible card must remove exactly one distinct card from the deck.
+  // 보이는 카드 한 장마다 덱에서 서로 다른 카드가 정확히 한 장씩 빠져야 합니다.
   if (unseen.length !== 52 - known.length) {
     return null;
   }
@@ -119,7 +119,7 @@ export function analyzeHandHint(
     remainingSuits[card.suit]++;
   }
 
-  // Stable sorting preserves the deck's suit order within each rank.
+  // 안정 정렬을 사용해 같은 랭크의 카드는 덱의 무늬 순서를 유지합니다.
   unseen.sort((a, b) => b.rank - a.rank);
 
   if (count === 0) {

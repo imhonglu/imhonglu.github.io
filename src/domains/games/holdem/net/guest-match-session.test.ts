@@ -40,7 +40,7 @@ const table = {
 const context = { scope: "guest", roomCode: "PLAY23", timestamp: 42 };
 const discovered = { ...context, type: "host-discovered", hostPeerId: "host" };
 
-/** Capture every diagnostic through shutdown, including events from synchronous replies. */
+/** 동기 응답으로 발생한 이벤트를 포함해 세션이 종료될 때까지 모든 진단 정보를 기록합니다. */
 function openGuest(hub = new MockP2pHub(), playerName = "  Alice   Smith  ") {
   const events: HoldemEvent[] = [];
   const updates: GuestSessionSnapshot[] = [];
@@ -69,7 +69,7 @@ function openGuest(hub = new MockP2pHub(), playerName = "  Alice   Smith  ") {
   return { hub, transport, session, events, updates, send };
 }
 
-/** Answer greetings immediately, including those sent while joining the room. */
+/** 방에 참여하는 도중에 받은 인사를 포함해 모든 인사에 즉시 응답합니다. */
 function connectHost(hub: MockP2pHub) {
   const host = hub.connect("host");
   onTestFinished(() => host.leave());
@@ -217,7 +217,7 @@ describe("GuestMatchSession", () => {
 
     send({ ...table, view: { ...table.view, actingSeatId: "host" } });
     expect(session.submitAction({ type: "call" })).toBe(false);
-    // Keep the guest marked active to isolate the settlement guard.
+    // 정산 여부를 확인하는 조건만 검증하도록 게스트를 활성 상태로 유지합니다.
     const { result } = applyAction(state, { type: "fold" });
     send({ ...table, view: { ...table.view, result } });
     expect(session.getSnapshot().view?.result?.reason).toBe("fold");
