@@ -1,6 +1,6 @@
 import type { GameState, LegalActions, PlayerAction, SeatId, SeatState } from "../types/game.ts";
 import { getLegalActions } from "./get-legal-actions.ts";
-import { recordAction } from "./hand-progression.ts";
+import { recordAction } from "./record-action.ts";
 
 /**
  * Converts a legal decision to the number of additional chips to commit.

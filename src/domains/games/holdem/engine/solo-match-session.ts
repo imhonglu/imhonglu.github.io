@@ -1,6 +1,7 @@
 // cspell:words holdem preflop
 import { DEFAULT_HOLDEM_SPEED } from "../constants/pacing.ts";
 import type { HoldemSpeed } from "../constants/pacing.ts";
+import { SOLO_SEAT_COUNTS, type SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import type {
   GameState,
   LegalActions,
@@ -19,11 +20,10 @@ import { projectTableView } from "./project-table-view.ts";
 import { resolveBotDelay } from "./resolve-bot-delay.ts";
 import { startNextHand } from "./start-next-hand.ts";
 
+export type { SoloSeatCount };
+
 /** The human seat in every solo match. */
 const SOLO_PLAYER_ID = "player";
-
-/** Supported table sizes including the human player. */
-export type SoloSeatCount = 2 | 4 | 6;
 
 /** The player's view and available decisions at one point in the session. */
 export interface SoloSessionSnapshot {
@@ -64,6 +64,7 @@ export interface SoloMatchSessionOptions {
    */
   readonly now?: () => number;
   readonly onUpdate?: (snapshot: SoloSessionSnapshot) => void;
+  /** Only match start and session closure propagate observer errors. */
   readonly onEvent?: HoldemObserver;
 }
 
@@ -81,18 +82,31 @@ export class SoloMatchSession {
   readonly #rng: () => number;
   readonly #now: () => number;
   readonly #onUpdate: SoloMatchSessionOptions["onUpdate"];
-  readonly #onEvent: HoldemObserver | undefined;
+  readonly #onLifecycleEvent: HoldemObserver | undefined;
+  readonly #onHandEvent: HoldemObserver | undefined;
 
   /** Starts a match and immediately publishes the initial player view. */
   constructor(options: SoloMatchSessionOptions = {}) {
-    this.#seatCount = options.initialSeatCount ?? 2;
+    this.#seatCount = options.initialSeatCount ?? SOLO_SEAT_COUNTS[0];
     this.#config = options.config;
     this.#speed = options.initialSpeed ?? DEFAULT_HOLDEM_SPEED;
     this.#botDelayMs = options.botDelayMs;
     this.#rng = options.rng ?? Math.random;
     this.#now = options.now ?? Date.now;
     this.#onUpdate = options.onUpdate;
-    this.#onEvent = options.onEvent;
+
+    const { onEvent } = options;
+    this.#onLifecycleEvent = onEvent;
+    if (onEvent) {
+      this.#onHandEvent = (event) => {
+        try {
+          onEvent(event);
+        } catch {
+          // A failed action observer must not suppress the settlement event.
+        }
+      };
+    }
+
     this.#state = this.#createMatch(this.#seatCount);
     this.#publishMatchStart();
   }
@@ -182,7 +196,7 @@ export class SoloMatchSession {
 
     this.#cancelTimer();
     this.#disposed = true;
-    this.#onEvent?.({ type: "session-closed", scope: "solo", timestamp: this.#now() });
+    this.#onLifecycleEvent?.({ type: "session-closed", scope: "solo", timestamp: this.#now() });
   }
 
   #createMatch(seatCount: SoloSeatCount) {
@@ -197,7 +211,7 @@ export class SoloMatchSession {
   /** Announces a fresh deal without carrying over a previous board pause. */
   #publishMatchStart() {
     this.#pendingStreetBeat = false;
-    this.#onEvent?.({
+    this.#onLifecycleEvent?.({
       type: "match-started",
       scope: "solo",
       timestamp: this.#now(),
@@ -209,16 +223,15 @@ export class SoloMatchSession {
 
   /** Lets the engine validate turn ownership and retains the original rejection reason. */
   #applyAction(seatId: SeatId, action: PlayerAction): boolean {
-    const isPlayer = seatId === SOLO_PLAYER_ID;
     const { handNumber, street: previousStreet } = this.#state;
     try {
       this.#state = applyAction(this.#state, action, seatId);
     } catch (error) {
-      if (isPlayer === false || error instanceof Error === false) {
+      if (seatId !== SOLO_PLAYER_ID || error instanceof Error === false) {
         throw error;
       }
 
-      this.#onEvent?.({
+      this.#onHandEvent?.({
         type: "action-rejected",
         scope: "solo",
         timestamp: this.#now(),
@@ -232,23 +245,29 @@ export class SoloMatchSession {
 
     this.#pendingStreetBeat =
       this.#state.street !== previousStreet && this.#state.street !== "preflop";
-    this.#onEvent?.({
-      type: isPlayer ? "action-applied" : "bot-acted",
-      scope: "solo",
-      timestamp: this.#now(),
-      handNumber,
-      seatId,
-      actionType: action.type,
-    });
     this.#publishHand();
     return true;
   }
 
-  /** A deal can settle the hand immediately when blinds exhaust the stacks. */
+  /** Publishes a deal or decision before reporting the recorded action and settlement. */
   #publishHand() {
-    const { result, handNumber } = this.#state;
+    const { result, handNumber, log } = this.#state;
+    const lastAction = log.at(-1);
+    this.#update();
+
+    if (lastAction) {
+      this.#onHandEvent?.({
+        type: lastAction.actorId === SOLO_PLAYER_ID ? "action-applied" : "bot-acted",
+        scope: "solo",
+        timestamp: this.#now(),
+        handNumber,
+        seatId: lastAction.actorId,
+        actionType: lastAction.action.type,
+      });
+    }
+
     if (result) {
-      this.#onEvent?.({
+      this.#onHandEvent?.({
         type: "hand-settled",
         scope: "solo",
         timestamp: this.#now(),
@@ -258,7 +277,6 @@ export class SoloMatchSession {
         winners: [...result.winners],
       });
     }
-    this.#update();
   }
 
   /** Publishes the player view before scheduling the acting bot's decision. */

@@ -40,6 +40,24 @@ describe("HoldemDiagnostics", () => {
     expect(snapshot).toEqual([notice(3), notice(1)]);
   });
 
+  it("records before delivery and continues after a listener throws", () => {
+    const diagnostics = new HoldemDiagnostics();
+    const snapshots: (readonly HoldemEvent[])[] = [];
+    const listener = vi.fn<HoldemObserver>();
+    diagnostics.subscribe(() => {
+      snapshots.push(diagnostics.getRecent());
+      throw new Error("Listener failed");
+    });
+    diagnostics.subscribe(listener);
+
+    const event = notice(1);
+    diagnostics.record(event);
+
+    expect(snapshots).toEqual([[event]]);
+    expect(listener).toHaveBeenCalledExactlyOnceWith(event);
+    expect(diagnostics.getRecent()).toEqual([event]);
+  });
+
   it("delivers detached calls after recording and keeps subscriptions across clears", () => {
     const diagnostics = new HoldemDiagnostics({ maxEntries: 1 });
     const { record } = diagnostics;

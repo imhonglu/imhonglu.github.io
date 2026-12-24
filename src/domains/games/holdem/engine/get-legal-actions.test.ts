@@ -16,6 +16,7 @@ const small: SeatState = {
   isAllIn: false,
   isSittingOut: false,
   hasActed: false,
+  actedAtBet: null,
 };
 const big: SeatState = { ...small, id: "B", name: "Bob", stack: 980, streetBet: 20, totalBet: 20 };
 const state: GameState = {
@@ -46,6 +47,20 @@ const noActions = {
   maxBetTo: 0,
   canAllIn: false,
 };
+
+function allIn(id: string, amount: number): SeatState {
+  return {
+    ...small,
+    id,
+    name: id,
+    stack: 0,
+    streetBet: amount,
+    totalBet: amount,
+    isAllIn: true,
+    hasActed: true,
+    actedAtBet: amount,
+  };
+}
 
 describe("getLegalActions", () => {
   it("rejects an out-of-turn seat and an absent or unknown actor", () => {
@@ -166,12 +181,55 @@ describe("getLegalActions", () => {
     });
   });
 
+  it.each([
+    { stack: 1000, callAmount: 80, canAllIn: false },
+    { stack: 80, callAmount: 80, canAllIn: true },
+    { stack: 79, callAmount: 79, canAllIn: true },
+  ])(
+    "limits a $stack chip stack to calling or folding against an all-in",
+    ({ stack, callAmount, canAllIn }) => {
+      const actions = getLegalActions({
+        ...state,
+        actingSeatId: "B",
+        currentBet: 100,
+        minRaiseIncrement: 80,
+        pot: 120,
+        seats: [allIn("A", 100), { ...big, stack }],
+      });
+
+      expect(actions).toMatchObject({
+        callAmount,
+        canFold: true,
+        canRaise: false,
+        canAllIn,
+        minBetTo: 0,
+      });
+    },
+  );
+
+  it("blocks opening bets when no opponent can call", () => {
+    const actions = getLegalActions({
+      ...state,
+      street: "flop",
+      currentBet: 0,
+      seats: [
+        { ...small, streetBet: 0 },
+        { ...big, streetBet: 0, hasFolded: true },
+      ],
+    });
+
+    expect(actions).toMatchObject({ canCheck: true, canBet: false, canAllIn: false, minBetTo: 0 });
+  });
+
   it("disables raising and raising all-in after a non-reopening short all-in", () => {
     const actions = getLegalActions({
       ...state,
       currentBet: 75,
       minRaiseIncrement: 40,
-      seats: [{ ...small, stack: 940, streetBet: 60, totalBet: 60, hasActed: true }, big],
+      seats: [
+        { ...small, stack: 940, streetBet: 60, totalBet: 60, hasActed: true, actedAtBet: 60 },
+        big,
+      ],
     });
     expect(actions).toMatchObject({
       canFold: true,
@@ -182,4 +240,28 @@ describe("getLegalActions", () => {
       minBetTo: 0,
     });
   });
+
+  it.each([
+    { currentBet: 130, canRaise: false, minBetTo: 0 },
+    { currentBet: 159, canRaise: false, minBetTo: 0 },
+    { currentBet: 160, canRaise: true, minBetTo: 230 },
+    { currentBet: 170, canRaise: true, minBetTo: 240 },
+  ])(
+    "checks cumulative short all-ins from 90 to $currentBet against a full raise of 70",
+    ({ currentBet, canRaise, minBetTo }) => {
+      const actions = getLegalActions({
+        ...state,
+        currentBet,
+        minRaiseIncrement: 70,
+        seats: [
+          { ...small, stack: 910, streetBet: 90, totalBet: 90, hasActed: true, actedAtBet: 90 },
+          big,
+          allIn("C", 130),
+          ...(currentBet > 130 ? [allIn("D", currentBet)] : []),
+        ],
+      });
+
+      expect(actions).toMatchObject({ canRaise, canAllIn: canRaise, minBetTo });
+    },
+  );
 });

@@ -26,7 +26,7 @@ export class HoldemDiagnostics {
     this.#maxEntries = maxEntries;
   }
 
-  /** Records an event before notifying listeners, even when passed as a callback. */
+  /** Records the event first and ignores synchronous listener errors so delivery continues. */
   readonly record: HoldemObserver = (event) => {
     if (this.#events.length === this.#maxEntries) {
       this.#events.shift();
@@ -34,7 +34,11 @@ export class HoldemDiagnostics {
     this.#events.push(event);
 
     for (const listener of this.#listeners) {
-      listener(event);
+      try {
+        listener(event);
+      } catch {
+        // Diagnostics must not interrupt the game or other listeners.
+      }
     }
   };
 

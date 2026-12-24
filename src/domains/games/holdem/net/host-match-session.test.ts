@@ -1,10 +1,11 @@
 // cspell:words holdem preflop
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { PlayerAction } from "../types/game.ts";
 import type { HoldemEvent } from "../types/observability.ts";
 import type { ClientToHostMessage } from "../types/p2p-protocol.ts";
+import { GuestMatchSession } from "./guest-match-session.ts";
 import { HostMatchSession } from "./host-match-session.ts";
 import type { HostSessionOptions, HostSessionSnapshot } from "./host-match-session.ts";
 import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
@@ -49,7 +50,9 @@ function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {
 }
 
 /** Uses the real wire protocol with synchronous peers and a rank-ordered deck. */
-function openRoom(options: Pick<HostSessionOptions, "config" | "botDelayMs" | "speed"> = {}) {
+function openRoom(
+  options: Pick<HostSessionOptions, "config" | "botDelayMs" | "speed" | "onEvent"> = {},
+) {
   const hub = new MockP2pHub("TEST");
   const transport = hub.connect("host");
   const guests: P2pTransport[] = [];
@@ -63,9 +66,12 @@ function openRoom(options: Pick<HostSessionOptions, "config" | "botDelayMs" | "s
     hostName: "  Host  ",
     now: () => 42,
     rng: () => 0.99,
-    onEvent: (event) => events.push(event),
     onUpdate: (snapshot) => updates.push(snapshot),
     ...options,
+    onEvent: (event) => {
+      events.push(event);
+      options.onEvent?.(event);
+    },
   });
   onTestFinished(async () => {
     await session.close();
@@ -162,13 +168,22 @@ describe("HostMatchSession", () => {
         ],
       },
     });
-    send("a", { type: "action", handNumber: 1, action: { type: "call" } });
-    const check: ClientToHostMessage = { type: "action", handNumber: 1, action: { type: "check" } };
-    send("b", check);
+    send("a", { type: "action", handNumber: 1, actionSeq: 2, action: { type: "call" } });
+    function check(id: string) {
+      const message = received(id).at(-1);
+      assert(message?.type === "table-state");
+      send(id, {
+        type: "action",
+        handNumber: 1,
+        actionSeq: message.actionSeq,
+        action: { type: "check" },
+      });
+    }
+    check("b");
     for (const street of ["flop", "turn", "river"]) {
       expect(session.getSnapshot().view?.street).toBe(street);
-      send("a", check);
-      send("b", check);
+      check("a");
+      check("b");
       expect(session.submitAction({ type: "check" })).toBe(true);
     }
 
@@ -193,6 +208,7 @@ describe("HostMatchSession", () => {
       const tables = received(id).filter((message) => message?.type === "table-state");
       expect(tables).toHaveLength(14);
       expect(tables.at(-1)).toMatchObject({
+        actionSeq: 14,
         view: { handNumber: 2, viewerSeatId: id, result: null, log: [] },
       });
     }
@@ -205,12 +221,12 @@ describe("HostMatchSession", () => {
     join("b");
     session.startMatch();
     session.submitAction({ type: "fold" });
-    send("a", { type: "action", handNumber: 1, action: { type: "fold" } });
+    send("a", { type: "action", handNumber: 1, actionSeq: 2, action: { type: "fold" } });
     expect(session.getSnapshot().view?.seats.map(({ stack }) => stack)).toEqual([1000, 990, 1010]);
 
     expect(session.nextHand()).toBe(true);
-    send("a", { type: "action", handNumber: 2, action: { type: "all-in" } });
-    send("b", { type: "action", handNumber: 2, action: { type: "all-in" } });
+    send("a", { type: "action", handNumber: 2, actionSeq: 4, action: { type: "all-in" } });
+    send("b", { type: "action", handNumber: 2, actionSeq: 5, action: { type: "all-in" } });
     expect(session.submitAction({ type: "all-in" })).toBe(true);
     const result = session.getSnapshot().view?.result;
     expect(result).toMatchObject({
@@ -241,7 +257,7 @@ describe("HostMatchSession", () => {
       reason: "Malformed client message.",
     });
     for (const id of ["a", "unknown"]) {
-      send(id, { type: "action", handNumber: 1, action: { type: "call" } });
+      send(id, { type: "action", handNumber: 1, actionSeq: 1, action: { type: "call" } });
       expect(received(id).at(-1)).toMatchObject({ type: "notice", code: "not-your-turn" });
       expect(events.at(-1)).toMatchObject({
         type: "action-rejected",
@@ -257,7 +273,7 @@ describe("HostMatchSession", () => {
     const pending = session.getSnapshot();
     expect(pending.view?.actingSeatId).toBe("a");
     const count = updates.length;
-    send("a", { type: "action", handNumber: 1, action: { type: "call" } });
+    send("a", { type: "action", handNumber: 1, actionSeq: 3, action: { type: "call" } });
     expect(received("a").at(-1)).toMatchObject({ type: "notice", code: "not-your-turn" });
     expect(events.at(-1)).toMatchObject({
       type: "action-rejected",
@@ -267,6 +283,41 @@ describe("HostMatchSession", () => {
     });
     expect(session.getSnapshot()).toEqual(pending);
     expect(updates).toHaveLength(count);
+  });
+
+  it("blocks a duplicate preflop check and rejects a replay on the guest's flop turn", () => {
+    const { session, hub, events, updates, send, received } = openRoom();
+    const guest = new GuestMatchSession({
+      transport: hub.connect("guest"),
+      playerName: "Guest",
+      onUpdate: () => undefined,
+    });
+    onTestFinished(() => guest.close());
+    session.startMatch();
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    const count = updates.length;
+    hub.pauseDelivery();
+    expect(guest.submitAction({ type: "check" })).toBe(true);
+    expect(guest.submitAction({ type: "check" })).toBe(false);
+    send("guest", { type: "action", handNumber: 1, actionSeq: 2, action: { type: "check" } });
+    hub.resumeDelivery();
+
+    expect(updates).toHaveLength(count + 1);
+    expect(session.getSnapshot().view).toMatchObject({
+      street: "flop",
+      actingSeatId: "guest",
+      log: [{ actorId: "host" }, { actorId: "guest", street: "preflop" }],
+    });
+    expect(received("guest").slice(-2)).toMatchObject([
+      { type: "table-state", actionSeq: 3 },
+      { type: "notice", code: "not-your-turn" },
+    ]);
+    expect(events.slice(-2)).toMatchObject([
+      { type: "action-applied", seatId: "guest", actionType: "check" },
+      { type: "action-rejected", seatId: "guest", code: "not-your-turn" },
+    ]);
+    expect(guest.submitAction({ type: "check" })).toBe(true);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("host");
   });
 
   it("preserves the engine error and the pending decision for illegal raises", () => {
@@ -288,7 +339,7 @@ describe("HostMatchSession", () => {
     expect(session.submitAction({ type: "call" })).toBe(true);
     const pending = session.getSnapshot();
     const count = updates.length;
-    send("a", { type: "action", handNumber: 1, action });
+    send("a", { type: "action", handNumber: 1, actionSeq: 2, action });
     expect(received("a").at(-1)).toEqual({
       type: "notice",
       code: "illegal-action",
@@ -331,6 +382,7 @@ describe("HostMatchSession", () => {
     ]);
     expect(received("a").at(-1)).toMatchObject({
       type: "table-state",
+      actionSeq: 1,
       view: { viewerSeatId: "a", handNumber: 1 },
     });
   });
@@ -350,6 +402,7 @@ describe("HostMatchSession", () => {
     expect(received("a")).toHaveLength(count);
     expect(received("b").at(-1)).toMatchObject({
       type: "table-state",
+      actionSeq: 3,
       view: {
         actingSeatId: "b",
         seats: [{ id: "host" }, { id: "a", hasFolded: true, isSittingOut: true }, { id: "b" }],
@@ -382,6 +435,31 @@ describe("HostMatchSession", () => {
     expect(session.nextHand()).toBe(false);
   });
 
+  it("keeps publishing views and scheduling bots when match observers throw", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { session, join, received, updates, events } = openRoom({
+      botDelayMs: 10,
+      onEvent: ({ type }) => {
+        if (type === "match-started" || type === "action-applied" || type === "bot-acted") {
+          throw new Error("Observer unavailable");
+        }
+      },
+    });
+    session.addBot();
+    join("a");
+    expect(session.startMatch()).toBe(true);
+    expect(updates.at(-1)?.view?.actingSeatId).toBe("host");
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    expect(received("a").at(-1)).toMatchObject({ view: { actingSeatId: "bot-1" } });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(events.at(-1)?.type).toBe("bot-acted");
+    expect(updates.at(-1)?.view?.actingSeatId).toBe("a");
+    expect(received("a").at(-1)).toMatchObject({ view: { actingSeatId: "a" } });
+  });
+
   it("runs one bot after the delay and cancels its next turn on return to the lobby", async () => {
     vi.useFakeTimers();
     onTestFinished(() => {
@@ -400,7 +478,7 @@ describe("HostMatchSession", () => {
     expect(session.removeBot()).toBe(false);
     expect(session.addBot()).toBe(false);
     expect(session.submitAction({ type: "all-in" })).toBe(true);
-    send("bot-1", { type: "action", handNumber: 1, action: { type: "call" } });
+    send("bot-1", { type: "action", handNumber: 1, actionSeq: 2, action: { type: "call" } });
     expect(received("bot-1")).toMatchObject([{ type: "notice", code: "not-your-turn" }]);
     await vi.advanceTimersByTimeAsync(349);
     expect(session.getSnapshot().view?.actingSeatId).toBe("bot-1");
@@ -530,16 +608,57 @@ describe("HostMatchSession", () => {
     expect(hub.departures).toEqual(["host"]);
   });
 
-  it("preserves both the leave failure and the failure to report closure", async () => {
+  it("preserves the initial observer error ahead of subscription rollback errors", () => {
     const hub = new MockP2pHub();
     const transport = hub.connect("host");
     onTestFinished(transport.leave);
+    const initial = new Error("Cannot report arrival");
+    const rollback = new Error("Cannot stop messages");
+    const stopErrors = vi.fn<() => void>();
+    const create = () =>
+      new HostMatchSession({
+        transport: {
+          ...transport,
+          onError: () => stopErrors,
+          onMessage: () => () => {
+            throw rollback;
+          },
+          onPeerJoin: (handler) => {
+            handler("guest");
+            return () => undefined;
+          },
+        },
+        hostName: "Host",
+        onUpdate: () => undefined,
+        onEvent: () => {
+          throw initial;
+        },
+      });
+    expect(create).toThrow(expect.objectContaining({ errors: [initial, rollback] }));
+    expect(stopErrors).toHaveBeenCalledTimes(1);
+    expect(hub.departures).toEqual([]);
+  });
+
+  it("finishes all cleanup once after the first unsubscribe fails and collects errors in order", async () => {
+    const hub = new MockP2pHub();
+    const transport = hub.connect("host");
+    onTestFinished(transport.leave);
+    const unsubscribeError = new Error("Cannot stop joins");
     const leaveError = new Error("Cannot leave");
     const observerError = new Error("Cannot report closure");
+    const steps: string[] = [];
     const session = new HostMatchSession({
       transport: {
         ...transport,
+        onPeerJoin: () => () => {
+          steps.push("joins");
+          throw unsubscribeError;
+        },
+        onMessage: () => () => steps.push("messages"),
+        onPeerLeave: () => () => steps.push("leaves"),
+        onError: () => () => steps.push("errors"),
         leave: async () => {
+          steps.push("leave");
           throw leaveError;
         },
       },
@@ -547,15 +666,22 @@ describe("HostMatchSession", () => {
       onUpdate: () => undefined,
       onEvent: (event) => {
         if (event.type === "session-closed") {
+          steps.push(event.type);
           throw observerError;
         }
       },
     });
 
     const closing = session.close();
-    await expect(closing).rejects.toBeInstanceOf(AggregateError);
-    await expect(closing).rejects.toHaveProperty("errors", [leaveError, observerError]);
     expect(session.close()).toBe(closing);
+    await expect(closing).rejects.toBeInstanceOf(AggregateError);
+    await expect(closing).rejects.toHaveProperty("errors", [
+      unsubscribeError,
+      leaveError,
+      observerError,
+    ]);
+    expect(session.close()).toBe(closing);
+    expect(steps).toEqual(["joins", "messages", "leaves", "errors", "leave", "session-closed"]);
   });
 
   it("waits for the remaining guest when one close notice fails", async () => {
@@ -598,7 +724,12 @@ describe("HostMatchSession", () => {
         send("a", { type: "hello", name: "Alice" });
       }
       if (message?.type === "table-state" && message.legalActions.callAmount === 10) {
-        send("a", { type: "action", handNumber: 1, action: { type: "call" } });
+        send("a", {
+          type: "action",
+          handNumber: 1,
+          actionSeq: message.actionSeq,
+          action: { type: "call" },
+        });
       }
     });
     join("b");

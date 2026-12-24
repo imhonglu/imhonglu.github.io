@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { applyAction } from "../engine/apply-action.ts";
@@ -30,6 +32,7 @@ const lobby: LobbySnapshot = {
 const state = createMatch(lobby.seats, undefined, () => 0.5);
 const table = {
   type: "table-state",
+  actionSeq: 23,
   view: { ...projectTableView(state, "guest"), handNumber: 7 },
   legalActions: getLegalActions(state, "guest"),
   statusMessage: "Your turn",
@@ -156,7 +159,7 @@ describe("GuestMatchSession", () => {
     const updateCount = updates.length;
 
     send({ type: "hello", name: "Other" }, "other");
-    send({ type: "action", action: { type: "fold" }, handNumber: 7 }, "other");
+    send({ type: "action", action: { type: "fold" }, handNumber: 7, actionSeq: 23 }, "other");
     send({ type: "lobby", lobby: { ...lobby, hostPeerId: "other", status: "waiting" } }, "other");
     send({ ...table, statusMessage: "Forged" }, "other");
     send({ type: "notice", code: "host-closed", message: "Forged" }, "other");
@@ -174,6 +177,28 @@ describe("GuestMatchSession", () => {
       forged,
       { ...drop, reason: "Malformed host message." },
       { ...drop, peerId: "host", reason: "Malformed host message." },
+    ]);
+  });
+
+  it("drops another room's lobby and another seat's table without changing the guest view", () => {
+    const { session, updates, events, send } = openGuest();
+    const initial = session.getSnapshot();
+    send({ type: "lobby", lobby: { ...lobby, roomCode: "OTHER" } });
+    expect(session.getSnapshot()).toBe(initial);
+    expect(updates).toHaveLength(1);
+
+    send({ type: "lobby", lobby });
+    send(table);
+    const before = session.getSnapshot();
+    const count = updates.length;
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    send({ ...table, actionSeq: 24, view: projectTableView(state, "host") });
+    expect(session.getSnapshot()).toBe(before);
+    expect(updates).toHaveLength(count);
+    expect(session.submitAction({ type: "call" })).toBe(false);
+    expect(events.filter(({ type }) => type === "message-dropped")).toMatchObject([
+      { peerId: "host", reason: "Mismatched roomCode in lobby." },
+      { peerId: "host", reason: "Mismatched viewerSeatId in table state." },
     ]);
   });
 
@@ -215,14 +240,79 @@ describe("GuestMatchSession", () => {
       {
         from: "guest",
         to: "host",
-        payload: serializeP2pMessage({ type: "action", handNumber: 7, action: { type: "call" } }),
+        payload: serializeP2pMessage({
+          type: "action",
+          handNumber: 7,
+          actionSeq: 23,
+          action: { type: "call" },
+        }),
       },
     ]);
     expect(hub.broadcasts).toHaveLength(0);
     expect(events).toEqual([
       discovered,
-      { ...context, type: "action-applied", seatId: "guest", handNumber: 7, actionType: "call" },
+      { ...context, type: "action-submitted", seatId: "guest", handNumber: 7, actionType: "call" },
     ]);
+  });
+
+  it("allows another submission after each rejection or a new table", () => {
+    const { session, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    for (const code of ["illegal-action", "not-your-turn"] satisfies P2pNoticeCode[]) {
+      expect(session.submitAction({ type: "call" })).toBe(true);
+      expect(session.submitAction({ type: "fold" })).toBe(false);
+      send({ type: "notice", code, message: "Try again." });
+    }
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    send({ ...table, actionSeq: 24 });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+  });
+
+  it("unlocks a pending action when the transport reports a failed send to the host", () => {
+    const { hub, session, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    const failure = { code: "send-failed", message: "Delivery failed." };
+    hub.fail("guest", { ...failure, peerId: "other" });
+    expect(session.submitAction({ type: "call" })).toBe(false);
+    hub.fail("guest", { ...failure, peerId: "host" });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+  });
+
+  it("handles rejected hello and action sends locally and unlocks the failed action", async () => {
+    const { session, transport, events, send } = openGuest();
+    const helloError = new Error("Greeting failed");
+    const actionError = new Error("Action failed");
+    const sending = vi.spyOn(transport, "sendTo");
+    onTestFinished(() => {
+      sending.mockRestore();
+    });
+    sending.mockRejectedValueOnce(helloError).mockRejectedValueOnce(actionError);
+    const unhandled = vi.fn<() => void>();
+    process.on("unhandledRejection", unhandled);
+    onTestFinished(() => {
+      process.off("unhandledRejection", unhandled);
+    });
+
+    send({ type: "lobby", lobby });
+    await setImmediate();
+    expect(session.getSnapshot().error?.cause).toBe(helloError);
+    send(table);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    expect(session.submitAction({ type: "call" })).toBe(false);
+    await setImmediate();
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(session.getSnapshot().error?.cause).toBe(actionError);
+    const failure = { ...context, type: "transport-error", code: "send-failed", peerId: "host" };
+    expect(events).toEqual([
+      discovered,
+      { ...failure, message: helloError.message },
+      { ...context, type: "action-submitted", seatId: "guest", handNumber: 7, actionType: "call" },
+      { ...failure, message: actionError.message },
+    ]);
+    expect(session.submitAction({ type: "call" })).toBe(true);
   });
 
   it.each(["room-full", "match-in-progress"] satisfies P2pNoticeCode[])(

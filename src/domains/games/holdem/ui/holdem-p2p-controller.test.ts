@@ -372,7 +372,12 @@ describe("HoldemP2pController", () => {
     hub.send(
       "guest",
       "host",
-      serializeP2pMessage({ type: "action", handNumber: 1, action: { type: "check" } }),
+      serializeP2pMessage({
+        type: "action",
+        handNumber: 1,
+        actionSeq: 1,
+        action: { type: "check" },
+      }),
     );
     expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.notYourTurnNotice);
     host.click("action-call");
@@ -386,7 +391,12 @@ describe("HoldemP2pController", () => {
     hub.send(
       "guest",
       "host",
-      serializeP2pMessage({ type: "action", handNumber: 1, action: { type: "call" } }),
+      serializeP2pMessage({
+        type: "action",
+        handNumber: 1,
+        actionSeq: 2,
+        action: { type: "call" },
+      }),
     );
     expect(guest.find("p2p-live-banner")?.textContent).toBe(labels.p2p.actionRejectedNotice);
     guest.click("action-bet");

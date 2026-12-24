@@ -1,6 +1,9 @@
 import type { ClientToHostMessage } from "../types/p2p-protocol.ts";
+import { parseWireMessage } from "./parse-wire-message.ts";
+import { readAction } from "./read-action.ts";
+import { readInteger } from "./read-integer.ts";
+import { readString } from "./read-string.ts";
 import { sanitizeDisplayName } from "./sanitize-display-name.ts";
-import { parseWireMessage, readAction, readInteger, readString } from "./wire-readers.ts";
 
 /** Decodes only the validated fields of a client request or returns null for invalid input. */
 export function parseClientToHostMessage(raw: unknown): ClientToHostMessage | null {
@@ -13,6 +16,7 @@ export function parseClientToHostMessage(raw: unknown): ClientToHostMessage | nu
         return {
           type,
           handNumber: readInteger(message.handNumber, 1),
+          actionSeq: readInteger(message.actionSeq, 0),
           action: readAction(message.action),
         };
       default:

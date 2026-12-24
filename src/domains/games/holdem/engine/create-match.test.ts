@@ -26,6 +26,49 @@ describe("createMatch", () => {
     expect(() => createMatch([player("A"), player("A")])).toThrow(RangeError);
   });
 
+  it.each([
+    { bigBlind: undefined },
+    { bigBlind: -20 },
+    { bigBlind: 1.5 },
+    { smallBlind: 21, bigBlind: 20 },
+    { smallBlind: 0 },
+    { startingStack: 0 },
+    { startingStack: Number.MAX_SAFE_INTEGER + 1 },
+  ])("rejects invalid match settings %j", (config) => {
+    expect(() => createMatch([player("A"), player("B")], config)).toThrow(RangeError);
+  });
+
+  it.each([undefined, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    "rejects an explicit seat stack of %s",
+    (stack) => {
+      expect(() => createMatch([{ ...player("A"), stack }, player("B")])).toThrow(RangeError);
+    },
+  );
+
+  it("reads each setting once and ignores unknown properties", () => {
+    const reads = { startingStack: 0, smallBlind: 0, bigBlind: 0 };
+    const config = {
+      get startingStack() {
+        return 200 * ++reads.startingStack;
+      },
+      get smallBlind() {
+        return 15 * ++reads.smallBlind;
+      },
+      get bigBlind() {
+        return 15 * ++reads.bigBlind;
+      },
+      extra: true,
+      get unknown() {
+        throw new Error("Unexpected access");
+      },
+    };
+
+    const match = createMatch([player("A"), player("B")], config);
+
+    expect(reads).toEqual({ startingStack: 1, smallBlind: 1, bigBlind: 1 });
+    expect(match.config).toStrictEqual({ startingStack: 200, smallBlind: 15, bigBlind: 15 });
+  });
+
   it("posts the heads-up button's small blind and reverses the action after the flop", () => {
     const first = createMatch(
       [{ id: "A", name: "Alice", kind: "human" }, player("B", 300)],
@@ -41,8 +84,8 @@ describe("createMatch", () => {
       pot: 30,
       currentBet: 20,
       seats: [
-        { stack: 190, streetBet: 10, totalBet: 10 },
-        { stack: 280, streetBet: 20, totalBet: 20 },
+        { stack: 190, streetBet: 10, totalBet: 10, actedAtBet: null },
+        { stack: 280, streetBet: 20, totalBet: 20, actedAtBet: null },
       ],
     });
     expect(first.deck).toHaveLength(48);

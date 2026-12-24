@@ -27,6 +27,21 @@ describe("startNextHand", () => {
     expect(next.deck).toHaveLength(48);
   });
 
+  it("clears prior actions on both blinds and lets the big blind raise after a call", () => {
+    const first = createMatch([player("A"), player("B")]);
+    const raised = applyAction(first, { type: "raise", amount: 60 }, "A");
+    const end = applyAction(raised, { type: "fold" }, "B");
+
+    const next = startNextHand(end);
+    expect(next.seats).toMatchObject([
+      { id: "A", streetBet: 20, hasActed: false, actedAtBet: null },
+      { id: "B", streetBet: 10, hasActed: false, actedAtBet: null },
+    ]);
+    const called = applyAction(next, { type: "call" }, "B");
+    const bigBlindRaise = applyAction(called, { type: "raise", amount: 40 }, "A");
+    expect(bigBlindRaise).toMatchObject({ currentBet: 40, actingSeatId: "B", pot: 60 });
+  });
+
   it("rejects an invalid shuffle draw when dealing the next hand", () => {
     const first = createMatch([player("A"), player("B")]);
     const end = applyAction(first, { type: "fold" });

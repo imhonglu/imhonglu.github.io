@@ -111,13 +111,47 @@ describe("applyAction", () => {
     expect(flop).toMatchObject({ street: "flop", actingSeatId: "B", pot: 225 });
   });
 
-  it("awards the full pot on a fold and rejects further decisions", () => {
+  it("allows only a call or fold when the only opponent is all-in", () => {
+    const first = createMatch([player("A", 100), player("B", 1000)]);
+    const shoved = applyAction(first, { type: "all-in" }, "A");
+
+    expect(() => applyAction(shoved, { type: "raise", amount: 180 }, "B")).toThrow(RangeError);
+    expect(() => applyAction(shoved, { type: "all-in" }, "B")).toThrow(RangeError);
+    expect(() => applyAction(shoved, { type: "check" }, "B")).toThrow(RangeError);
+    expect(() => applyAction(shoved, { type: "bet", amount: 180 }, "B")).toThrow(RangeError);
+
+    const called = applyAction(shoved, { type: "call" }, "B");
+    expect(called.result).toMatchObject({ reason: "showdown", potAwarded: 200 });
+    expectChipsConserved(called, 1100);
+
+    const folded = applyAction(shoved, { type: "fold" }, "B");
+    expect(folded.result).toMatchObject({ reason: "fold", potAwarded: 40, payouts: { A: 40 } });
+    expect(folded.seats.map((seat) => seat.stack)).toEqual([120, 980]);
+    expectChipsConserved(folded, 1100);
+  });
+
+  it("reopens betting when successive short all-ins add up to a full raise", () => {
+    const first = createMatch([player("A", 130), player("B", 170), player("C"), player("D")]);
+    const raised = applyAction(first, { type: "raise", amount: 90 }, "D");
+    const short = applyAction(raised, { type: "all-in" }, "A");
+    const second = applyAction(short, { type: "all-in" }, "B");
+    const called = applyAction(second, { type: "call" }, "C");
+
+    expect(called).toMatchObject({ actingSeatId: "D", currentBet: 170, minRaiseIncrement: 70 });
+    expect(called.seats[3]?.actedAtBet).toBe(90);
+    expect(() => applyAction(called, { type: "raise", amount: 239 }, "D")).toThrow(RangeError);
+    const reopened = applyAction(called, { type: "raise", amount: 240 }, "D");
+    expect(reopened).toMatchObject({ actingSeatId: "C", currentBet: 240, pot: 710 });
+    expect(reopened.seats[3]).toMatchObject({ streetBet: 240, stack: 760 });
+  });
+
+  it("refunds the uncalled big blind on a fold and rejects further decisions", () => {
     const first = createMatch([player("A"), player("B")]);
     const end = applyAction(first, { type: "fold" });
     expect(end.result).toMatchObject({
       reason: "fold",
-      potAwarded: 30,
-      payouts: { B: 30 },
+      potAwarded: 20,
+      payouts: { B: 20 },
       winners: ["B"],
       showdowns: [],
     });

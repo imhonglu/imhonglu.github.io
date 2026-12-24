@@ -70,6 +70,7 @@ describe("host table state", () => {
   const legalActions = getLegalActions(state, "A");
   const table = {
     type: "table-state",
+    actionSeq: 0,
     view,
     legalActions,
     statusMessage: "Your turn",
@@ -81,6 +82,20 @@ describe("host table state", () => {
     const parsed = parseHostToClientMessage(raw);
     expect(parsed).toStrictEqual(table);
     expect(parsed).not.toHaveProperty("view.deck");
+  });
+
+  it("requires a nonnegative safe integer actionSeq", () => {
+    expect(
+      parseHostToClientMessage({
+        type: table.type,
+        view,
+        legalActions,
+        statusMessage: table.statusMessage,
+      }),
+    ).toBeNull();
+    for (const actionSeq of [-1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) {
+      expect(parseHostToClientMessage({ ...table, actionSeq })).toBeNull();
+    }
   });
 
   it("reads nested fields once without accessing extra fields", () => {
@@ -102,7 +117,14 @@ describe("host table state", () => {
   });
 
   it("defaults a missing status to null and rejects other missing fields", () => {
-    expect(parseHostToClientMessage({ type: table.type, view, legalActions })).toEqual({
+    expect(
+      parseHostToClientMessage({
+        type: table.type,
+        actionSeq: table.actionSeq,
+        view,
+        legalActions,
+      }),
+    ).toEqual({
       ...table,
       statusMessage: null,
     });
@@ -153,6 +175,7 @@ describe("host table state", () => {
     const settled = applyAction(raised, { type: "call" });
     const final = {
       ...table,
+      actionSeq: 2,
       view: projectTableView(settled, null),
       legalActions: getLegalActions(settled),
       statusMessage: null,

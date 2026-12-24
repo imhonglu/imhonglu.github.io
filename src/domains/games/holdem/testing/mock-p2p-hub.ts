@@ -18,7 +18,7 @@ interface PeerListeners {
 export class MockP2pHub {
   /** Shared room code exposed by every connection. */
   readonly roomCode: string;
-  /** Directed packets in delivery order, including broadcast recipients. */
+  /** Directed packets in send order, including queued packets and broadcast recipients. */
   readonly packets: MockWirePacket[] = [];
   /** One payload per broadcast, even in an empty room. */
   readonly broadcasts: string[] = [];
@@ -26,6 +26,8 @@ export class MockP2pHub {
   readonly departures: string[] = [];
 
   readonly #peers = new Map<string, PeerListeners>();
+  readonly #pendingDeliveries: (() => void)[] = [];
+  #isDeliveryPaused = false;
 
   /** Creates a room with the default code PLAY23 or a supplied code. */
   constructor(options: string | { readonly roomCode?: string } = {}) {
@@ -118,11 +120,41 @@ export class MockP2pHub {
     };
   }
 
-  /** Records a packet and delivers it to the recipient if connected. */
+  /** Queues messages while leaving peer lifecycle notifications synchronous. */
+  pauseDelivery(): void {
+    this.#isDeliveryPaused = true;
+  }
+
+  /** Drains messages and synchronous replies in send order without changing pause mode. */
+  flushDelivery(): void {
+    while (this.#pendingDeliveries.length > 0) {
+      this.#pendingDeliveries.shift()?.();
+    }
+  }
+
+  /** Drains queued messages before restoring immediate delivery. */
+  resumeDelivery(): void {
+    this.flushDelivery();
+    this.#isDeliveryPaused = false;
+  }
+
+  /** Records a packet immediately and targets only the current connection. */
   send(from: string, to: string, payload: string): void {
     this.packets.push({ from, to, payload });
-    for (const handler of this.#peers.get(to)?.messages ?? []) {
-      handler(payload, from);
+    const peer = this.#peers.get(to);
+    if (peer === undefined) {
+      return;
+    }
+
+    const deliver = () => {
+      for (const handler of peer.messages) {
+        handler(payload, from);
+      }
+    };
+    if (this.#isDeliveryPaused) {
+      this.#pendingDeliveries.push(deliver);
+    } else {
+      deliver();
     }
   }
 

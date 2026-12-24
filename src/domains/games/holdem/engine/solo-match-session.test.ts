@@ -21,7 +21,10 @@ function startSession(options: SoloMatchSessionOptions = {}) {
     rng: () => 0.99,
     now: () => 100 + Date.now(),
     ...options,
-    onEvent: (event) => events.push(event),
+    onEvent: (event) => {
+      events.push(event);
+      options.onEvent?.(event);
+    },
     onUpdate: (snapshot) => updates.push(snapshot),
   });
   onTestFinished(() => session.dispose());
@@ -70,6 +73,55 @@ describe("SoloMatchSession", () => {
     expect(session.getSnapshot().view.log).toEqual([]);
   });
 
+  it("publishes the turn and schedules the bot before notifying a failing observer", async () => {
+    let publishedTurn: SoloSessionSnapshot | undefined;
+    let pendingTimers = 0;
+    const { session, events, updates } = startSession({
+      botDelayMs: 350,
+      onEvent: ({ type }) => {
+        if (type === "action-applied") {
+          publishedTurn = updates.at(-1);
+          pendingTimers = vi.getTimerCount();
+          throw new Error("Action observer failed");
+        }
+      },
+    });
+
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    expect(publishedTurn).toMatchObject({ view: { street: "preflop", actingSeatId: "bot-1" } });
+    expect(pendingTimers).toBe(1);
+    await vi.advanceTimersByTimeAsync(350);
+
+    expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-1" });
+    expect(updates.at(-1)?.view).toMatchObject({ street: "flop", actingSeatId: "bot-1" });
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("continues through rejection, bot and settlement observer failures", async () => {
+    const { session, events, updates } = startSession({
+      botDelayMs: 350,
+      onEvent: ({ type }) => {
+        if (type === "action-rejected" || type === "bot-acted" || type === "hand-settled") {
+          throw new Error(type);
+        }
+      },
+    });
+
+    expect(session.submitAction({ type: "check" })).toBe(false);
+    expect(session.submitAction({ type: "all-in" })).toBe(true);
+    await vi.advanceTimersByTimeAsync(350);
+
+    expect(events.slice(1).map(({ type }) => type)).toEqual([
+      "action-rejected",
+      "action-applied",
+      "bot-acted",
+      "hand-settled",
+    ]);
+    expect(updates.at(-1)?.view.result?.reason).toBe("fold");
+    expect(session.nextHand()).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
   it("uses the fixed delay even for an all-in, settles the fold and deals again", async () => {
     const { session, events, updates } = startSession({ botDelayMs: 350 });
     expect(session.nextHand()).toBe(false);
@@ -103,11 +155,17 @@ describe("SoloMatchSession", () => {
         scope: "solo",
         handNumber: 1,
         reason: "fold",
-        potAwarded: 1020,
+        potAwarded: 40,
         winners: [PLAYER_ID],
       },
     ]);
-    expect(updates.at(-1)?.view.result?.reason).toBe("fold");
+    expect(updates.at(-1)?.view).toMatchObject({
+      result: { reason: "fold", potAwarded: 40 },
+      seats: [
+        { id: PLAYER_ID, stack: 1020 },
+        { id: "bot-1", stack: 980 },
+      ],
+    });
     expect(session.submitAction({ type: "call" })).toBe(false);
     session.setPaused(true);
     expect(session.nextHand()).toBe(false);

@@ -41,6 +41,20 @@ describe("forfeitSeat", () => {
     expect(next.actingSeatId).toBe("B");
   });
 
+  it("refunds the uncalled raise when the last opponent leaves", () => {
+    const called = applyAction(createMatch([alice, bob]), { type: "call" }, "A");
+    const raised = applyAction(called, { type: "raise", amount: 80 }, "B");
+    const end = forfeitSeat(raised, "A");
+
+    expect(end).toMatchObject({
+      actingSeatId: null,
+      matchWinnerId: "B",
+      pot: 0,
+      result: { reason: "fold", potAwarded: 40, payouts: { B: 40 } },
+    });
+    expect(end.seats.map((seat) => seat.stack)).toEqual([980, 1020]);
+  });
+
   it("updates the match winner after settlement without changing the hand result", () => {
     const settled = applyAction(createMatch([alice, bob]), { type: "fold" });
     const next = forfeitSeat(settled, "A");
