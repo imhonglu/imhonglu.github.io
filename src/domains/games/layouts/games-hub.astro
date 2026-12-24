@@ -28,7 +28,7 @@ const games = getCatalogApps("game");
           app.locales?.length && !app.locales.includes(locale) ? app.locales[0] : locale;
 
         return (
-          <li class="flex items-baseline justify-between gap-8 border-t border-line py-6 mobile:flex-col mobile:gap-2 mobile:py-4">
+          <li class="flex items-baseline justify-between gap-8 border-t border-line py-6 max-md:flex-col max-md:gap-2 max-md:py-4">
             <div>
               <h2 class="text-h3 leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep">
                 {app.title[locale]}
@@ -45,7 +45,7 @@ const games = getCatalogApps("game");
               )}
             </div>
             <a
-              class="shrink-0 py-2 text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current mobile:inline-flex mobile:min-h-[44px] mobile:min-w-[44px] mobile:items-center"
+              class="shrink-0 py-2 text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current max-md:inline-flex max-md:min-h-[44px] max-md:min-w-[44px] max-md:items-center"
               href={app.external ? app.href : `/${appLocale}${app.href}`}
               data-astro-reload
               target={app.external ? "_blank" : undefined}

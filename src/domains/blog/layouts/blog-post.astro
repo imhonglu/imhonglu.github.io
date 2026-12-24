@@ -38,7 +38,7 @@ const t = useTranslations(locale);
   type={id ? "article" : "website"}
   alternateLocales={alternateLocales}
 >
-  <article class="flex flex-col gap-8 tablet:[&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-20">
+  <article class="flex flex-col gap-8 max-xl:[&_:is(h1,h2,h3,h4,h5,h6)]:scroll-mt-20">
     {heroImage && (
       <div class="w-full">
         <img

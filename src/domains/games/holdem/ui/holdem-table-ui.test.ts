@@ -591,6 +591,23 @@ describe("HoldemTableUi", () => {
     }
   });
 
+  it("moves the log below the player and stacks the panel on small screens", () => {
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+
+    const panel = container.querySelector(".holdem-player-panel");
+    expect(panel?.classList).toContain("max-lg:grid-cols-[15.5rem_minmax(0,1fr)]");
+    expect(panel?.classList).toContain("max-sm:grid-cols-1");
+    expect(panel?.classList).toContain("has-[.holdem-player:empty]:grid-cols-1");
+
+    const log = panel?.querySelector(".holdem-log");
+    expect(log?.classList).toContain("max-lg:col-span-full");
+    expect(log?.classList).toContain("max-lg:border-s-0");
+    expect(log?.classList).toContain("max-lg:border-t");
+    expect(log?.classList).toContain("max-lg:ps-0");
+    expect(log?.classList).toContain("max-lg:pt-2.5");
+  });
+
   it("reserves the same controls slot across turns and hides it for an empty player", () => {
     const { ui, container } = mountTable();
     for (const [view, legal, selector] of [
@@ -610,8 +627,8 @@ describe("HoldemTableUi", () => {
       expect(controls?.classList).toContain("grid-cols-1");
       expect(controls?.classList).toContain("content-center");
       expect(controls?.classList).toContain("min-h-[104px]");
-      expect(controls?.classList).toContain("[@media(max-width:640px)]:min-h-[98px]");
-      expect(controls?.classList).not.toContain("[@media(max-width:640px)]:empty:hidden");
+      expect(controls?.classList).toContain("max-sm:min-h-[98px]");
+      expect(controls?.classList).not.toContain("max-sm:empty:hidden");
       expect(controls?.classList).not.toContain("empty:hidden");
     }
 

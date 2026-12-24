@@ -19,7 +19,7 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
     compactMobile={compactMobile}
     icon="translate"
     label={t("languageSelect.accessibleLabel")}
-    width="7.5rem"
+    width="6.75rem"
     options={Object.entries(LANGUAGES).map(([code, locale]) => ({
       value: code,
       selected: code === currentLocale,
