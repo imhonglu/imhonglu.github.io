@@ -197,33 +197,56 @@ function press(key: string, modifiers: KeyboardEventInit = {}) {
   return event.defaultPrevented;
 }
 
-/** Checks both opponent flips in slot order and keeps the viewer's cards still. */
+/** 두 명이 올인한 핸드에서 각 행동 직후 플레이어에게 보이는 테이블을 준비합니다. */
+function createAllInViews(viewerId: string) {
+  const match = createMatch([viewer, opponent], undefined, () => 0.5);
+  const shoved = applyAction(match, { type: "all-in" });
+
+  return {
+    initial: projectTableView(match, viewerId),
+    shoved: projectTableView(shoved, viewerId),
+    showdown: projectTableView(applyAction(shoved, { type: "call" }), viewerId),
+  };
+}
+
+/** 상대의 두 카드만 순서대로 뒤집히는지 확인합니다. */
 function expectOpponentFlips(container: HTMLElement, secondDelay: string, duration: string) {
   const flips = container.querySelectorAll<HTMLElement>(".holdem-opponents .holdem-card--reveal");
   expect(Array.from(flips, (card) => card.style.getPropertyValue("--reveal-delay"))).toEqual([
     "0ms",
     secondDelay,
   ]);
+
   for (const card of flips) {
     expect(card.style.getPropertyValue("--reveal-duration")).toBe(duration);
   }
+
   expect(container.querySelector(".holdem-player .holdem-card--reveal")).toBeNull();
 }
 
-/** Checks that the status, seat and winning cards settle together. */
+/** 상태 표시와 승자 좌석, 승리 카드, 하단 결과 요약의 정산 시점이 같은지 확인합니다. */
 function expectSettlementDelay(container: HTMLElement, delay: string) {
   for (const selector of [
     ".holdem-status--settled",
     ".holdem-seat--winner",
     ".holdem-hole .holdem-card--winner",
     ".holdem-board .holdem-card--winner",
+    ".holdem-hand-summary, .holdem-match-summary",
   ]) {
     const elements = container.querySelectorAll<HTMLElement>(selector);
     expect(elements.length).toBeGreaterThan(0);
+
     for (const element of elements) {
       expect(element.style.getPropertyValue("--settle-delay")).toBe(delay);
     }
   }
+
+  const summary = container.querySelector(".holdem-hand-summary, .holdem-match-summary");
+  expect(
+    summary?.classList.contains(
+      "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    ),
+  ).toBe(delay !== "");
 }
 
 describe("HoldemTableUi", () => {
@@ -237,6 +260,7 @@ describe("HoldemTableUi", () => {
       container.querySelector(".holdem-speed"),
       button("sound-toggle"),
     ]);
+
     for (const divider of [prefs?.previousElementSibling, prefs?.nextElementSibling]) {
       expect(divider?.classList).toContain("holdem-toolbar-divider");
       expect(divider?.getAttribute("aria-hidden")).toBe("true");
@@ -245,6 +269,7 @@ describe("HoldemTableUi", () => {
 
   it("starts with both learning toggles pressed and filled in the active segment colors", () => {
     const { button } = mountTable();
+
     for (const toggle of [button("hint-toggle"), button("tracker-toggle")]) {
       expect(toggle.getAttribute("aria-pressed")).toBe("true");
       expect(toggle.classList).toContain("aria-pressed:border-ink");
@@ -604,9 +629,11 @@ describe("HoldemTableUi", () => {
     const panel = container.querySelector<HTMLElement>('[role="tabpanel"]');
     panel?.focus();
     expect(document.activeElement).toBe(panel);
+
     for (const key of ["f", "c", "r", "h", "t", "m"]) {
       expect(press(key)).toBe(false);
     }
+
     expect(onAction).not.toHaveBeenCalled();
     expect(onHintChange).not.toHaveBeenCalled();
     expect(onTrackerChange).not.toHaveBeenCalled();
@@ -670,10 +697,13 @@ describe("HoldemTableUi", () => {
     const badge = () => container.querySelector(".holdem-player .holdem-hand-badge");
     expect(toggle.textContent).toBe("Hint");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(hinted()).toEqual(["A of clubs", "A of hearts"]);
+    expect(hinted()).toEqual([]);
     expect(badge()?.textContent).toBe("One Pair · A");
     expect(container.querySelector(".holdem-opponents .holdem-hand-badge")).toBeNull();
     expect(container.querySelector(".holdem-card--dealt")).not.toBeNull();
+
+    ui.render(paired, betting);
+    expect(hinted()).toEqual(["A of clubs", "A of hearts"]);
 
     toggle.click();
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
@@ -699,7 +729,7 @@ describe("HoldemTableUi", () => {
   it("toggles the tracker independently and restores the latest hand without touching the table", () => {
     const sound = createSoundPlayer();
     const { ui, container, button, onTrackerChange } = mountTable(sound);
-    ui.render(paired, betting);
+    ui.render(paired, betting, { suppressTransition: true });
     const toggle = button("tracker-toggle");
     const slot = container.querySelector(".holdem-tracker-slot");
     const card = container.querySelector(".holdem-player .holdem-card--hinted");
@@ -751,12 +781,14 @@ describe("HoldemTableUi", () => {
       container.querySelector('[data-testid="holdem-speed"]')?.getAttribute("aria-label"),
     ).toBe("Speed");
     expect(button("speed-normal").getAttribute("aria-pressed")).toBe("true");
+
     for (const speed of ["slow", "normal", "fast"]) {
       button(`speed-${speed}`).click();
       expect(container.querySelector(".holdem-app")?.getAttribute("data-speed")).toBe(speed);
       expect(container.querySelectorAll('.holdem-speed [aria-pressed="true"]')).toHaveLength(1);
       expect(button(`speed-${speed}`).getAttribute("aria-pressed")).toBe("true");
     }
+
     expect(onSpeedChange.mock.calls).toEqual([["slow"], ["normal"], ["fast"]]);
     expect(sound.playUiClick).toHaveBeenCalledTimes(3);
 
@@ -796,9 +828,11 @@ describe("HoldemTableUi", () => {
     button("quick-half").dispatchEvent(new Event("pointerdown", { bubbles: true }));
     button("quick-half").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true }));
     expect(sound.unlock).toHaveBeenCalledTimes(2);
+
     for (const name of ["quick-half", "quick-pot", "quick-max", "new-match", "seat-count-2"]) {
       button(name).click();
     }
+
     ui.render(finished, raising);
     button("next-hand").click();
     expect(sound.playUiClick).toHaveBeenCalledTimes(6);
@@ -979,12 +1013,10 @@ describe("HoldemTableUi", () => {
     { viewerId: "B", won: true },
   ])("synchronizes the runout and payout for viewer $viewerId", ({ viewerId, won }) => {
     const sound = createSoundPlayer();
-    const { ui, container } = mountTable(sound);
-    const match = createMatch([viewer, opponent], undefined, () => 0.5);
-    const shoved = applyAction(match, { type: "all-in" });
-    const showdown = projectTableView(applyAction(shoved, { type: "call" }), viewerId);
-    ui.render(projectTableView(match, viewerId), raising);
-    ui.render(projectTableView(shoved, viewerId), raising);
+    const { ui, container, button, onNewMatch } = mountTable(sound);
+    const { initial, shoved, showdown } = createAllInViews(viewerId);
+    ui.render(initial, raising);
+    ui.render(shoved, raising);
     expect(container.querySelector(".holdem-table--allin")).not.toBeNull();
     expect(container.querySelector(".holdem-callout--allin")?.textContent).toBe("All-in 930");
     expect(sound.playChips).toHaveBeenCalledWith("all-in");
@@ -1005,7 +1037,10 @@ describe("HoldemTableUi", () => {
       "690ms",
       "1050ms",
     ]);
-    expectSettlementDelay(container, "1230ms");
+    expectSettlementDelay(container, "1330ms");
+    expect(container.querySelector(".holdem-match-summary")).not.toBeNull();
+    button("rematch").click();
+    expect(onNewMatch).toHaveBeenCalledOnce();
     expect(sound.playChips.mock.calls).toEqual([["all-in"], ["call"]]);
     expect(sound.playDeal.mock.calls).toEqual([
       [1, 0, 0],
@@ -1016,25 +1051,49 @@ describe("HoldemTableUi", () => {
       [1, 0, 690],
       [1, 0, 1050],
     ]);
-    expect(sound.playShowdown.mock.calls).toEqual([[won, 1230]]);
+    expect(sound.playShowdown.mock.calls).toEqual([[won, 1330]]);
+
+    const flip = container.querySelector(".holdem-opponents .holdem-card--reveal");
+    const player = container.querySelector(".holdem-player .holdem-seat");
+    const status = container.querySelector(".holdem-status");
+    const summary = container.querySelector(".holdem-match-summary");
+    sound.cancelPending.mockClear();
 
     ui.render(showdown, raising);
-    expect(container.querySelector(".holdem-card--reveal")).toBeNull();
+    expect(container.querySelector(".holdem-opponents .holdem-card--reveal")).toBe(flip);
+    expect(container.querySelector(".holdem-player .holdem-seat")).toBe(player);
+    expect(container.querySelector(".holdem-board .holdem-card--dealt")).toBe(board[0]);
+    expect(container.querySelector(".holdem-status")).toBe(status);
+    expect(container.querySelector(".holdem-match-summary")).toBe(summary);
+    expectOpponentFlips(container, "45ms", "220ms");
+    expectSettlementDelay(container, "1330ms");
+    expect(sound.cancelPending).not.toHaveBeenCalled();
     expect(sound.playShowdown).toHaveBeenCalledOnce();
     expect(sound.playDeal).toHaveBeenCalledTimes(7);
-    expect(
-      container
-        .querySelector<HTMLElement>(".holdem-status")
-        ?.style.getPropertyValue("--settle-delay"),
-    ).toBe("");
-    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+  });
 
-    for (const key of ["h", "H"]) {
+  it("cancels pending sounds and settles immediately when H interrupts a reveal", () => {
+    const sound = createSoundPlayer();
+    const { ui, container } = mountTable(sound);
+    const { shoved, showdown } = createAllInViews("A");
+    ui.render(shoved, raising);
+    ui.render(showdown, raising);
+    expectOpponentFlips(container, "70ms", "340ms");
+    expectSettlementDelay(container, "2300ms");
+
+    for (const key of ["H", "h"]) {
+      sound.cancelPending.mockClear();
       expect(press(key)).toBe(true);
-      expect(container.querySelector(".holdem-card--reveal")).toBeNull();
+      expect(sound.cancelPending).toHaveBeenCalledOnce();
+      expect(container.querySelector(".holdem-card--reveal, .holdem-card--dealt")).toBeNull();
+      expect(container.querySelector<HTMLElement>(".holdem-status")?.style.animationName).toBe(
+        "none",
+      );
+      expectSettlementDelay(container, "");
       expect(sound.playShowdown).toHaveBeenCalledOnce();
       expect(sound.playDeal).toHaveBeenCalledTimes(7);
     }
+
     expect(container.querySelector(".holdem-card--hinted, .holdem-hand-badge")).toBeNull();
     expect(container.querySelector<HTMLElement>(".holdem-card--winner")?.style.animationName).toBe(
       "none",
@@ -1044,26 +1103,76 @@ describe("HoldemTableUi", () => {
 
   it("waits for the opponent's flips before settling a river call without another deal", () => {
     const sound = createSoundPlayer();
-    const { ui, container } = mountTable(sound);
+    const { ui, container, button, onNextHand } = mountTable(sound);
     const match = createMatch([viewer, opponent], undefined, () => 0.5);
     let state = applyAction(match, { type: "call" });
-    // The big blind checks preflop, then both players check the flop and turn.
+
+    // 프리플롭에서 빅 블라인드가 한 번, 플롭과 턴에서 두 명이 한 번씩 체크하면 리버로 넘어갑니다.
     for (let index = 0; index < 5; index++) {
       state = applyAction(state, { type: "check" });
     }
+
     const riverBet = applyAction(state, { type: "bet", amount: 40 });
     ui.render(projectTableView(riverBet, "A"), raising);
     expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(5);
 
-    ui.render(projectTableView(applyAction(riverBet, { type: "call" }), "A"), raising);
+    const showdown = projectTableView(applyAction(riverBet, { type: "call" }), "A");
+    ui.render(showdown, raising);
     expectOpponentFlips(container, "70ms", "340ms");
     expect(container.querySelector(".holdem-board .holdem-card--dealt")).toBeNull();
+    expectSettlementDelay(container, "750ms");
+    const summary = container.querySelector(".holdem-hand-summary");
+    expect(summary).not.toBeNull();
+    button("next-hand").click();
+    expect(onNextHand).toHaveBeenCalledOnce();
+
+    ui.render({ ...showdown }, raising, {
+      canAdvanceHand: false,
+      showSoloControls: false,
+      waitingMessage: "Waiting for host",
+      statusMessage: "Connected",
+    });
+    expect(container.querySelector(".holdem-next-hand")).toBeNull();
+    expect(container.querySelector(".holdem-dock-status")?.textContent).toBe("Waiting for host");
+    expect(container.querySelector(".holdem-status")?.textContent).toBe("Connected");
+    expect(button("new-match").hidden).toBe(true);
+    expect(container.querySelector(".holdem-hand-summary")).toBe(summary);
+    expectOpponentFlips(container, "70ms", "340ms");
     expectSettlementDelay(container, "750ms");
     expect(sound.playDeal.mock.calls).toEqual([
       [1, 0, 0],
       [1, 0, 70],
     ]);
     expect(sound.playShowdown.mock.calls).toEqual([[false, 750]]);
+  });
+
+  it("shows the cards and plays board and settlement sounds immediately with reduced motion", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const sound = createSoundPlayer();
+    const { ui, container } = mountTable(sound);
+    const { shoved, showdown } = createAllInViews("A");
+
+    ui.render(shoved, raising);
+    ui.render(showdown, raising);
+
+    expect(container.querySelector(".holdem-card--reveal, .holdem-card--back")).toBeNull();
+    expect(container.querySelectorAll(".holdem-opponents .holdem-card")).toHaveLength(2);
+    const board = container.querySelectorAll<HTMLElement>(".holdem-board .holdem-card--dealt");
+    expect(Array.from(board, (card) => card.style.getPropertyValue("--deal-delay"))).toEqual([
+      "0ms",
+      "0ms",
+      "0ms",
+      "0ms",
+      "0ms",
+    ]);
+    expectSettlementDelay(container, "");
+    expect(sound.playDeal.mock.calls).toEqual(Array.from({ length: 5 }, () => [1, 0, 0]));
+    expect(sound.playShowdown.mock.calls).toEqual([[false, 0]]);
   });
 
   it("plays a fold and immediate settlement, but never replays an initial result", () => {
@@ -1092,13 +1201,22 @@ describe("HoldemTableUi", () => {
     expect(sound.playShowdown.mock.calls).toEqual([[false, 0]]);
   });
 
-  it("releases only the internally created player and only once", () => {
+  it("cancels pending audio once and releases only the internally created player", () => {
     const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
     onTestFinished(() => dispose.mockRestore());
     const sound = createSoundPlayer();
     const borrowed = mountTable(sound);
+    const { shoved, showdown } = createAllInViews("A");
+    borrowed.ui.render(shoved, raising);
+    borrowed.ui.render(showdown, raising);
+    expect(sound.playShowdown).toHaveBeenCalledWith(false, 2300);
+    sound.cancelPending.mockClear();
+
     borrowed.ui.dispose();
+    borrowed.ui.dispose();
+    expect(sound.cancelPending).toHaveBeenCalledOnce();
     expect(sound.dispose).not.toHaveBeenCalled();
+
     const owned = mountTable();
     owned.ui.dispose();
     owned.ui.dispose();
@@ -1152,11 +1270,13 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector(".holdem-opponents .holdem-name")?.textContent).toBe("Bob");
     const backs = container.querySelectorAll(".holdem-opponents .holdem-card--back");
     expect(backs).toHaveLength(2);
+
     for (const back of backs) {
       expect(back.getAttribute("aria-label")).toBe("Face down");
       expect(back.textContent).toBe("");
       expect(back.childElementCount).toBe(0);
     }
+
     expect(container.outerHTML).not.toMatch(/clubs|Qc|Jc|QJ/u);
     expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(3);
     expect(container.querySelectorAll(".holdem-empty-card")).toHaveLength(2);
@@ -1217,6 +1337,7 @@ describe("HoldemTableUi", () => {
 
   it("centers the board and matching status between the opponents and the viewer", () => {
     const { ui, container } = mountTable();
+
     for (const view of [opening, finished]) {
       ui.render(view, betting);
       const table = container.querySelector(".holdem-table");
@@ -1232,11 +1353,13 @@ describe("HoldemTableUi", () => {
       const summary = center?.querySelector(".holdem-streets + .holdem-pot")?.parentElement;
       expect(summary?.classList).toContain("flex");
       expect(summary?.classList).toContain("max-lg:contents");
+
       for (const selector of [".holdem-board", ".holdem-status"]) {
         const classes = center?.querySelector(selector)?.classList;
         expect(classes).toContain("w-full");
         expect(classes).toContain("max-w-92");
       }
+
       const status = center?.querySelector(".holdem-status");
       expect(status?.classList).toContain("min-h-9.5");
       expect(status?.classList).toContain("text-sm");
@@ -1293,6 +1416,7 @@ describe("HoldemTableUi", () => {
     expect(stage?.classList).toContain("has-[.holdem-overlay:not(:empty)]:grid-cols-1");
     expect(stage?.classList).toContain("has-[.holdem-overlay:not(:empty)]:*:relative");
     expect(stage?.classList).toContain("has-[.holdem-overlay:not(:empty)]:*:[grid-area:1/1]");
+
     for (const selector of [".holdem-action-dock", ".holdem-rail"]) {
       expect(stage?.querySelector(selector)?.classList).toContain(
         "group-has-[.holdem-overlay:not(:empty)]/app:hidden",
@@ -1304,6 +1428,7 @@ describe("HoldemTableUi", () => {
     const { ui, container } = mountTable();
     const dock = container.querySelector(".holdem-action-dock");
     const controls = dock?.querySelector(":scope > .holdem-controls");
+
     for (const [view, legal, selector] of [
       [opening, betting, ".holdem-controls .holdem-sizing"],
       [{ ...opening, actingSeatId: "B" }, betting, ".holdem-controls .holdem-dock-status"],
@@ -1528,6 +1653,7 @@ describe("HoldemTableUi", () => {
     expect(entries).toHaveLength(count);
     const placeholders = history?.querySelectorAll(".holdem-empty-log.truncate");
     expect(placeholders).toHaveLength(count === 0 ? 1 : 0);
+
     for (const entry of entries) {
       expect(entry.classList).toContain("grid-cols-[4.5rem_minmax(0,1fr)_auto]");
       expect(entry.classList).toContain("whitespace-nowrap");
@@ -1685,6 +1811,7 @@ describe("HoldemTableUi", () => {
     const { ui, container, button, onAction } = mountTable();
     ui.render(opening, betting);
     const slider = container.querySelector("input");
+
     if (slider === null) {
       throw new Error("Missing bet slider");
     }

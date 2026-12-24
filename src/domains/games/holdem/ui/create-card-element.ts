@@ -62,7 +62,7 @@ function createRevealFront(wrapper: HTMLElement, isWinner: boolean) {
 }
 
 /** 카드 한 장의 표시 모드입니다. */
-export type CardPresentation = "deal" | "reveal" | "hint";
+type CardPresentation = "deal" | "reveal" | "hint";
 
 /** 카드의 크기와 표시 방식, 승리 강조를 지정합니다. */
 export interface CreateCardElementOptions {

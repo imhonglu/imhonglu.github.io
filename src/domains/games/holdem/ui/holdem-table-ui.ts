@@ -75,7 +75,7 @@ export interface HoldemTableUiOptions {
   readonly initialHintEnabled?: boolean;
   /** @defaultValue `true` */
   readonly initialTrackerVisible?: boolean;
-  /** 직접 전달한 재생기는 호출자가 정리합니다. 생략하면 테이블이 재생기를 생성하고 정리합니다. */
+  /** 테이블을 닫으면 예약된 효과음을 취소합니다. 직접 전달한 재생기는 호출자가 정리합니다. */
   readonly sound?: HoldemSoundPlayer;
   /** 플레이어의 선택과 설정 변경을 전달받습니다. */
   readonly callbacks: HoldemTableUiCallbacks;
@@ -268,6 +268,14 @@ function tableStatus(view: SeatTableView, labels: HoldemLabels) {
   return actor.id === view.viewerSeatId ? labels.yourTurn : `${labels.toAct} - ${actor.name}`;
 }
 
+/** 모션 감소 설정을 확인할 수 없으면 기본 재생 일정을 따릅니다. */
+function isReducedMotionPreferred() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
 /** 카드 공개 시점에 맞춰 효과음을 재생합니다. */
 function playTransition(
   sound: HoldemSoundPlayer,
@@ -297,13 +305,13 @@ function playTransition(
       sound.playChips("all-in");
       break;
   }
-  for (const { cardDelaysMs } of transition.revealedHoleCards) {
-    for (const delayMs of cardDelaysMs) {
-      sound.playDeal(1, 0, delayMs);
-    }
-  }
 
-  for (const { delayMs } of transition.dealtBoardCards) {
+  const cardCueDelays = [
+    ...transition.revealedHoleCards.flatMap(({ cardDelaysMs }) => cardDelaysMs),
+    ...transition.dealtBoardCards.map(({ delayMs }) => delayMs),
+  ];
+
+  for (const delayMs of cardCueDelays) {
     sound.playDeal(1, 0, delayMs);
   }
 
@@ -764,7 +772,13 @@ export class HoldemTableUi {
     return this.#overlay;
   }
 
-  /** 현재 플레이어가 볼 수 있는 카드와 선택할 수 있는 액션을 표시합니다. */
+  /**
+   * 현재 플레이어가 볼 수 있는 카드와 선택할 수 있는 액션을 표시합니다.
+   *
+   * @remarks
+   * 같은 핸드의 정산 결과를 다시 받으면 진행 중인 카드 공개와 효과음을 유지합니다.
+   * 전환을 생략하면 예약된 효과음을 취소하고 최종 상태를 바로 표시합니다.
+   */
   render(
     view: SeatTableView,
     legalActions: LegalActions,
@@ -781,18 +795,30 @@ export class HoldemTableUi {
     const previous = lastRender?.view ?? null;
     const profile = HOLDEM_PACING_PROFILES[this.#speed];
     const suppressTransition = options.suppressTransition === true;
-    const transition = suppressTransition
-      ? neutralTransition
-      : describeTableTransition(previous, view, profile, { forceNewHand: options.forceNewHand });
+    const isEquivalentSettledRender =
+      !suppressTransition &&
+      !options.forceNewHand &&
+      previous !== null &&
+      previous.result !== null &&
+      result !== null &&
+      previous.handNumber === view.handNumber &&
+      previous.viewerSeatId === view.viewerSeatId &&
+      previous.log.length === view.log.length &&
+      previous.communityCards.length === view.communityCards.length &&
+      previous.pot === view.pot;
+    const transition =
+      suppressTransition || isEquivalentSettledRender
+        ? neutralTransition
+        : describeTableTransition(previous, view, profile, {
+            forceNewHand: options.forceNewHand,
+            isReducedMotion: isReducedMotionPreferred(),
+          });
 
     if (suppressTransition || transition.isNewHand) {
       this.cancelPendingAudio();
     }
 
     this.#lastRender = { view, legalActions, options };
-    const dealtByIndex = new Map(
-      transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
-    );
 
     this.#picker.hidden = showSoloControls === false;
     this.#restart.hidden = showSoloControls === false;
@@ -815,6 +841,69 @@ export class HoldemTableUi {
     const viewerSeat = view.viewerSeatId
       ? view.seats.find(({ id }) => id === view.viewerSeatId)
       : undefined;
+
+    if (!isEquivalentSettledRender) {
+      this.#renderTable(view, viewerSeat, previous, transition, options);
+    }
+
+    const statusMessage = options.statusMessage ?? tableStatus(view, labels);
+
+    if (this.#status.textContent !== statusMessage) {
+      this.#status.textContent = statusMessage;
+    }
+
+    // 힌트를 전환할 때는 입력 중인 베팅 금액을 유지하고 정산 결과는 즉시 표시합니다.
+    const canPreserveBet =
+      suppressTransition &&
+      result === null &&
+      lastRender?.view === view &&
+      lastRender.legalActions === legalActions;
+    const canPreserveControls =
+      (canPreserveBet || isEquivalentSettledRender) &&
+      lastRender !== null &&
+      lastRender.view.matchWinnerId === view.matchWinnerId &&
+      lastRender.options.canAdvanceHand === options.canAdvanceHand &&
+      lastRender.options.canRematch === options.canRematch &&
+      lastRender.options.canReturnToLobby === options.canReturnToLobby &&
+      lastRender.options.waitingMessage === options.waitingMessage &&
+      lastRender.options.showSoloControls === options.showSoloControls &&
+      lastRender.options.canStartNewMatch === options.canStartNewMatch;
+
+    if (!canPreserveControls) {
+      this.#renderControls(
+        view,
+        viewerSeat,
+        legalActions,
+        options,
+        transition,
+        isEquivalentSettledRender,
+      );
+    }
+
+    if (activeFocusKey && !this.#root.contains(document.activeElement)) {
+      this.#root
+        .querySelector<HTMLElement>(`[data-focus-key="${activeFocusKey}"]`)
+        ?.focus({ preventScroll: true });
+    }
+
+    this.#termTooltip.sync();
+
+    if (previous !== null && !suppressTransition && !isEquivalentSettledRender) {
+      this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
+    }
+  }
+
+  /** 카드 공개와 승리 강조를 같은 일정에 맞춰 테이블과 행동 기록을 갱신합니다. */
+  #renderTable(
+    view: SeatTableView,
+    viewerSeat: PublicSeatView | undefined,
+    previous: SeatTableView | null,
+    transition: TableTransition,
+    options: HoldemTableRenderOptions,
+  ) {
+    const { result } = view;
+    const { suppressTransition = false } = options;
+    const labels = this.#labels;
     const hint = analyzeHandHint(viewerSeat?.holeCards ?? null, view.communityCards, {
       hasFolded: viewerSeat?.hasFolded,
     });
@@ -871,6 +960,9 @@ export class HoldemTableUi {
       }
     }
 
+    const dealtByIndex = new Map(
+      transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
+    );
     this.#board.replaceChildren();
 
     for (let index = 0; index < 5; index++) {
@@ -892,8 +984,8 @@ export class HoldemTableUi {
       const isWinner = winningCards.has(code);
       const face = createCardElement(card, {
         isWinner,
-        isHinted: !isWinner && hintedCards.has(code),
-        isDealt: delayMs !== undefined,
+        presentation:
+          delayMs !== undefined ? "deal" : !isWinner && hintedCards.has(code) ? "hint" : undefined,
       });
 
       if (delayMs !== undefined) {
@@ -913,7 +1005,6 @@ export class HoldemTableUi {
       view.viewerSeatId !== null &&
       view.viewerSeatId === view.actingSeatId;
 
-    this.#status.textContent = options.statusMessage ?? tableStatus(view, labels);
     this.#status.classList.toggle("holdem-status--settled", result !== null);
     this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
     // 화면을 복원할 때도 승리한 좌석과 카드에 애니메이션이 다시 적용될 수 있습니다.
@@ -921,7 +1012,7 @@ export class HoldemTableUi {
 
     if (suppressTransition && result !== null) {
       for (const node of this.#root.querySelectorAll<HTMLElement>(
-        ".holdem-seat--winner, .holdem-card--winner, .holdem-card-flip, .holdem-card-front, .holdem-winnings",
+        ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
       )) {
         node.style.animationName = "none";
       }
@@ -934,36 +1025,14 @@ export class HoldemTableUi {
     }
 
     this.#renderHistory(view.log, transition.latestAction);
-    // 힌트만 바뀔 때는 플레이어가 선택한 베팅 금액과 입력 상태를 유지해야 합니다.
-    const canPreserveControls =
-      suppressTransition &&
-      lastRender?.view === view &&
-      lastRender.legalActions === legalActions &&
-      lastRender.options.canAdvanceHand === options.canAdvanceHand &&
-      lastRender.options.canRematch === options.canRematch &&
-      lastRender.options.canReturnToLobby === options.canReturnToLobby &&
-      lastRender.options.waitingMessage === options.waitingMessage &&
-      lastRender.options.showSoloControls === options.showSoloControls &&
-      lastRender.options.canStartNewMatch === options.canStartNewMatch;
-
-    if (!canPreserveControls) {
-      this.#renderControls(view, viewerSeat, legalActions, options);
-    }
-
-    if (activeFocusKey && !this.#root.contains(document.activeElement)) {
-      this.#root
-        .querySelector<HTMLElement>(`[data-focus-key="${activeFocusKey}"]`)
-        ?.focus({ preventScroll: true });
-    }
-
-    this.#termTooltip.sync();
-
-    if (previous !== null && suppressTransition === false) {
-      this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
-    }
   }
 
-  /** 테이블을 제거하고 이후 화면 갱신과 입력 처리를 중단합니다. */
+  /**
+   * 테이블을 제거하고 예약된 효과음과 입력 처리를 중단합니다.
+   *
+   * @remarks
+   * 테이블이 직접 만든 효과음 재생기만 해제합니다.
+   */
   dispose(): void {
     if (this.#lifetime.signal.aborted) {
       return;
@@ -972,6 +1041,7 @@ export class HoldemTableUi {
     this.#turn.abort();
     this.#turnShortcuts.clear();
     this.#lifetime.abort();
+    this.cancelPendingAudio();
     this.#termTooltip.dispose();
     this.#dialogAbort?.abort();
     this.#dialog.replaceChildren();
@@ -1041,24 +1111,55 @@ export class HoldemTableUi {
     viewerSeat: PublicSeatView | undefined,
     legalActions: LegalActions,
     options: HoldemTableRenderOptions,
+    transition: TableTransition,
+    isEquivalentSettledRender: boolean,
   ) {
     this.#turn.abort();
     this.#turnShortcuts.clear();
     this.#turn = new AbortController();
-    this.#controls.replaceChildren();
 
     if (view.viewerSeatId === null) {
+      this.#controls.replaceChildren();
+
       return;
     }
 
     const { result, matchWinnerId, seats, actingSeatId } = view;
 
     if (result) {
-      const dock =
+      const { summary, actions } =
         matchWinnerId === null
           ? this.#settledDock(seats, result, viewerSeat, options)
           : this.#matchOverDock(view, matchWinnerId, options);
-      this.#controls.append(dock);
+      const currentSummary = isEquivalentSettledRender
+        ? this.#controls.querySelector<HTMLElement>(
+            matchWinnerId === null ? ".holdem-hand-summary" : ".holdem-match-summary",
+          )
+        : null;
+
+      // 결과 요약을 다시 삽입하면 애니메이션이 끊기므로 버튼이나 대기 문구만 교체합니다.
+      if (currentSummary) {
+        if (currentSummary.textContent !== summary.textContent) {
+          currentSummary.textContent = summary.textContent;
+          currentSummary.title = summary.title;
+        }
+
+        currentSummary.nextElementSibling?.replaceWith(actions);
+
+        return;
+      }
+
+      if (transition.settlementDelayMs > 0 && !options.suppressTransition) {
+        summary.classList.add(
+          "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+        );
+        summary.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
+      }
+
+      const name = matchWinnerId === null ? "holdem-settled-dock" : "holdem-match-over";
+      const dock = createElement("div", `${name} grid grid-cols-1 gap-2`);
+      dock.append(summary, actions);
+      this.#controls.replaceChildren(dock);
 
       return;
     }
@@ -1075,7 +1176,7 @@ export class HoldemTableUi {
         this.#playClick,
         signal,
       );
-      this.#controls.append(element);
+      this.#controls.replaceChildren(element);
 
       for (const [key, control] of Object.entries(shortcuts)) {
         this.#turnShortcuts.set(key, control);
@@ -1107,7 +1208,7 @@ export class HoldemTableUi {
         : (waitingMessage ?? "");
     }
 
-    this.#controls.append(status);
+    this.#controls.replaceChildren(status);
   }
 
   /** 매치 결과와 함께 플레이어에게 허용된 재경기 및 대기실 복귀 버튼을 표시합니다. */
@@ -1121,7 +1222,6 @@ export class HoldemTableUi {
     } = options;
     const labels = this.#labels;
     const { signal } = this.#turn;
-    const dock = createElement("div", "holdem-match-over grid grid-cols-1 gap-2");
     const won = matchWinnerId === view.viewerSeatId;
     const winnerName = seats.find(({ id }) => id === matchWinnerId)?.name ?? matchWinnerId;
     const title = won ? labels.matchVictory : `${winnerName}${labels.wonMatchSuffix}`;
@@ -1170,9 +1270,7 @@ export class HoldemTableUi {
       );
     }
 
-    dock.append(summary, row);
-
-    return dock;
+    return { summary, actions: row };
   }
 
   /** 싱글플레이에서 탈락 직후 재경기를 선택할 수 있어도 다음 핸드 단축키를 유지합니다. */
@@ -1190,7 +1288,6 @@ export class HoldemTableUi {
     } = options;
     const labels = this.#labels;
     const { signal } = this.#turn;
-    const dock = createElement("div", "holdem-settled-dock grid grid-cols-1 gap-2");
     const winners = describeWinners(seats, result, labels);
     const summary =
       result.reason === "fold"
@@ -1205,19 +1302,16 @@ export class HoldemTableUi {
       "hand-summary",
     );
     handSummary.title = message;
-    dock.append(handSummary);
 
     if (!canAdvanceHand) {
-      dock.append(
-        createElement(
-          "p",
-          dockStatus,
-          waitingMessage ?? labels.p2p.waitingForNextHand,
-          "dock-status",
-        ),
+      const actions = createElement(
+        "p",
+        dockStatus,
+        waitingMessage ?? labels.p2p.waitingForNextHand,
+        "dock-status",
       );
 
-      return dock;
+      return { summary: handSummary, actions };
     }
 
     const canReplay = eliminated && canStartNewMatch;
@@ -1231,6 +1325,7 @@ export class HoldemTableUi {
       signal,
       canReplay ? `${holdemButtons.secondary} flex-1` : `${holdemButtons.primary} w-full`,
     );
+    this.#bindNextShortcuts(nextHand);
 
     if (canReplay) {
       const row = createElement("div", "flex flex-wrap items-center gap-2");
@@ -1238,14 +1333,11 @@ export class HoldemTableUi {
         this.#rematchButton(labels.playAgain, `${holdemButtons.primary} flex-1`),
         nextHand,
       );
-      dock.append(row);
-    } else {
-      dock.append(nextHand);
+
+      return { summary: handSummary, actions: row };
     }
 
-    this.#bindNextShortcuts(nextHand);
-
-    return dock;
+    return { summary: handSummary, actions: nextHand };
   }
 
   #rematchButton(label: string, classes: string) {

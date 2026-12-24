@@ -133,28 +133,29 @@ export function renderSeat(
     const delayMs = transition.isNewHand ? index * 80 : undefined;
     const revealDelayMs = isOpponent ? revealed?.cardDelaysMs[index] : undefined;
     const isRevealed = card !== null && revealDelayMs !== undefined;
-    const cardWinner = card !== null && winningCards.has(formatCardCode(card));
+    const code = card === null ? null : formatCardCode(card);
+    const cardWinner = code !== null && winningCards.has(code);
+    const presentation = isRevealed
+      ? "reveal"
+      : delayMs !== undefined
+        ? "deal"
+        : !isOpponent && !cardWinner && code !== null && hint?.hintedCards?.has(code)
+          ? "hint"
+          : undefined;
     const face = createCardElement(card, {
       isCompact: isOpponent,
       isWinner: cardWinner,
-      isHinted:
-        !isOpponent &&
-        !cardWinner &&
-        card !== null &&
-        (hint?.hintedCards?.has(formatCardCode(card)) ?? false),
-      isDealt: delayMs !== undefined,
-      isRevealed,
+      presentation,
     });
 
-    if (delayMs !== undefined) {
-      face.style.setProperty("--deal-delay", `${delayMs}ms`);
-    }
     if (isRevealed) {
       face.style.setProperty("--reveal-delay", `${revealDelayMs}ms`);
 
       if (transition.revealDurationMs > 0) {
         face.style.setProperty("--reveal-duration", `${transition.revealDurationMs}ms`);
       }
+    } else if (delayMs !== undefined) {
+      face.style.setProperty("--deal-delay", `${delayMs}ms`);
     }
 
     if (cardWinner && settlementDelayMs > 0) {
