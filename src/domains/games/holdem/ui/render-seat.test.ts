@@ -24,6 +24,102 @@ const match = createMatch(
 const opening = projectTableView(match, "B");
 
 describe("renderSeat", () => {
+  const table = createMatch(
+    ["A", "B", "C", "D", "E", "F"].map((id) => ({
+      id,
+      name: id,
+      kind: "human",
+      stack: id === "F" ? 0 : 752,
+    })),
+    {},
+    () => 0.5,
+  );
+  const allIn = applyAction(table, { type: "all-in" });
+
+  describe.each([
+    { state: "idle", index: 0, game: table, status: undefined },
+    { state: "active", index: 3, game: table, status: undefined },
+    { state: "all-in", index: 3, game: allIn, status: "올인" },
+    { state: "sitting out", index: 5, game: table, status: "자리 비움" },
+  ])("$state at a six-seat table", ({ state, index, game, status }) => {
+    /** Checks the same four fixed rows from either player's perspective. */
+    function expectSeatLayout(viewerId: string) {
+      const view = projectTableView(game, viewerId);
+      const transition = describeTableTransition(projectTableView(table, viewerId), view, normal);
+      const root = renderSeat(
+        view.seats[index],
+        view,
+        getHoldemLabels("ko"),
+        new Set(),
+        transition,
+      );
+      const [info, cards] = root.children;
+
+      expect(info.matches(".holdem-seat-info.flex-col.w-full")).toBe(true);
+      expect(info.classList).not.toContain("flex-wrap");
+      expect(info.children).toHaveLength(4);
+      const [heading, stack, action, meta] = info.children;
+      expect(heading.matches(".holdem-seat-heading.flex-nowrap")).toBe(true);
+      expect(stack.classList).toContain("holdem-stack");
+      expect(action.matches(".holdem-seat-action.flex-nowrap.whitespace-nowrap")).toBe(true);
+      expect(meta.matches(".holdem-seat-meta.flex-nowrap.whitespace-nowrap")).toBe(true);
+      for (const [row, height, mobileHeight] of [
+        [heading, "h-5.5", "h-4.5"],
+        [stack, "h-5", "h-4.5"],
+        [action, "h-6", "h-5.5"],
+        [meta, "h-4.5", "h-4"],
+      ] as const) {
+        expect(row.classList).toContain(height);
+        expect(row.classList).toContain(`[@media(max-width:640px)]:${mobileHeight}`);
+      }
+
+      const isThinking = state === "active" && viewerId !== view.seats[index].id;
+      const isAllIn = state === "all-in";
+      expect(action.children).toHaveLength(isThinking || isAllIn ? 1 : 0);
+      expect(action.querySelector(".holdem-thinking")?.textContent).toBe(
+        isThinking ? "고민 중" : undefined,
+      );
+      expect(action.querySelector(".holdem-callout")?.textContent).toBe(
+        isAllIn ? "올인 752" : undefined,
+      );
+      expect(meta.children).toHaveLength(isAllIn ? 2 : status ? 1 : 0);
+      expect(meta.querySelector(".holdem-commitment")?.textContent).toBe(
+        isAllIn ? "베팅 752" : undefined,
+      );
+      expect(meta.querySelector(".holdem-seat-state")?.textContent).toBe(status);
+      expect(root.querySelector(".holdem-winnings")).toBeNull();
+      expect(cards.classList).toContain("holdem-hole");
+      expect(cards.children).toHaveLength(state === "sitting out" ? 0 : 2);
+      return { root, info, cards };
+    }
+
+    it("reserves compact card width and height for the opponent", () => {
+      const { cards } = expectSeatLayout("B");
+
+      expect(cards.classList).toContain("h-[3.15rem]");
+      expect(cards.classList).toContain("w-[4.875rem]");
+      expect(cards.classList).toContain(
+        "[@media(max-width:640px)]:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]",
+      );
+      expect(cards.classList).toContain(
+        "[@media(max-width:640px)]:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]",
+      );
+    });
+
+    it("keeps the viewer's two-column grid and reserves both cards", () => {
+      const { root, info, cards } = expectSeatLayout(game.seats[index].id);
+
+      expect(root.classList).toContain("grid");
+      expect(root.classList).not.toContain("flex");
+      expect(root.classList).toContain("grid-cols-[minmax(0,1fr)_auto]");
+      expect(info.classList).toContain("min-h-[5.375rem]");
+      expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
+      expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");
+      expect(cards.classList).toContain("[@media(max-width:640px)]:w-[calc(3.625rem*2+0.25rem)]");
+      expect(cards.classList).toContain("[@media(max-width:640px)]:h-[calc(3.625rem*7/5)]");
+    });
+  });
+
   it("staggers three thinking dots and deals two opaque cards to the active opponent", () => {
     const transition = describeTableTransition(null, opening, normal);
     const root = renderSeat(opening.seats[0], opening, labels, new Set(), transition);
@@ -79,7 +175,7 @@ describe("renderSeat", () => {
     expect(transition.settlementDelayMs).toBeGreaterThan(0);
     const delay = `${transition.settlementDelayMs}ms`;
     expect(root.style.getPropertyValue("--settle-delay")).toBe(delay);
-    const winnings = root.querySelector(".holdem-winnings");
+    const winnings = root.querySelector(".holdem-seat-meta > .holdem-winnings");
     expect(winnings?.textContent).toBe("Winner +2000");
     expect(winnings?.classList).toContain(
       "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
