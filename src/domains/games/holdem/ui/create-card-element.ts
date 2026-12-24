@@ -11,9 +11,9 @@ const suitPaths = {
 } satisfies Record<Suit, string>;
 
 const cardClasses =
-  "holdem-card flex aspect-5/7 flex-col items-center justify-center rounded-sm border leading-[1.1] font-[750]";
+  "holdem-card flex aspect-5/7 flex-col items-center justify-center rounded-sm border leading-[1.1] font-bold";
 const compactCard =
-  "holdem-card--compact w-9 text-base max-sm:w-[clamp(1.75rem,8vw,2.25rem)] max-sm:text-[0.8125rem]";
+  "holdem-card--compact w-9 text-base max-sm:w-[clamp(1.75rem,8vw,2.25rem)] max-sm:text-xs";
 const fullCard = [
   "w-full text-[clamp(1.125rem,5vw,1.875rem)]",
   "in-[.holdem-player]:w-[clamp(3.125rem,5vw,4.5rem)] in-[.holdem-player]:text-[clamp(1.25rem,2.25vw,1.875rem)]",

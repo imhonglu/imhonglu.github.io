@@ -27,10 +27,9 @@ describe("renderDeckTracker", () => {
     const tracker = renderDeckTracker(null, en);
     expect(tracker.matches('section.holdem-tracker[data-testid="holdem-tracker"]')).toBe(true);
     expect(tracker.getAttribute("aria-label")).toBe("Deck Tracker");
-    expect(texts(tracker, ".holdem-tracker-title, .holdem-tracker-unseen")).toEqual([
-      "Deck Tracker",
-      "",
-    ]);
+    expect(
+      texts(tracker, ".holdem-tracker-title.text-sm.leading-snug, .holdem-tracker-unseen"),
+    ).toEqual(["Deck Tracker", ""]);
     expect(texts(tracker, ".holdem-tracker-empty, .holdem-tracker-placeholder")).toEqual([
       "No active hand.",
       "No active hand.",
@@ -55,14 +54,17 @@ describe("renderDeckTracker", () => {
       "T♠",
       "T♣",
     ]);
-    expect(texts(tracker, "li:nth-child(2) .holdem-out-chip.text-suit-red")).toEqual(["T♦"]);
-    expect(tracker.querySelector(".holdem-out-chip.text-suit-red")?.textContent).toBe("J♥");
+    expect(texts(tracker, "li:nth-child(2) .holdem-out-chip.text-danger")).toEqual(["T♦"]);
+    expect(
+      tracker.querySelector(".holdem-out-chip.text-xs.leading-none.text-danger")?.textContent,
+    ).toBe("J♥");
     const bars = tracker.querySelectorAll<HTMLElement>(
       '.holdem-tracker-bar[aria-hidden="true"] > span',
     );
     expect(Array.from(bars, (bar) => bar.style.width)).toEqual(["35%", "12%", "24%"]);
     expect(bars[0]?.classList.contains("bg-caution")).toBe(true);
     expect(bars[2]?.classList.contains("bg-ink-muted")).toBe(true);
+    expect(texts(tracker, ".holdem-tracker-suits > .text-danger")).toEqual(["♥ 9", "♦ 12"]);
     const suits = texts(tracker, ".holdem-tracker-suits > span");
     expect(suits).toEqual(["♠ 13", "♥ 9", "♦ 12", "♣ 13"]);
     expect(suits.reduce((sum, cell) => sum + Number(cell?.slice(2)), 0)).toBe(47);

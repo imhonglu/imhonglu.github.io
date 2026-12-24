@@ -240,7 +240,7 @@ export class HoldemTableUi {
     [
       "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-app min-w-0 flex-col gap-2",
       "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-2",
-      "text-sm/[1.4] wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
+      "text-sm leading-snug wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
       "max-sm:p-2.5",
     ].join(" "),
     "",
@@ -298,7 +298,7 @@ export class HoldemTableUi {
   );
   readonly #pot = createElement(
     "strong",
-    `holdem-pot ${holdemButtons.chipAmount} text-[clamp(1.375rem,2.4vw,1.75rem)] leading-[1.2] tabular-nums text-ink before:text-caution motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    `holdem-pot ${holdemButtons.chipAmount} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );
@@ -312,7 +312,7 @@ export class HoldemTableUi {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-9.5 w-full max-w-92 rounded-lg border border-line bg-elevated px-4 py-2 text-[0.9375rem] leading-5 font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-9.5 w-full max-w-92 rounded-lg border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
   readonly #player = createElement(
     "div",
@@ -330,7 +330,7 @@ export class HoldemTableUi {
   );
   readonly #history = createElement(
     "ol",
-    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-hidden text-[0.8125rem]/[1.4]",
+    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-hidden text-xs/[1.4]",
   );
   readonly #overlay = createElement(
     "div",
@@ -487,7 +487,7 @@ export class HoldemTableUi {
     );
     const log = createElement("div", `holdem-log ${panelFrame} bg-elevated p-3 max-sm:p-2.5`);
     log.append(
-      createElement("strong", "holdem-log-title block text-[0.8125rem]/[1.4]", labels.log),
+      createElement("strong", "holdem-log-title block text-sm leading-snug", labels.log),
       this.#history,
     );
     rail.append(this.#trackerSlot, log);

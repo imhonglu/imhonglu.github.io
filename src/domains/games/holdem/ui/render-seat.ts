@@ -9,7 +9,7 @@ import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
 const marker =
-  "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold max-sm:size-4.5 max-sm:text-[0.625rem]";
+  "inline-grid size-5.5 flex-none place-items-center rounded-full text-xs leading-none font-bold max-sm:size-5";
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
   "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-1.5",
@@ -67,7 +67,7 @@ export function renderSeat(
     }
   }
 
-  const heading = createElement("div", `holdem-seat-heading ${seatRow} h-5.5 w-full max-sm:h-4.5`);
+  const heading = createElement("div", `holdem-seat-heading ${seatRow} h-5.5 w-full max-sm:h-5`);
   heading.append(createElement("strong", "holdem-name truncate", seat.name));
   if (view.seats[view.buttonIndex]?.id === seat.id) {
     heading.append(
@@ -160,7 +160,7 @@ export function renderSeat(
     actionSlot.append(
       createElement(
         "span",
-        `holdem-callout inline-block max-w-full truncate rounded-pill px-[0.55rem] py-[0.15rem] text-[0.72rem] leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
+        `holdem-callout inline-block max-w-full truncate rounded-pill px-[0.55rem] py-[0.15rem] text-xs leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
         formatDecisionText(latestAction, labels),
         "action-callout",
       ),
@@ -220,7 +220,7 @@ export function renderSeat(
       hintSlot.append(
         createElement(
           "span",
-          `holdem-hand-badge inline-block max-w-full truncate rounded-pill border px-2 py-0.5 text-[0.7rem] leading-none ${badgeStyle}`,
+          `holdem-hand-badge inline-block max-w-full truncate rounded-pill border px-2 py-0.5 text-xs leading-none ${badgeStyle}`,
           hint.handBadge,
           "hand-badge",
         ),

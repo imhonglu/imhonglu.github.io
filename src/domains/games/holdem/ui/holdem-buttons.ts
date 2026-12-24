@@ -6,7 +6,7 @@ const buttonBase = [
   "disabled:cursor-default disabled:border-line disabled:bg-panel disabled:text-ink-muted",
 ].join(" ");
 const standardButton = `${buttonBase} min-h-[44px] min-w-0 rounded-md border px-3.5 font-semibold`;
-const actionButton = `${buttonBase} min-h-[48px] min-w-0 flex-auto rounded-md px-2.5 max-sm:px-1.5 max-sm:text-[0.8125rem]`;
+const actionButton = `${buttonBase} min-h-[48px] min-w-0 flex-auto rounded-md px-2.5 max-sm:px-1.5 max-sm:text-xs`;
 const segmentButton = [
   buttonBase,
   "min-h-[38px] min-w-[42px] rounded-sm border border-transparent bg-transparent px-2 font-semibold text-ink-muted",

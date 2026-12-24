@@ -55,7 +55,8 @@ const roomCard = [
   "bg-elevated p-[clamp(1rem,3vw,1.75rem)] text-ink shadow-modal",
   "max-sm:gap-2.5 max-sm:p-3.5",
 ].join(" ");
-const roomTitle = "holdem-p2p-title text-[1.375rem] leading-[1.2]";
+const roomTitle =
+  "holdem-p2p-title text-h3 leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep";
 const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
 const roomInput =
   "holdem-p2p-input min-h-[44px] w-full rounded-md border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";
@@ -90,7 +91,7 @@ export class HoldemRoomUi {
   );
   readonly #badge = createElement(
     "span",
-    `holdem-p2p-badge ${badge} py-2 tracking-[0.075em]`,
+    `holdem-p2p-badge ${badge} py-2 font-mono text-xs tracking-widest`,
     "",
     "room-badge",
   );
@@ -102,7 +103,7 @@ export class HoldemRoomUi {
   );
   readonly #details = createElement(
     "details",
-    "holdem-p2p-diagnostics max-w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-[0.8125rem]",
+    "holdem-p2p-diagnostics max-w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-sm",
     "",
     "p2p-diagnostics",
   );
@@ -116,7 +117,7 @@ export class HoldemRoomUi {
   readonly #room = createElement("section", roomCard, "", "p2p-room");
   readonly #roomCode = createElement(
     "strong",
-    "holdem-p2p-code text-[clamp(1.5rem,6vw,2rem)] leading-[1.1] tracking-widest",
+    "holdem-p2p-code font-mono text-h1 leading-tight font-bold tracking-widest",
     "",
     "lobby-room-code",
   );
@@ -212,7 +213,7 @@ export class HoldemRoomUi {
       joinRow,
       createElement(
         "p",
-        "holdem-p2p-notice rounded-sm bg-panel p-3 text-[0.8125rem] leading-normal text-ink-muted",
+        "holdem-p2p-notice rounded-sm bg-panel p-3 text-sm leading-normal text-ink-muted",
         labels.trustNotice,
       ),
     );
