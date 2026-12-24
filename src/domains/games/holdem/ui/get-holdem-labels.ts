@@ -4,34 +4,21 @@ import type { HoldemSpeed } from "../constants/pacing.ts";
 import type { PlayerAction, Street } from "../types/game.ts";
 import type { PreflopShape } from "../types/hand-hint.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
+import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 
-/** Languages supported by the table. */
+export type { HoldemTermKey };
+
+/** 홀덤 테이블에서 지원하는 언어입니다. */
 type HoldemLocale = "ko" | "en";
 
-/** Identifies a glossary term in its table context. */
-export type HoldemTermKey =
-  | `street:${Street}`
-  | `category:${HandCategory}`
-  | `shape:${PreflopShape}`
-  | `action:${PlayerAction["type"]}`
-  | "table:pot"
-  | "table:main-pot"
-  | "table:side-pot"
-  | "table:blinds"
-  | "table:dealer"
-  | "table:small-blind"
-  | "table:big-blind"
-  | "table:outs"
-  | "table:unseen";
-
-/** Localized definition shared by the glossary and table tooltips. */
+/** 용어 사전과 테이블 툴팁에 함께 쓰는 용어 설명입니다. */
 interface HoldemTermEntry {
   readonly title: string;
   readonly badge: string;
   readonly summary: string;
 }
 
-/** Mode controls, room setup and multiplayer session messages. */
+/** 게임 모드 선택, 방 설정, 멀티플레이 연결 상태를 안내하는 문구입니다. */
 export interface HoldemP2pLabels {
   readonly soloMode: string;
   readonly p2pMode: string;
@@ -80,7 +67,7 @@ export interface HoldemP2pLabels {
   readonly trustNotice: string;
 }
 
-/** Hand hints and deck tracker copy for the viewer. */
+/** 내 패 힌트와 덱트래커에 표시하는 문구입니다. */
 interface HoldemHintLabels {
   readonly hintToggle: string;
   readonly trackerToggle: string;
@@ -96,13 +83,13 @@ interface HoldemHintLabels {
   readonly preflopShapes: Readonly<Record<PreflopShape, string>>;
 }
 
-/** A guide entry explaining a term or shortcut. */
+/** 규칙 가이드에서 용어나 단축키를 설명하는 항목입니다. */
 interface HoldemRuleItem {
   readonly term: string;
   readonly summary: string;
 }
 
-/** Beginner guide navigation and content. */
+/** 초보자용 규칙 가이드의 탭과 본문에 쓰는 문구입니다. */
 interface HoldemRulesLabels {
   readonly toggle: string;
   readonly title: string;
@@ -124,7 +111,7 @@ interface HoldemRulesLabels {
   readonly shortcutItems: readonly HoldemRuleItem[];
 }
 
-/** Table copy shared by local and multiplayer games. */
+/** 혼자 하기와 멀티플레이에 공통으로 쓰는 테이블 문구입니다. */
 export interface HoldemLabels {
   readonly locale: HoldemLocale;
   readonly hint: HoldemHintLabels;
@@ -147,15 +134,15 @@ export interface HoldemLabels {
   readonly showLessOuts: string;
   readonly rules: HoldemRulesLabels;
   readonly seatCount: string;
-  /** Table speed selector. */
+  /** 진행 속도 선택 메뉴의 제목입니다. */
   readonly speed: string;
-  /** Display names for the available pacing profiles. */
+  /** 진행 속도별 표시 이름입니다. */
   readonly speeds: Readonly<Record<HoldemSpeed, string>>;
-  /** Table sound control. */
+  /** 소리 설정의 이름입니다. */
   readonly sound: string;
-  /** Status when sound is enabled. */
+  /** 소리를 켰을 때 표시하는 문구입니다. */
   readonly soundOn: string;
-  /** Status when sound is muted. */
+  /** 소리를 껐을 때 표시하는 문구입니다. */
   readonly soundOff: string;
   readonly newMatch: string;
   readonly nextHand: string;
@@ -186,7 +173,7 @@ export interface HoldemLabels {
   readonly matchOver: string;
   readonly yourTurn: string;
   readonly toAct: string;
-  /** Status while a player considers an action. */
+  /** 플레이어가 다음 행동을 고민하는 동안 표시하는 문구입니다. */
   readonly thinking: string;
   readonly log: string;
   readonly emptyLog: string;
@@ -203,9 +190,15 @@ const controls = {
   max: "Max",
 };
 
-/** Use the same names and hand descriptions in the guide and on the table. */
+const callSummary = {
+  en: "Match the current bet, or put in all remaining chips if short, to stay in the hand.",
+  ko: "현재 최고 베팅액에 맞추거나 남은 칩을 모두 걸어 이번 판을 이어갑니다.",
+};
+
+/** 해당 언어의 용어 사전을 포함한 테이블 문구를 반환합니다. */
 function withTerms(copy: Omit<HoldemLabels, "terms">): HoldemLabels {
   const { streets, actions, hint, categories, rules } = copy;
+  const totalCategories = Object.keys(HAND_CATEGORY_SCORE).length;
   const isKorean = copy.locale === "ko";
   const shape = isKorean ? "프리플롭 시작 패" : "Preflop hand";
   const action = isKorean ? "액션" : "Action";
@@ -213,24 +206,25 @@ function withTerms(copy: Omit<HoldemLabels, "terms">): HoldemLabels {
   const position = isKorean ? "자리" : "Position";
   const tracker = isKorean ? "트래커" : "Tracker";
 
-  function term(title: string, badge: string, en: string, ko: string): HoldemTermEntry {
+  function term(title: string, badge: string, en: string, ko: string) {
     return { title, badge, summary: isKorean ? ko : en };
   }
 
-  /** The evaluator scores the weakest hand at zero, while the guide ranks the best first. */
-  function hand(category: HandCategory): HoldemTermEntry {
-    const rank = 10 - HAND_CATEGORY_SCORE[category];
-    let badge = isKorean ? `족보 ${rank}/10` : `Rank ${rank}/10`;
+  /** 가장 강한 패를 1위로 표시한 족보 항목을 반환합니다. */
+  function hand(category: HandCategory) {
+    const rank = totalCategories - HAND_CATEGORY_SCORE[category];
+    let badge = `${isKorean ? "족보" : "Rank"} ${rank}/${totalCategories}`;
+
     if (rank === 1) {
       badge += isKorean ? " (최강)" : " (Best)";
-    } else if (rank === 10) {
+    } else if (rank === totalCategories) {
       badge += isKorean ? " (최하위)" : " (Lowest)";
     }
 
     return { title: categories[category], badge, summary: rules.handDescriptions[category] };
   }
 
-  const terms: HoldemLabels["terms"] = {
+  const terms = {
     "street:preflop": term(
       streets.preflop,
       isKorean ? "진행 1/4" : "Street 1/4",
@@ -313,12 +307,7 @@ function withTerms(copy: Omit<HoldemLabels, "terms">): HoldemLabels {
       "Pass the turn without adding chips when you owe nothing to stay in the hand.",
       "더 내야 할 칩이 없을 때 칩을 걸지 않고 차례를 넘깁니다.",
     ),
-    "action:call": term(
-      actions.call,
-      action,
-      "Add enough chips to match the current bet and stay in the hand.",
-      "현재 최고 베팅액에 맞춰 부족한 만큼 칩을 내고 이번 판을 이어갑니다.",
-    ),
+    "action:call": term(actions.call, action, callSummary.en, callSummary.ko),
     "action:bet": term(
       actions.bet,
       action,
@@ -388,10 +377,10 @@ function withTerms(copy: Omit<HoldemLabels, "terms">): HoldemLabels {
     "table:unseen": term(
       isKorean ? "미공개 카드" : "Unseen cards",
       tracker,
-      "These are all cards you cannot see, including cards in the deck and other players' hidden cards.",
-      "내가 볼 수 없는 카드로, 덱에 남은 카드와 상대의 비공개 카드가 포함됩니다.",
+      "Cards other than your 2 hole cards and the shared board cards, used to calculate draw odds.",
+      "내 손패 2장과 공유 보드를 제외한 나머지 카드 장수로, 드로우 확률 계산의 기준이 됩니다.",
     ),
-  };
+  } satisfies HoldemLabels["terms"];
 
   return { ...copy, terms };
 }
@@ -462,7 +451,7 @@ const labels = {
           term: "Check",
           summary: "Pass the turn with 0 chips when nobody has bet on this street.",
         },
-        { term: "Call", summary: "Match the current bet to stay in the hand." },
+        { term: "Call", summary: callSummary.en },
         {
           term: "Bet / Raise",
           summary:
@@ -686,7 +675,7 @@ const labels = {
       actionItems: [
         { term: "폴드", summary: "이번 핸드를 포기하고 팟 경쟁에서 빠집니다." },
         { term: "체크", summary: "앞선 베팅이 없을 때 추가 칩 없이 차례를 넘깁니다." },
-        { term: "콜", summary: "현재 최고 베팅액에 맞춰 칩을 내고 핸드를 이어갑니다." },
+        { term: "콜", summary: callSummary.ko },
         {
           term: "베팅 / 레이즈",
           summary: "새 베팅을 걸거나 판돈을 올립니다 (슬라이더 금액은 이번 라운드 총 베팅액 기준).",
@@ -850,7 +839,7 @@ const labels = {
   }),
 } satisfies Record<HoldemLocale, HoldemLabels>;
 
-/** Returns English copy for missing or unsupported locales. */
+/** `ko`를 지정하면 한국어 문구를, 그 외에는 영어 문구를 반환합니다. */
 export function getHoldemLabels(locale?: string): HoldemLabels {
   return locale === "ko" ? labels.ko : labels.en;
 }
