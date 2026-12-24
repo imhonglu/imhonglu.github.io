@@ -1,0 +1,124 @@
+// @vitest-environment happy-dom
+// cspell:words preflop
+import { describe, expect, it } from "vitest";
+
+import { analyzeHandHint } from "../engine/analyze-hand-hint.ts";
+import type { Card } from "../types/card.ts";
+import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { renderDeckTracker } from "./render-deck-tracker.ts";
+
+const en = getHoldemLabels("en");
+const hole: Card[] = [
+  { rank: 14, suit: "hearts" },
+  { rank: 13, suit: "hearts" },
+];
+const flop: Card[] = [
+  { rank: 12, suit: "hearts" },
+  { rank: 11, suit: "diamonds" },
+  { rank: 2, suit: "hearts" },
+];
+
+function texts(root: HTMLElement, selector: string) {
+  return Array.from(root.querySelectorAll(selector), (node) => node.textContent);
+}
+
+describe("renderDeckTracker", () => {
+  it("reserves the draw area and four suit cells between hands", () => {
+    const tracker = renderDeckTracker(null, en);
+    expect(tracker.matches('section.holdem-tracker[data-testid="holdem-tracker"]')).toBe(true);
+    expect(tracker.getAttribute("aria-label")).toBe("Deck Tracker");
+    expect(texts(tracker, ".holdem-tracker-title, .holdem-tracker-unseen")).toEqual([
+      "Deck Tracker",
+      "",
+    ]);
+    expect(texts(tracker, ".holdem-tracker-empty, .holdem-tracker-placeholder")).toEqual([
+      "No active hand.",
+      "No active hand.",
+    ]);
+    expect(tracker.querySelector(".holdem-tracker-draws.h-44.overflow-y-auto")).not.toBeNull();
+    expect(texts(tracker, ".holdem-tracker-suits > span")).toEqual(["♠ -", "♥ -", "♦ -", "♣ -"]);
+  });
+
+  it("shows ordered flop draws, distinct totals, two-color outs and all unseen cards", () => {
+    const tracker = renderDeckTracker(analyzeHandHint(hole, flop), en);
+    expect(texts(tracker, ".holdem-tracker-unseen")).toEqual(["47 unseen"]);
+    expect(texts(tracker, ".holdem-tracker-total.text-caution")).toEqual(["18 outs · 62.4%"]);
+    expect(texts(tracker, ".holdem-tracker-draws.h-44 > ol > li .holdem-tracker-category")).toEqual(
+      ["Flush", "Straight", "One Pair"],
+    );
+    expect(texts(tracker, ".holdem-tracker-odds")).toEqual([
+      "9 outs · 35.0%",
+      "3 outs · 12.5%",
+      "6 outs · 24.1%",
+    ]);
+    expect(texts(tracker, 'li:nth-child(2) .holdem-out-chip[lang="en"].text-ink')).toEqual([
+      "T♠",
+      "T♣",
+    ]);
+    expect(texts(tracker, "li:nth-child(2) .holdem-out-chip.text-suit-red")).toEqual(["T♦"]);
+    expect(tracker.querySelector(".holdem-out-chip.text-suit-red")?.textContent).toBe("J♥");
+    const bars = tracker.querySelectorAll<HTMLElement>(
+      '.holdem-tracker-bar[aria-hidden="true"] > span',
+    );
+    expect(Array.from(bars, (bar) => bar.style.width)).toEqual(["35%", "12%", "24%"]);
+    expect(bars[0]?.classList.contains("bg-caution")).toBe(true);
+    expect(bars[2]?.classList.contains("bg-ink-muted")).toBe(true);
+    const suits = texts(tracker, ".holdem-tracker-suits > span");
+    expect(suits).toEqual(["♠ 13", "♥ 9", "♦ 12", "♣ 13"]);
+    expect(suits.reduce((sum, cell) => sum + Number(cell?.slice(2)), 0)).toBe(47);
+  });
+
+  it.each([12, 15])("caps a preview of %i outs without reducing the count", (count) => {
+    const hint = analyzeHandHint(hole, flop);
+    expect.assert(hint);
+    const outs = hint.draws.flatMap((draw) => draw.outs).slice(0, count);
+    const tracker = renderDeckTracker(
+      { ...hint, draws: [{ category: "one-pair", outs, probability: 0.25 }] },
+      en,
+    );
+    expect(tracker.querySelectorAll(".holdem-out-chip")).toHaveLength(12);
+    expect(texts(tracker, ".holdem-out-more:last-child")).toEqual(count === 12 ? [] : ["+3"]);
+    expect(texts(tracker, ".holdem-tracker-odds")).toEqual([`${count} outs · 25.0%`]);
+    expect(tracker.querySelector(".holdem-tracker-bar > .bg-caution")).not.toBeNull();
+  });
+
+  it.each([
+    ["ko", "덱트래커", "미공개 50장", "수티드 커넥터 · A·K", "원 페어", "6 아웃 · 32.4%"],
+    ["en", "Deck Tracker", "50 unseen", "Suited Connector · A·K", "One Pair", "6 outs · 32.4%"],
+  ])("uses the first preflop draw in %s", (locale, title, unseen, hand, category, odds) => {
+    const hint = analyzeHandHint(hole, []);
+    expect(hint?.totalUniqueOuts).toBe(0);
+    const tracker = renderDeckTracker(hint, getHoldemLabels(locale));
+    expect(tracker.getAttribute("aria-label")).toBe(title);
+    expect(
+      texts(
+        tracker,
+        ".holdem-tracker-unseen, .holdem-tracker-hand, .holdem-tracker-total.text-ink-muted, .holdem-tracker-category, .holdem-tracker-odds",
+      ),
+    ).toEqual([unseen, hand, odds, category, odds]);
+  });
+
+  it.each([
+    ["turn", "No higher draws"],
+    ["river", "River complete"],
+  ] as const)("keeps the empty list and summary consistent on the %s", (street, message) => {
+    const board: Card[] = [
+      { rank: 12, suit: "hearts" },
+      { rank: 11, suit: "hearts" },
+      { rank: 10, suit: "hearts" },
+      { rank: 3, suit: "clubs" },
+      { rank: 4, suit: "clubs" },
+    ];
+    const tracker = renderDeckTracker(
+      analyzeHandHint(hole, board.slice(0, street === "turn" ? 4 : 5)),
+      en,
+    );
+    expect(
+      texts(
+        tracker,
+        ".holdem-tracker-total.text-ink-muted, .holdem-tracker-draws.h-44 > .holdem-tracker-placeholder",
+      ),
+    ).toEqual([message, message]);
+    expect(tracker.querySelector("ol")).toBeNull();
+  });
+});
