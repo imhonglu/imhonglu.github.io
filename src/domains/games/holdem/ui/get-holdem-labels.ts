@@ -72,6 +72,28 @@ interface HoldemHintLabels {
   readonly preflopShapes: Readonly<Record<PreflopShape, string>>;
 }
 
+/** A guide entry explaining a term or shortcut. */
+interface HoldemRuleItem {
+  readonly term: string;
+  readonly summary: string;
+}
+
+/** Beginner guide navigation and content. */
+interface HoldemRulesLabels {
+  readonly toggle: string;
+  readonly title: string;
+  readonly close: string;
+  readonly tabs: {
+    readonly flow: string;
+    readonly hands: string;
+    readonly actions: string;
+  };
+  readonly flowItems: readonly HoldemRuleItem[];
+  readonly handDescriptions: Readonly<Record<HandCategory, string>>;
+  readonly actionItems: readonly HoldemRuleItem[];
+  readonly shortcutItems: readonly HoldemRuleItem[];
+}
+
 /** Table copy shared by local and multiplayer games. */
 export interface HoldemLabels {
   readonly locale: HoldemLocale;
@@ -84,6 +106,14 @@ export interface HoldemLabels {
   readonly dealer: string;
   readonly smallBlind: string;
   readonly bigBlind: string;
+  readonly dealerTitle: string;
+  readonly smallBlindTitle: string;
+  readonly bigBlindTitle: string;
+  readonly addChipsPrefix: string;
+  readonly addChipsSuffix: string;
+  readonly showAllOuts: string;
+  readonly showLessOuts: string;
+  readonly rules: HoldemRulesLabels;
   readonly seatCount: string;
   /** Table speed selector. */
   readonly speed: string;
@@ -136,6 +166,7 @@ const controls = {
   dealer: "D",
   smallBlind: "SB",
   bigBlind: "BB",
+  addChipsPrefix: "+",
   halfPot: "1/2",
   max: "Max",
 };
@@ -144,6 +175,85 @@ const labels = {
   en: {
     ...controls,
     locale: "en",
+    dealerTitle: "Dealer button",
+    smallBlindTitle: "Small blind (forced half bet)",
+    bigBlindTitle: "Big blind (forced opening bet)",
+    addChipsSuffix: " more",
+    showAllOuts: "Show all outs",
+    showLessOuts: "Show fewer outs",
+    rules: {
+      toggle: "Rules",
+      title: "Texas Hold'em Guide",
+      close: "Close",
+      tabs: { flow: "How to Play", hands: "Hand Rankings", actions: "Actions / Keys" },
+      flowItems: [
+        {
+          term: "Goal",
+          summary:
+            "Make the strongest 5-card poker hand from your 2 hole cards and 5 shared board cards.",
+        },
+        {
+          term: "4 Streets",
+          summary:
+            "Preflop (2 hole cards) -> Flop (3 board) -> Turn (4th) -> River (5th) -> Showdown.",
+        },
+        {
+          term: "D / SB / BB",
+          summary:
+            "Play moves clockwise from the Dealer (D). Small Blind (SB) and Big Blind (BB) post forced opening bets.",
+        },
+        {
+          term: "Hint (H) / Tracker (T)",
+          summary:
+            "Turn on Hint to highlight your made hand cards directly, and Deck Tracker to see draw outs and odds.",
+        },
+      ],
+      handDescriptions: {
+        "royal-flush": "A, K, Q, J, 10 of the same suit (unbeatable).",
+        "straight-flush": "Five consecutive cards of the same suit.",
+        "four-of-a-kind": "Four cards of the same rank.",
+        "full-house": "Three of a kind plus a pair.",
+        flush: "Any five cards of the same suit.",
+        straight: "Five consecutive ranks of mixed suits (A can be low in A-2-3-4-5).",
+        "three-of-a-kind": "Three cards of the same rank.",
+        "two-pair": "Two different pairs.",
+        "one-pair": "Two cards of the same rank.",
+        "high-card": "No combination; the highest card plays.",
+      },
+      actionItems: [
+        { term: "Fold", summary: "Give up your hand and forfeit chips already in the pot." },
+        {
+          term: "Check",
+          summary: "Pass the turn with 0 chips when nobody has bet on this street.",
+        },
+        { term: "Call", summary: "Match the current bet to stay in the hand." },
+        {
+          term: "Bet / Raise",
+          summary:
+            "Put chips in or raise the total street bet (the slider shows your total bet for this street).",
+        },
+        {
+          term: "All-in",
+          summary: "Commit all remaining chips. You stay eligible for the pot up to your stake.",
+        },
+        {
+          term: "Side Pot",
+          summary:
+            "Created when a short-stacked player goes all-in and others keep betting extra chips.",
+        },
+      ],
+      shortcutItems: [
+        { term: "F", summary: "Fold" },
+        { term: "C", summary: "Check or call" },
+        { term: "R", summary: "Bet or raise" },
+        { term: "N / Enter", summary: "Next hand or rematch" },
+        { term: "H", summary: "Toggle card hint" },
+        { term: "T", summary: "Toggle deck tracker" },
+        { term: "M", summary: "Mute or unmute sound" },
+        { term: "?", summary: "Open or close rules guide" },
+        { term: "Esc", summary: "Close guide" },
+      ],
+    },
     hint: {
       hintToggle: "Hint",
       trackerToggle: "Tracker",
@@ -277,11 +387,85 @@ const labels = {
     log: "Action log",
     emptyLog: "No actions yet.",
     shortcuts:
-      "F Fold / C Check or call / R Bet or raise / N Next hand / H Hint / T Tracker / M Mute",
+      "F Fold / C Check or call / R Bet or raise / N or Enter Next / H Hint / T Tracker / ? Rules / M Mute",
   },
   ko: {
     ...controls,
     locale: "ko",
+    dealerTitle: "딜러 버튼 (기준 자리)",
+    smallBlindTitle: "스몰 블라인드 (의무 소액 베팅)",
+    bigBlindTitle: "빅 블라인드 (의무 기본 베팅)",
+    addChipsSuffix: " 추가",
+    showAllOuts: "전체 아웃 보기",
+    showLessOuts: "접기",
+    rules: {
+      toggle: "규칙",
+      title: "텍사스 홀덤 가이드",
+      close: "닫기",
+      tabs: { flow: "진행 방법", hands: "족보 서열", actions: "액션 / 단축키" },
+      flowItems: [
+        {
+          term: "목표",
+          summary: "내 카드 2장과 공유 보드 5장(총 7장) 중 가장 강한 5장 조합으로 팟을 차지합니다.",
+        },
+        {
+          term: "4단계 진행",
+          summary:
+            "프리플롭(2장) -> 플롭(보드 3장) -> 턴(4번째) -> 리버(5번째) -> 쇼다운 순으로 진행합니다.",
+        },
+        {
+          term: "D / SB / BB",
+          summary:
+            "딜러(D) 기준 시계 방향으로 진행하며, SB와 BB가 매 핸드 기본 팟을 의무 베팅합니다.",
+        },
+        {
+          term: "힌트(H) / 트래커(T)",
+          summary:
+            "힌트는 완성된 메이드 카드를 직접 강조하고, 트래커는 개선 아웃과 확률을 실시간으로 보여줍니다.",
+        },
+      ],
+      handDescriptions: {
+        "royal-flush": "같은 무늬의 A, K, Q, J, 10 (최강 족보).",
+        "straight-flush": "같은 무늬로 연속된 숫자 5장.",
+        "four-of-a-kind": "같은 숫자 4장.",
+        "full-house": "트리플(같은 숫자 3장) + 원 페어(같은 숫자 2장).",
+        flush: "숫자와 무관하게 같은 무늬 5장.",
+        straight: "무늬와 무관하게 연속된 숫자 5장 (A-2-3-4-5 포함).",
+        "three-of-a-kind": "같은 숫자 3장.",
+        "two-pair": "서로 다른 원 페어 2쌍.",
+        "one-pair": "같은 숫자 2장.",
+        "high-card": "족보가 없으면 가장 높은 카드로 승부합니다.",
+      },
+      actionItems: [
+        { term: "폴드", summary: "이번 핸드를 포기하고 팟 경쟁에서 빠집니다." },
+        { term: "체크", summary: "앞선 베팅이 없을 때 추가 칩 없이 차례를 넘깁니다." },
+        { term: "콜", summary: "현재 최고 베팅액에 맞춰 칩을 내고 핸드를 이어갑니다." },
+        {
+          term: "베팅 / 레이즈",
+          summary: "새 베팅을 걸거나 판돈을 올립니다 (슬라이더 금액은 이번 라운드 총 베팅액 기준).",
+        },
+        {
+          term: "올인",
+          summary: "보유한 칩을 전부 겁니다. 본인 칩 범위의 팟까지 승부할 수 있습니다.",
+        },
+        {
+          term: "사이드 팟",
+          summary:
+            "칩이 적은 플레이어가 올인한 뒤 남은 플레이어끼리 추가 베팅할 때 분리되는 팟입니다.",
+        },
+      ],
+      shortcutItems: [
+        { term: "F", summary: "폴드" },
+        { term: "C", summary: "체크 또는 콜" },
+        { term: "R", summary: "베팅 또는 레이즈" },
+        { term: "N / Enter", summary: "다음 핸드 또는 다시 하기" },
+        { term: "H", summary: "족보 카드 힌트 전환" },
+        { term: "T", summary: "덱트래커 표시 전환" },
+        { term: "M", summary: "소리 켬/음소거" },
+        { term: "?", summary: "규칙 가이드 열기/닫기" },
+        { term: "Esc", summary: "가이드 닫기" },
+      ],
+    },
     hint: {
       hintToggle: "힌트",
       trackerToggle: "트래커",
@@ -415,7 +599,7 @@ const labels = {
     log: "액션 기록",
     emptyLog: "아직 액션이 없습니다.",
     shortcuts:
-      "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 다음 핸드 / H 힌트 / T 트래커 / M 음소거",
+      "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 또는 Enter 다음 / H 힌트 / T 트래커 / ? 규칙 / M 음소거",
   },
 } satisfies Record<HoldemLocale, HoldemLabels>;
 
