@@ -4,6 +4,12 @@ import { getRelativeLocaleUrl } from "astro:i18n";
 
 import { DEFAULT_LOCALE } from "../../i18n/consts";
 
+/** 현재 언어에 맞는 내부 링크의 속성입니다.
+ *
+ * @remarks
+ * `href`는 필수이며, 기본적으로 현재 경로와 일치할 때 `activeClass`를 적용합니다.
+ * `isActive`를 지정하면 언어 접두사를 뺀 현재 경로로 활성 여부를 판단합니다.
+ */
 export type Props = HTMLAttributes<"a"> & {
   href: NonNullable<HTMLAttributes<"a">["href"]>;
   isActive?: (href: string) => boolean;

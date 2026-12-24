@@ -1,5 +1,5 @@
 import { LANGUAGES } from "../i18n/consts";
-import { SITE_SECTIONS, type SectionId } from "./sections";
+import { SITE_SECTIONS, type SectionId } from "./site-sections";
 
 /** 현재 경로에 해당하는 내비게이션 섹션을 찾습니다. 홈과 미등록 경로에서는 null을 반환합니다. */
 export function resolveActiveSection(pathname: string): SectionId | null {

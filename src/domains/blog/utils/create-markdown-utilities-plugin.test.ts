@@ -2,9 +2,11 @@ import { satteri } from "@astrojs/markdown-satteri";
 import { Window } from "happy-dom";
 import { afterAll, expect, test } from "vitest";
 
-import { createMarkdownUtilitiesPlugin } from "./markdown-utilities";
+import { createMarkdownUtilitiesPlugin } from "./create-markdown-utilities-plugin";
 
 const renderer = await satteri({
+  // astro.config.js와 마찬가지로 마크다운에 키보드로 입력한 문장 부호를 그대로 유지합니다.
+  // https://docs.astro.build/en/guides/markdown-content/
   features: { smartPunctuation: false },
   hastPlugins: [createMarkdownUtilitiesPlugin()],
 }).createRenderer({});

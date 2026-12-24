@@ -20,8 +20,6 @@ import { projectTableView } from "./project-table-view.ts";
 import { resolveBotDelay } from "./resolve-bot-delay.ts";
 import { startNextHand } from "./start-next-hand.ts";
 
-export type { SoloSeatCount };
-
 /** 모든 1인 대전에서 플레이어의 자리를 나타냅니다. */
 const SOLO_PLAYER_ID = "player";
 
