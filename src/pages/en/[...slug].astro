@@ -2,31 +2,17 @@
 import { type CollectionEntry, render } from "astro:content";
 
 import BlogPost from "../../domains/blog/layouts/blog-post.astro";
-import {
-  getLocalizedBlogPosts,
-  getPublishedBlogPostLocales,
-} from "../../domains/blog/utils/get-localized-blog-posts";
+import { getBlogPostPaths } from "../../domains/blog/utils/get-blog-post-paths";
 import type { Locale } from "../../i18n/consts";
 
-export async function getStaticPaths() {
-  const now = new Date();
-  const posts = await getLocalizedBlogPosts("en", { now });
-
-  return Promise.all(
-    posts.map(async (post) => ({
-      params: { slug: post.id },
-      props: {
-        post,
-        alternateLocales: await getPublishedBlogPostLocales(post.id, { now }),
-      },
-    })),
-  );
+export function getStaticPaths() {
+  return getBlogPostPaths("en");
 }
 
-type Props = {
+interface Props {
   post: CollectionEntry<"blog">;
   alternateLocales: Locale[];
-};
+}
 
 const { post, alternateLocales } = Astro.props;
 const { Content, headings } = await render(post);

@@ -31,56 +31,44 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 <script>
   import { unwrap } from "@imhonglu/toolkit";
 
-  import { LANGUAGES } from "../../i18n/consts";
-
-  function updateLocaleInPathname(pathname: string, newLocale: string) {
-    const segments = pathname
-      .replace(/(?:\/index)?\.html$/, "")
-      .split("/")
-      .filter(Boolean);
-    if (!segments[0] || !Object.hasOwn(LANGUAGES, segments[0])) {
-      return `/${newLocale}/`;
-    }
-
-    const rest = segments.slice(1).join("/");
-    return rest ? `/${newLocale}/${rest}/` : `/${newLocale}/`;
-  }
+  import { resolveLocaleUrl } from "../../i18n/utils/resolve-locale-url";
 
   class LanguageSelect extends HTMLElement {
-    private select = unwrap(this.querySelector("select"));
+    #select = unwrap(this.querySelector("select"));
 
     connectedCallback() {
-      this.select.addEventListener("change", this.handleSelectChange);
-      window.addEventListener("pageshow", this.handlePageShow);
+      this.#select.addEventListener("change", this.#handleSelectChange);
+      window.addEventListener("pageshow", this.#handlePageShow);
     }
 
     disconnectedCallback() {
-      this.select.removeEventListener("change", this.handleSelectChange);
-      window.removeEventListener("pageshow", this.handlePageShow);
+      this.#select.removeEventListener("change", this.#handleSelectChange);
+      window.removeEventListener("pageshow", this.#handlePageShow);
     }
 
-    private handleSelectChange = () => {
-      const newLocale = this.select.value;
+    #handleSelectChange = () => {
+      const newLocale = this.#select.value;
       const isNotFound = document.documentElement.dataset.notFound === "true";
       const alternateLocales = this.dataset.alternateLocales?.split(",");
-      if (isNotFound || (alternateLocales && !alternateLocales.includes(newLocale))) {
-        window.location.assign(`/${newLocale}/`);
-        return;
-      }
 
-      window.location.assign(updateLocaleInPathname(window.location.pathname, newLocale));
+      window.location.assign(
+        resolveLocaleUrl(new URL(window.location.href), newLocale, {
+          isNotFound,
+          alternateLocales,
+        }),
+      );
     };
 
-    private handlePageShow = (event: PageTransitionEvent) => {
+    #handlePageShow = (event: PageTransitionEvent) => {
       if (!event.persisted) {
         return;
       }
 
       const markupSelectedIndex =
-        this.select.querySelector<HTMLOptionElement>("option[selected]")?.index;
+        this.#select.querySelector<HTMLOptionElement>("option[selected]")?.index;
 
-      if (markupSelectedIndex !== this.select.selectedIndex) {
-        this.select.selectedIndex = markupSelectedIndex ?? 0;
+      if (markupSelectedIndex !== this.#select.selectedIndex) {
+        this.#select.selectedIndex = markupSelectedIndex ?? 0;
       }
     };
   }

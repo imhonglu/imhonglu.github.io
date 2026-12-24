@@ -5,12 +5,16 @@ import { type CatalogApp, getCatalogApps } from "./get-catalog-apps";
 test("앱 목록의 ID는 고유하며 각 앱에는 유효한 링크와 한국어 및 영어 소개가 있다", () => {
   const apps = getCatalogApps();
 
-  expect(Array.isArray(apps)).toBe(true);
+  const holdem = apps.find((app) => app.id === "holdem");
+  expect(holdem).toMatchObject({ kind: "game", href: "/play/holdem/" });
+  expect(holdem?.locales?.toSorted()).toEqual(["en", "ko"]);
   expect(new Set(apps.map((app) => app.id)).size).toBe(apps.length);
 
   for (const app of apps) {
     expect(app.id).toMatch(/\S/);
-    expect(app.href).toMatch(/^(?:\/|https:\/\/)/);
+    const externalHref = expect.stringMatching(/^https:\/\/\S+$/);
+    const expectedHref = app.external ? externalHref : `/play/${app.id}/`;
+    expect(app.href).toEqual(expectedHref);
 
     expect(app.title.ko).toMatch(/\S/);
     expect(app.title.en).toMatch(/\S/);
