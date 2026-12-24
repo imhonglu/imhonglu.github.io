@@ -71,6 +71,40 @@ describe("createCardElement", () => {
     );
   });
 
+  it("highlights a hinted face without lifting it", () => {
+    const card = createCardElement({ rank: 10, suit: "clubs" }, { isHinted: true });
+
+    expect(card.classList).toContain("holdem-card--hinted");
+    expect(card.classList).toContain("border-caution");
+    expect(card.classList).toContain("shadow-[0_0_0_2px_var(--caution),var(--card-shadow)]");
+    expect(card.classList).not.toContain("shadow-card");
+    expect(card.classList).not.toContain("holdem-card--winner");
+    expect(card.classList).not.toContain("border-positive");
+    expect(card.classList).not.toContain("-translate-y-[6px]");
+    expect(card.className).not.toContain("holdem-winner-lift");
+  });
+
+  it("prioritizes the winner lift when a face is also hinted", () => {
+    const card = createCardElement({ rank: 10, suit: "clubs" }, { isWinner: true, isHinted: true });
+
+    expect(card.classList).toContain("holdem-card--winner");
+    expect(card.classList).toContain("-translate-y-[6px]");
+    expect(card.classList).toContain("border-positive");
+    expect(card.classList).toContain(
+      "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
+    );
+    expect(card.classList).not.toContain("holdem-card--hinted");
+    expect(card.className).not.toContain("caution");
+  });
+
+  it("ignores hints on a hidden card", () => {
+    const card = createCardElement(null, { isHinted: true });
+
+    expect(card.classList).toContain("holdem-card--back");
+    expect(card.classList).not.toContain("holdem-card--hinted");
+    expect(card.className).not.toContain("caution");
+  });
+
   it("leaves a normal face at full size without a winner highlight", () => {
     const card = createCardElement({ rank: 10, suit: "clubs" });
 
@@ -79,6 +113,9 @@ describe("createCardElement", () => {
     expect(card.classList.contains("holdem-card--back")).toBe(false);
     expect(card.classList.contains("holdem-card--red")).toBe(false);
     expect(card.classList.contains("holdem-card--winner")).toBe(false);
+    expect(card.classList).not.toContain("holdem-card--hinted");
+    expect(card.classList).toContain("border-[#14171f]/16");
+    expect(card.classList).toContain("shadow-card");
     expect(card.getAttribute("aria-label")).toBe("10 of clubs");
   });
 });

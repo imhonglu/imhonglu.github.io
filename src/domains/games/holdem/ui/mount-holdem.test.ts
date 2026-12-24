@@ -71,7 +71,7 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
 }
 
 describe("mountHoldem", () => {
-  it("persists both preferences and restores them on the next mount", () => {
+  it("persists speed and sound and restores them on the next mount", () => {
     isolatePreferences();
     const first = mountTable();
     first.click(".holdem-speed-fast");
@@ -87,6 +87,41 @@ describe("mountHoldem", () => {
     expect(second.container.querySelector(".holdem-sound-toggle")?.textContent).toBe("Muted");
     second.click(".holdem-sound-toggle");
     expect(window.localStorage.getItem(HOLDEM_STORAGE_KEYS.muted)).toBe("0");
+  });
+
+  it("enables hints and the tracker by default and saves each preference independently", () => {
+    isolatePreferences();
+    const first = mountTable();
+    expect(first.container.querySelector(".holdem-hand-badge")).not.toBeNull();
+    expect(first.container.querySelector(".holdem-tracker")).not.toBeNull();
+    first.click(".holdem-hint-toggle");
+    expect(window.localStorage.getItem("holdem:hint")).toBe("0");
+    expect(window.localStorage.getItem("holdem:tracker")).toBeNull();
+    first.click(".holdem-tracker-toggle");
+    expect(window.localStorage.getItem("holdem:tracker")).toBe("0");
+    first.dispose();
+
+    const second = mountTable();
+    expect(second.container.querySelector(".holdem-hand-badge, .holdem-tracker")).toBeNull();
+    second.click(".holdem-tracker-toggle");
+    expect(window.localStorage.getItem("holdem:tracker")).toBe("1");
+    expect(window.localStorage.getItem("holdem:hint")).toBe("0");
+    second.click(".holdem-hint-toggle");
+    expect(window.localStorage.getItem("holdem:hint")).toBe("1");
+  });
+
+  it("accepts stored false, defaults unknown values to on and prioritizes explicit options", () => {
+    isolatePreferences();
+    window.localStorage.setItem("holdem:hint", "false");
+    window.localStorage.setItem("holdem:tracker", "unknown");
+    const first = mountTable();
+    expect(first.container.querySelector(".holdem-hand-badge")).toBeNull();
+    expect(first.container.querySelector(".holdem-tracker")).not.toBeNull();
+    first.dispose();
+
+    const { container } = mountTable({ initialHintEnabled: true, initialTrackerVisible: false });
+    expect(container.querySelector(".holdem-hand-badge")).not.toBeNull();
+    expect(container.querySelector(".holdem-tracker")).toBeNull();
   });
 
   it.each([
@@ -123,12 +158,14 @@ describe("mountHoldem", () => {
     expect(events[2]?.type).toBe("bot-acted");
   });
 
-  it("retains the maximum raise through both speed changes on the opening turn", () => {
+  it("retains the maximum raise through preference changes on the opening turn", () => {
     isolatePreferences();
     const { container, click } = mountTable({ locale: "ko" });
     const amount = () => container.querySelector<HTMLInputElement>(".holdem-slider")?.value;
     expect(amount()).toBe("40");
     click(".holdem-quick-max");
+    click(".holdem-hint-toggle");
+    click(".holdem-tracker-toggle");
     expect(amount()).toBe("1000");
     for (const speed of ["slow", "fast"]) {
       click(`.holdem-speed-${speed}`);

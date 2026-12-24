@@ -12,7 +12,7 @@ const marker =
   "inline-grid size-5.5 flex-none place-items-center rounded-full text-[0.6875rem] font-extrabold max-sm:size-4.5 max-sm:text-[0.625rem]";
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
-  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-2",
+  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-1.5",
   "max-sm:max-w-36 max-sm:basis-[28%] max-sm:px-1 max-sm:text-xs/[1.4]",
 ].join(" ");
 const viewerSeat =
@@ -26,6 +26,12 @@ const viewerCards = [
 ].join(" ");
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
+/** Optional in-play hand hint highlight and summary badge for the viewer's seat. */
+export interface RenderSeatHintOptions {
+  readonly hintedCards?: ReadonlySet<string>;
+  readonly handBadge?: string | null;
+}
+
 /** Renders one seat without inferring cards that the projection withheld. */
 export function renderSeat(
   seat: PublicSeatView,
@@ -33,6 +39,7 @@ export function renderSeat(
   labels: HoldemLabels,
   winningCards: ReadonlySet<string>,
   transition: TableTransition,
+  hint?: RenderSeatHintOptions,
 ): HTMLElement {
   const { settlementDelayMs, latestAction } = transition;
   const isOpponent = seat.id !== view.viewerSeatId;
@@ -90,6 +97,11 @@ export function renderSeat(
     const face = createCardElement(card, {
       isCompact: isOpponent,
       isWinner: cardWinner,
+      isHinted:
+        !isOpponent &&
+        !cardWinner &&
+        card !== null &&
+        (hint?.hintedCards?.has(formatCardCode(card)) ?? false),
       isDealt: delayMs !== undefined,
     });
     if (delayMs !== undefined) {
@@ -193,9 +205,29 @@ export function renderSeat(
     "div",
     "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-y-0.5",
   );
-  // The four mobile rows total 80px, just below the viewer's 81.2px cards.
-  info.classList.toggle("min-h-21.5", !isOpponent);
   info.append(heading, stack, actionSlot, metaSlot);
+  if (!isOpponent) {
+    info.classList.add("min-h-27");
+    const hintSlot = createElement(
+      "div",
+      "holdem-seat-hint flex h-5 w-full flex-nowrap items-center justify-center whitespace-nowrap max-sm:h-4.5",
+    );
+    if (hint?.handBadge) {
+      const badgeStyle =
+        (hint.hintedCards?.size ?? 0) > 0
+          ? "holdem-hand-badge--made border-caution/40 bg-caution-surface font-semibold text-caution"
+          : "border-line bg-panel font-medium text-ink-muted";
+      hintSlot.append(
+        createElement(
+          "span",
+          `holdem-hand-badge inline-block max-w-full truncate rounded-pill border px-2 py-0.5 text-[0.7rem] leading-none ${badgeStyle}`,
+          hint.handBadge,
+          "hand-badge",
+        ),
+      );
+    }
+    info.append(hintSlot);
+  }
   root.append(info, cards);
   return root;
 }

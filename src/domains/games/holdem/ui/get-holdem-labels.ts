@@ -1,6 +1,7 @@
 // cspell:words preflop
 import type { HoldemSpeed } from "../constants/pacing.ts";
 import type { PlayerAction, Street } from "../types/game.ts";
+import type { PreflopShape } from "../types/hand-hint.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 
 /** Languages supported by the table. */
@@ -54,9 +55,26 @@ export interface HoldemP2pLabels {
   readonly trustNotice: string;
 }
 
+/** Hand hints and deck tracker copy for the viewer. */
+interface HoldemHintLabels {
+  readonly hintToggle: string;
+  readonly trackerToggle: string;
+  readonly trackerTitle: string;
+  readonly trackerEmpty: string;
+  readonly currentHand: string;
+  readonly outsLabel: string;
+  readonly totalOuts: string;
+  readonly noDraws: string;
+  readonly riverLocked: string;
+  readonly unseenPrefix: string;
+  readonly unseenSuffix: string;
+  readonly preflopShapes: Readonly<Record<PreflopShape, string>>;
+}
+
 /** Table copy shared by local and multiplayer games. */
 export interface HoldemLabels {
   readonly locale: HoldemLocale;
+  readonly hint: HoldemHintLabels;
   readonly p2p: HoldemP2pLabels;
   readonly categories: Readonly<Record<HandCategory, string>>;
   readonly streets: Readonly<Record<Street, string>>;
@@ -114,6 +132,26 @@ const labels = {
   en: {
     ...controls,
     locale: "en",
+    hint: {
+      hintToggle: "Hint",
+      trackerToggle: "Tracker",
+      trackerTitle: "Deck Tracker",
+      trackerEmpty: "No active hand.",
+      currentHand: "Current",
+      outsLabel: "outs",
+      totalOuts: "Total outs",
+      noDraws: "No higher draws",
+      riverLocked: "River complete",
+      unseenPrefix: "",
+      unseenSuffix: " unseen",
+      preflopShapes: {
+        "pocket-pair": "Pocket Pair",
+        "suited-connector": "Suited Connector",
+        suited: "Suited",
+        connector: "Connector",
+        "high-card": "High Cards",
+      },
+    },
     p2p: {
       soloMode: "Solo",
       p2pMode: "P2P Room",
@@ -214,11 +252,32 @@ const labels = {
     thinking: "Thinking",
     log: "Action log",
     emptyLog: "No actions yet.",
-    shortcuts: "F Fold / C Check or call / R Bet or raise / N Next hand / M Mute",
+    shortcuts:
+      "F Fold / C Check or call / R Bet or raise / N Next hand / H Hint / T Tracker / M Mute",
   },
   ko: {
     ...controls,
     locale: "ko",
+    hint: {
+      hintToggle: "힌트",
+      trackerToggle: "트래커",
+      trackerTitle: "덱트래커",
+      trackerEmpty: "진행 중인 핸드가 없습니다.",
+      currentHand: "현재 패",
+      outsLabel: "아웃",
+      totalOuts: "총 아웃",
+      noDraws: "추가 개선 아웃 없음",
+      riverLocked: "리버 확정",
+      unseenPrefix: "미공개 ",
+      unseenSuffix: "장",
+      preflopShapes: {
+        "pocket-pair": "포켓 페어",
+        "suited-connector": "수티드 커넥터",
+        suited: "수티드",
+        connector: "커넥터",
+        "high-card": "하이 카드",
+      },
+    },
     p2p: {
       soloMode: "솔로",
       p2pMode: "P2P 방",
@@ -319,7 +378,8 @@ const labels = {
     thinking: "고민 중",
     log: "액션 기록",
     emptyLog: "아직 액션이 없습니다.",
-    shortcuts: "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 다음 핸드 / M 음소거",
+    shortcuts:
+      "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 다음 핸드 / H 힌트 / T 트래커 / M 음소거",
   },
 } satisfies Record<HoldemLocale, HoldemLabels>;
 

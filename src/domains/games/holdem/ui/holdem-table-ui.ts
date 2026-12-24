@@ -6,15 +6,19 @@ import {
   HOLDEM_SPEEDS,
   type HoldemSpeed,
 } from "../constants/pacing.ts";
+import { analyzeHandHint } from "../engine/analyze-hand-hint.ts";
 import type { ActionLogEntry, LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
+import type { HandHint } from "../types/hand-hint.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
 import { describeTableTransition, type TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatDecisionText } from "./format-decision-text.ts";
+import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import { renderActions, type RenderedActions } from "./render-actions.ts";
+import { renderDeckTracker } from "./render-deck-tracker.ts";
 import { renderSeat } from "./render-seat.ts";
 
 import "./holdem.css";
@@ -33,6 +37,10 @@ export interface HoldemTableUiCallbacks {
   readonly onSpeedChange?: (speed: HoldemSpeed) => void;
   /** Reports a mute change made by button or shortcut. */
   readonly onMuteChange?: (muted: boolean) => void;
+  /** Reports a change to the viewer's card highlights and hand badge. */
+  readonly onHintChange?: (enabled: boolean) => void;
+  /** Reports a change to deck tracker visibility. */
+  readonly onTrackerChange?: (visible: boolean) => void;
 }
 
 /** Initial table preferences, playback and controller callbacks. */
@@ -45,6 +53,10 @@ export interface HoldemTableUiOptions {
   readonly initialSpeed?: HoldemSpeed;
   /** @defaultValue `false` */
   readonly initialMuted?: boolean;
+  /** @defaultValue `true` */
+  readonly initialHintEnabled?: boolean;
+  /** @defaultValue `true` */
+  readonly initialTrackerVisible?: boolean;
   /** The caller owns an injected player. Otherwise the table creates and disposes its own. */
   readonly sound?: HoldemSoundPlayer;
   /** Receives the viewer's decisions and preference changes. */
@@ -82,9 +94,11 @@ const neutralTransition: TableTransition = {
 };
 
 const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
+const emptySet: ReadonlySet<string> = new Set();
 
 const compactRow = "flex flex-wrap items-center gap-2 max-sm:gap-1.5";
 const toolbarBadge = "rounded-pill bg-panel px-3 py-[0.35rem] max-sm:px-2";
+const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2.5 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink`;
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 
@@ -213,14 +227,21 @@ export class HoldemTableUi {
   readonly #sound: HoldemSoundPlayer;
   readonly #ownsSound: boolean;
   #speed: HoldemSpeed;
-  #previousView: SeatTableView | null = null;
+  #hintEnabled: boolean;
+  #trackerVisible: boolean;
+  #lastHint: HandHint | null = null;
+  #lastRender: {
+    readonly view: SeatTableView;
+    readonly legalActions: LegalActions;
+    readonly options: HoldemTableRenderOptions;
+  } | null = null;
   readonly #root = createElement(
     "div",
     [
-      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-app min-w-0 flex-col gap-2.5",
-      "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-2.5",
+      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-app min-w-0 flex-col gap-2",
+      "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-2",
       "text-sm/[1.4] wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
-      "max-sm:gap-2 max-sm:p-2.5",
+      "max-sm:p-2.5",
     ].join(" "),
     "",
     "app",
@@ -243,6 +264,9 @@ export class HoldemTableUi {
   );
   readonly #speedChoices;
   readonly #soundToggle: HTMLButtonElement;
+  readonly #hintToggle: HTMLButtonElement;
+  readonly #trackerToggle: HTMLButtonElement;
+  readonly #preferenceShortcuts: ReadonlyMap<string, HTMLButtonElement>;
   readonly #badges = createElement(
     "div",
     `holdem-badges ${hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted max-sm:mx-auto max-sm:text-xs/[1.4]`,
@@ -256,8 +280,8 @@ export class HoldemTableUi {
   readonly #table = createElement(
     "div",
     [
-      `holdem-table ${panelFrame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-2 bg-panel`,
-      "px-[clamp(0.75rem,2vw,1.25rem)] py-2.5 text-center",
+      `holdem-table ${panelFrame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-1.5 bg-panel`,
+      "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
       "max-sm:gap-2.5 max-sm:px-2 max-sm:py-3",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
     ].join(" "),
@@ -322,6 +346,8 @@ export class HoldemTableUi {
     this.#ownsSound = options.sound === undefined;
     this.#sound = options.sound ?? new HoldemSoundEngine({ initialMuted });
     this.#speed = options.initialSpeed ?? DEFAULT_HOLDEM_SPEED;
+    this.#hintEnabled = options.initialHintEnabled ?? true;
+    this.#trackerVisible = options.initialTrackerVisible ?? true;
     this.#labels = getHoldemLabels(options.locale);
     const labels = this.#labels;
     const { signal } = this.#lifetime;
@@ -332,7 +358,7 @@ export class HoldemTableUi {
     this.#root.addEventListener("keydown", unlock, { signal, passive: true });
     const toolbar = createElement(
       "div",
-      `holdem-toolbar ${compactRow} border-b border-line pb-2.5 max-sm:justify-between max-sm:pb-2`,
+      `holdem-toolbar ${compactRow} border-b border-line pb-2 max-sm:justify-between`,
     );
     this.#picker.setAttribute("role", "group");
     this.#picker.setAttribute("aria-label", labels.seatCount);
@@ -395,10 +421,37 @@ export class HoldemTableUi {
         callbacks.onMuteChange?.(muted);
       },
       signal,
-      `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2.5 font-semibold text-ink-muted aria-pressed:text-ink`,
+      preferenceToggle,
     );
     this.setMuted(initialMuted);
-    this.#prefs.append(this.#speedPicker, this.#soundToggle);
+    this.#hintToggle = button(
+      "hint-toggle",
+      labels.hint.hintToggle,
+      () => {
+        this.setHintEnabled(!this.#hintEnabled);
+        callbacks.onHintChange?.(this.#hintEnabled);
+      },
+      signal,
+      preferenceToggle,
+    );
+    this.#hintToggle.setAttribute("aria-pressed", String(this.#hintEnabled));
+    this.#trackerToggle = button(
+      "tracker-toggle",
+      labels.hint.trackerToggle,
+      () => {
+        this.setTrackerVisible(!this.#trackerVisible);
+        callbacks.onTrackerChange?.(this.#trackerVisible);
+      },
+      signal,
+      preferenceToggle,
+    );
+    this.#trackerToggle.setAttribute("aria-pressed", String(this.#trackerVisible));
+    this.#preferenceShortcuts = new Map([
+      ["h", this.#hintToggle],
+      ["t", this.#trackerToggle],
+      ["m", this.#soundToggle],
+    ]);
+    this.#prefs.append(this.#speedPicker, this.#soundToggle, this.#hintToggle, this.#trackerToggle);
     toolbar.append(this.#picker, this.#restart, this.#prefs, this.#badges, this.#extra);
 
     // The overlay content sets the stage height while the table stays behind it.
@@ -476,6 +529,33 @@ export class HoldemTableUi {
     );
   }
 
+  /** Updates viewer highlights and the badge without replaying the hand. */
+  setHintEnabled(enabled: boolean): void {
+    if (this.#lifetime.signal.aborted || this.#hintEnabled === enabled) {
+      return;
+    }
+    this.#hintEnabled = enabled;
+    this.#hintToggle.setAttribute("aria-pressed", String(enabled));
+    if (this.#lastRender) {
+      const { view, legalActions, options } = this.#lastRender;
+      this.render(view, legalActions, {
+        ...options,
+        forceNewHand: false,
+        suppressTransition: true,
+      });
+    }
+  }
+
+  /** Shows or hides the latest viewer analysis independently of the table. */
+  setTrackerVisible(visible: boolean): void {
+    if (this.#lifetime.signal.aborted || this.#trackerVisible === visible) {
+      return;
+    }
+    this.#trackerVisible = visible;
+    this.#trackerToggle.setAttribute("aria-pressed", String(visible));
+    this.#renderTracker(this.#lastHint);
+  }
+
   /** Silences scheduled audio cues without mutating the mute setting. */
   cancelPendingAudio(): void {
     this.#trySound(() => this.#sound.cancelPending());
@@ -501,13 +581,11 @@ export class HoldemTableUi {
       return;
     }
 
-    this.#turn.abort();
-    this.#turnShortcuts.clear();
-    this.#turn = new AbortController();
     const { showSoloControls = true, canStartNewMatch = true, canAdvanceHand = true } = options;
     const { config, result } = view;
     const labels = this.#labels;
-    const previous = this.#previousView;
+    const lastRender = this.#lastRender;
+    const previous = lastRender?.view ?? null;
     const profile = HOLDEM_PACING_PROFILES[this.#speed];
     const suppressTransition = options.suppressTransition === true;
     const transition = suppressTransition
@@ -516,7 +594,7 @@ export class HoldemTableUi {
     if (suppressTransition || transition.isNewHand) {
       this.cancelPendingAudio();
     }
-    this.#previousView = view;
+    this.#lastRender = { view, legalActions, options };
     const dealtByIndex = new Map(
       transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
     );
@@ -537,6 +615,17 @@ export class HoldemTableUi {
       ),
     );
 
+    const viewerSeat = view.viewerSeatId
+      ? view.seats.find(({ id }) => id === view.viewerSeatId)
+      : undefined;
+    const hint = analyzeHandHint(viewerSeat?.holeCards ?? null, view.communityCards, {
+      hasFolded: viewerSeat?.hasFolded,
+    });
+    this.#lastHint = hint;
+    this.#renderTracker(hint);
+    const showHint = result === null && this.#hintEnabled && hint !== null;
+    const hintedCards = showHint ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
+    const handBadge = showHint ? formatHandSummary(hint, labels) : null;
     const winningCards = new Set(
       result?.showdowns
         .filter(({ seatId }) => result.winners.includes(seatId))
@@ -545,8 +634,13 @@ export class HoldemTableUi {
     this.#opponents.replaceChildren();
     this.#player.replaceChildren();
     for (const seat of view.seats) {
-      const area = seat.id === view.viewerSeatId ? this.#player : this.#opponents;
-      area.append(renderSeat(seat, view, labels, winningCards, transition));
+      if (seat === viewerSeat) {
+        this.#player.append(
+          renderSeat(seat, view, labels, winningCards, transition, { hintedCards, handBadge }),
+        );
+      } else {
+        this.#opponents.append(renderSeat(seat, view, labels, winningCards, transition));
+      }
     }
 
     this.#street.textContent = labels.streets[view.street];
@@ -587,8 +681,13 @@ export class HoldemTableUi {
       }
 
       const delayMs = dealtByIndex.get(index);
-      const isWinner = winningCards.has(formatCardCode(card));
-      const face = createCardElement(card, { isWinner, isDealt: delayMs !== undefined });
+      const code = formatCardCode(card);
+      const isWinner = winningCards.has(code);
+      const face = createCardElement(card, {
+        isWinner,
+        isHinted: !isWinner && hintedCards.has(code),
+        isDealt: delayMs !== undefined,
+      });
       if (delayMs !== undefined) {
         face.style.setProperty("--deal-delay", `${delayMs}ms`);
       }
@@ -622,6 +721,19 @@ export class HoldemTableUi {
       this.#status.style.removeProperty("--settle-delay");
     }
 
+    this.#renderHistory(view.log, transition.latestAction);
+    // Preserve the selected bet and its live controls during a hint refresh.
+    if (
+      suppressTransition &&
+      lastRender?.view === view &&
+      lastRender.legalActions === legalActions &&
+      lastRender.options.canAdvanceHand === options.canAdvanceHand
+    ) {
+      return;
+    }
+    this.#turn.abort();
+    this.#turnShortcuts.clear();
+    this.#turn = new AbortController();
     this.#controls.replaceChildren();
     const { signal } = this.#turn;
     if (result && view.matchWinnerId === null && canAdvanceHand) {
@@ -653,7 +765,6 @@ export class HoldemTableUi {
       }
     }
 
-    this.#renderHistory(view.log, transition.latestAction);
     if (previous !== null && suppressTransition === false) {
       this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
     }
@@ -668,7 +779,8 @@ export class HoldemTableUi {
     this.#turnShortcuts.clear();
     this.#lifetime.abort();
     this.#root.remove();
-    this.#previousView = null;
+    this.#lastRender = null;
+    this.#lastHint = null;
     if (this.#ownsSound) {
       this.#trySound(() => this.#sound.dispose());
     }
@@ -705,10 +817,18 @@ export class HoldemTableUi {
     }
 
     const key = event.key.toLowerCase();
-    const action = key === "m" ? this.#soundToggle : this.#turnShortcuts.get(key);
+    const action = this.#preferenceShortcuts.get(key) ?? this.#turnShortcuts.get(key);
     if (action && action.disabled === false) {
       event.preventDefault();
       action.click();
+    }
+  }
+
+  #renderTracker(hint: HandHint | null) {
+    if (this.#trackerVisible) {
+      this.#trackerSlot.replaceChildren(renderDeckTracker(hint, this.#labels));
+    } else {
+      this.#trackerSlot.replaceChildren();
     }
   }
 

@@ -12,6 +12,8 @@ export const DEFAULT_HOLDEM_SPEED: HoldemSpeed = "normal";
 export const HOLDEM_STORAGE_KEYS = {
   speed: "holdem:speed",
   muted: "holdem:muted",
+  hint: "holdem:hint",
+  tracker: "holdem:tracker",
 } as const;
 
 /** Timing values in milliseconds for bot decisions and staged visual reveals. */

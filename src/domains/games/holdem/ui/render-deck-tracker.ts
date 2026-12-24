@@ -1,0 +1,180 @@
+// cspell:words preflop
+import { SUITS } from "../constants/holdem.ts";
+import type { Suit } from "../types/card.ts";
+import type { HandHint, HandHintDraw } from "../types/hand-hint.ts";
+import { createElement } from "./create-element.ts";
+import { formatHandSummary } from "./format-hand-summary.ts";
+import type { HoldemLabels } from "./get-holdem-labels.ts";
+
+const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } satisfies Record<
+  Suit,
+  string
+>;
+const chipClasses =
+  "inline-flex items-center rounded-xs border border-line bg-canvas px-1 py-0.5 font-mono text-[0.6875rem] leading-none font-semibold";
+const chipLimit = 12;
+
+function suitColor(suit: Suit) {
+  return suit === "hearts" || suit === "diamonds" ? "text-suit-red" : "text-ink";
+}
+
+function odds(count: number, probability: number, labels: HoldemLabels) {
+  return `${count} ${labels.hint.outsLabel} · ${(probability * 100).toFixed(1)}%`;
+}
+
+/** Shows the first draw before the flop and distinct improvement outs on the flop and turn. */
+function renderTotal(hint: HandHint, labels: HoldemLabels) {
+  const total = createElement("span", "holdem-tracker-total shrink-0 font-semibold");
+  const hasOuts = (hint.street === "flop" || hint.street === "turn") && hint.totalUniqueOuts > 0;
+  total.classList.add(hasOuts ? "text-caution" : "text-ink-muted");
+
+  if (hint.street === "preflop") {
+    const draw = hint.draws[0];
+    total.textContent = draw ? odds(draw.outs.length, draw.probability, labels) : "";
+  } else if (hint.street === "river") {
+    total.textContent = labels.hint.riverLocked;
+  } else {
+    total.textContent = hasOuts
+      ? odds(hint.totalUniqueOuts, hint.totalImproveProbability, labels)
+      : labels.hint.noDraws;
+  }
+
+  return total;
+}
+
+/** Keeps the full odds visible even when the card preview is capped. */
+function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
+  const item = createElement("li", "holdem-tracker-draw flex flex-col gap-1");
+  const row = createElement("div", "flex items-baseline justify-between gap-2");
+  row.append(
+    createElement(
+      "span",
+      "holdem-tracker-category truncate font-semibold text-ink",
+      labels.categories[draw.category],
+    ),
+    createElement(
+      "span",
+      "holdem-tracker-odds shrink-0 text-ink-muted",
+      odds(draw.outs.length, draw.probability, labels),
+    ),
+  );
+
+  const bar = createElement(
+    "div",
+    "holdem-tracker-bar h-1 w-full overflow-hidden rounded-full bg-panel",
+  );
+  bar.setAttribute("aria-hidden", "true");
+  const fill = createElement(
+    "span",
+    `block h-full rounded-full ${draw.probability >= 0.25 ? "bg-caution" : "bg-ink-muted"}`,
+  );
+  fill.style.width = `${Math.min(100, Math.max(2, Math.round(draw.probability * 100)))}%`;
+  bar.append(fill);
+
+  const outs = createElement("div", "holdem-tracker-outs flex flex-wrap gap-1");
+  for (const { rank, suit } of draw.outs.slice(0, chipLimit)) {
+    const rankLabel = ["T", "J", "Q", "K", "A"][rank - 10] ?? String(rank);
+    const chip = createElement(
+      "span",
+      `holdem-out-chip ${chipClasses} ${suitColor(suit)}`,
+      rankLabel + symbols[suit],
+    );
+    chip.lang = "en";
+    outs.append(chip);
+  }
+  if (draw.outs.length > chipLimit) {
+    outs.append(
+      createElement(
+        "span",
+        `holdem-out-more ${chipClasses} text-ink-muted`,
+        `+${draw.outs.length - chipLimit}`,
+      ),
+    );
+  }
+  item.append(row, bar, outs);
+  return item;
+}
+
+/** Renders the viewer's hand, fixed-height draw list and unseen suit counts, including between hands. */
+export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): HTMLElement {
+  const tracker = createElement(
+    "section",
+    "holdem-tracker rounded-lg border border-line-strong bg-elevated p-3 text-xs/[1.4] tabular-nums max-sm:p-2.5",
+    "",
+    "tracker",
+  );
+  const copy = labels.hint;
+  tracker.setAttribute("aria-label", copy.trackerTitle);
+
+  const header = createElement(
+    "div",
+    "holdem-tracker-header flex items-baseline justify-between gap-2",
+  );
+  header.append(
+    createElement(
+      "strong",
+      "holdem-tracker-title text-[0.8125rem]/[1.4] font-bold text-ink",
+      copy.trackerTitle,
+    ),
+    createElement(
+      "span",
+      "holdem-tracker-unseen text-xs text-ink-muted",
+      hint ? `${copy.unseenPrefix}${hint.unseenCount}${copy.unseenSuffix}` : "",
+    ),
+  );
+
+  const current = createElement(
+    "div",
+    "holdem-tracker-current mt-2 flex min-h-7 items-center justify-between gap-2 rounded-sm border border-line bg-panel px-2.5 py-1",
+  );
+  if (hint) {
+    current.append(
+      createElement(
+        "strong",
+        "holdem-tracker-hand truncate text-ink",
+        formatHandSummary(hint, labels),
+      ),
+      renderTotal(hint, labels),
+    );
+  } else {
+    current.append(createElement("span", "holdem-tracker-empty text-ink-muted", copy.trackerEmpty));
+  }
+
+  const draws = createElement(
+    "div",
+    "holdem-tracker-draws mt-2 flex h-44 flex-col gap-2 overflow-y-auto pr-0.5",
+  );
+  if (hint && hint.draws.length > 0) {
+    const list = createElement("ol", "holdem-tracker-list flex flex-col gap-2");
+    for (const draw of hint.draws) {
+      list.append(renderDraw(draw, labels));
+    }
+    draws.append(list);
+  } else {
+    const message = !hint
+      ? copy.trackerEmpty
+      : hint.street === "river"
+        ? copy.riverLocked
+        : copy.noDraws;
+    draws.append(
+      createElement("p", "holdem-tracker-placeholder m-auto text-center text-ink-muted", message),
+    );
+  }
+
+  const suits = createElement(
+    "div",
+    "holdem-tracker-suits mt-2 grid grid-cols-4 gap-1 border-t border-line pt-2 text-center font-mono text-xs tabular-nums",
+  );
+  for (const suit of SUITS) {
+    suits.append(
+      createElement(
+        "span",
+        suitColor(suit),
+        `${symbols[suit]} ${hint?.remainingSuits[suit] ?? "-"}`,
+      ),
+    );
+  }
+
+  tracker.append(header, current, draws, suits);
+  return tracker;
+}
