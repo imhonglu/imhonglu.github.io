@@ -42,7 +42,7 @@ describe("renderSeat", () => {
     { state: "all-in", index: 3, game: allIn, status: "올인" },
     { state: "sitting out", index: 5, game: table, status: "자리 비움" },
   ])("$state at a six-seat table", ({ state, index, game, status }) => {
-    /** Checks the same four fixed rows from either player's perspective. */
+    /** Checks the four rows shared by the viewer and opponents. */
     function expectSeatLayout(viewerId: string) {
       const view = projectTableView(game, viewerId);
       const transition = describeTableTransition(projectTableView(table, viewerId), view, normal);
@@ -57,7 +57,6 @@ describe("renderSeat", () => {
 
       expect(info.matches(".holdem-seat-info.flex-col.w-full")).toBe(true);
       expect(info.classList).not.toContain("flex-wrap");
-      expect(info.children).toHaveLength(4);
       const [heading, stack, action, meta] = info.children;
       expect(heading.matches(".holdem-seat-heading.flex-nowrap")).toBe(true);
       expect(stack.classList).toContain("holdem-stack");
@@ -94,10 +93,12 @@ describe("renderSeat", () => {
     }
 
     it("reserves compact card width and height for the opponent", () => {
-      const { root, cards } = expectSeatLayout("B");
+      const { root, info, cards } = expectSeatLayout("B");
 
+      expect(info.children).toHaveLength(4);
+      expect(info.querySelector(".holdem-seat-hint")).toBeNull();
       expect(root.classList).toContain("gap-1.5");
-      expect(root.classList).toContain("py-2");
+      expect(root.classList).toContain("py-1.5");
       expect(cards.classList).toContain("h-[3.15rem]");
       expect(cards.classList).toContain("w-19.5");
       expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
@@ -116,12 +117,76 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("py-2");
       expect(root.classList).toContain("max-sm:gap-2.5");
       expect(root.classList).toContain("max-sm:p-2.5");
-      expect(info.classList).toContain("min-h-21.5");
+      expect(info.classList).toContain("min-h-27");
+      expect(info.children).toHaveLength(5);
+      const hintSlot = info.children[4];
+      expect(hintSlot.matches(".holdem-seat-hint.flex-nowrap.whitespace-nowrap")).toBe(true);
+      expect(hintSlot.classList).toContain("h-5");
+      expect(hintSlot.classList).toContain("max-sm:h-4.5");
+      expect(hintSlot.childElementCount).toBe(0);
       expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
       expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");
       expect(cards.classList).toContain("max-sm:w-30");
       expect(cards.classList).toContain("max-sm:h-[calc(3.625rem*7/5)]");
     });
+  });
+
+  it("ignores viewer hints even when the opponent's matching cards are revealed", () => {
+    const allIn = applyAction(match, { type: "all-in" });
+    const view = projectTableView(applyAction(allIn, { type: "call" }), "A");
+    const transition = describeTableTransition(null, view, normal);
+    const root = renderSeat(view.seats[1], view, labels, new Set(), transition, {
+      handBadge: "Pair",
+      hintedCards: new Set(["2s", "3s"]),
+    });
+
+    expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(4);
+    expect(root.querySelectorAll(".holdem-card--compact:not(.holdem-card--back)")).toHaveLength(2);
+    expect(
+      root.querySelector(".holdem-seat-hint, .holdem-hand-badge, .holdem-card--hinted"),
+    ).toBeNull();
+  });
+
+  it("shows a made hand badge and highlights only the matching hole card", () => {
+    const transition = describeTableTransition(null, opening, normal);
+    const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
+      handBadge: "Pair",
+      hintedCards: new Set(["2s", "2h"]),
+    });
+
+    expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(5);
+    const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    expect(badge?.textContent).toBe("Pair");
+    expect(badge?.classList).toContain("holdem-hand-badge--made");
+    expect(badge?.classList).toContain("text-caution");
+    expect(badge?.classList).toContain("truncate");
+    const hinted = root.querySelectorAll(".holdem-hole .holdem-card--hinted");
+    expect(hinted).toHaveLength(1);
+    expect(hinted[0].getAttribute("aria-label")).toBe("2 of spades");
+  });
+
+  it("shows a muted badge without a made hand", () => {
+    const transition = describeTableTransition(null, opening, normal);
+    const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
+      handBadge: "High",
+      hintedCards: new Set(),
+    });
+
+    const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    expect(badge?.textContent).toBe("High");
+    expect(badge?.classList).toContain("holdem-hand-badge");
+    expect(badge?.classList).toContain("text-ink-muted");
+    expect(badge?.classList).not.toContain("holdem-hand-badge--made");
+    expect(root.querySelector(".holdem-card--hinted")).toBeNull();
+  });
+
+  it.each(["", null])("keeps the viewer's hint row empty for a %j badge", (handBadge) => {
+    const transition = describeTableTransition(null, opening, normal);
+    const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
+      handBadge,
+    });
+
+    expect(root.querySelector(".holdem-seat-hint")?.childElementCount).toBe(0);
   });
 
   it("staggers three thinking dots and deals two opaque cards to the active opponent", () => {
@@ -175,7 +240,9 @@ describe("renderSeat", () => {
     const allIn = applyAction(match, { type: "all-in" });
     const view = projectTableView(applyAction(allIn, { type: "call" }), "B");
     const transition = describeTableTransition(opening, view, normal);
-    const root = renderSeat(view.seats[1], view, labels, new Set(["2s", "3s"]), transition);
+    const root = renderSeat(view.seats[1], view, labels, new Set(["2s", "3s"]), transition, {
+      hintedCards: new Set(["2s", "3s"]),
+    });
 
     expect(root.classList).toContain("holdem-seat--winner");
     expect(root.classList).toContain("border-positive");
@@ -196,6 +263,7 @@ describe("renderSeat", () => {
     ).toBeNull();
     const cards = root.querySelectorAll<HTMLElement>(".holdem-card--winner");
     expect(cards).toHaveLength(2);
+    expect(root.querySelector(".holdem-card--hinted")).toBeNull();
     for (const card of cards) {
       expect(card.style.getPropertyValue("--settle-delay")).toBe(delay);
       expect(card.classList).not.toContain("holdem-card--compact");

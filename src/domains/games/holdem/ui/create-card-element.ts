@@ -25,6 +25,7 @@ export function createCardElement(
   card: Card | null,
   options: {
     readonly isWinner?: boolean;
+    readonly isHinted?: boolean;
     readonly isCompact?: boolean;
     readonly isDealt?: boolean;
   } = {},
@@ -36,6 +37,7 @@ export function createCardElement(
 
   const isDealt = Boolean(options.isDealt);
   const isWinner = card !== null && Boolean(options.isWinner);
+  const isHinted = card !== null && !isWinner && Boolean(options.isHinted);
   if (isDealt) {
     face.classList.add("holdem-card--dealt");
   }
@@ -81,6 +83,12 @@ export function createCardElement(
       "-translate-y-[6px]",
       "border-positive",
       "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
+    );
+  } else if (isHinted) {
+    face.classList.add(
+      "holdem-card--hinted",
+      "border-caution",
+      "shadow-[0_0_0_2px_var(--caution),var(--card-shadow)]",
     );
   } else {
     face.classList.add("border-[#14171f]/16", "shadow-card");
