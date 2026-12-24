@@ -97,7 +97,7 @@ describe("renderSeat", () => {
       const { cards } = expectSeatLayout("B");
 
       expect(cards.classList).toContain("h-[3.15rem]");
-      expect(cards.classList).toContain("w-[4.875rem]");
+      expect(cards.classList).toContain("w-19.5");
       expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
       expect(cards.classList).toContain("max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]");
     });
@@ -108,10 +108,10 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("grid");
       expect(root.classList).not.toContain("flex");
       expect(root.classList).toContain("grid-cols-[minmax(0,1fr)_auto]");
-      expect(info.classList).toContain("min-h-[5.375rem]");
+      expect(info.classList).toContain("min-h-21.5");
       expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
       expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");
-      expect(cards.classList).toContain("max-sm:w-[calc(3.625rem*2+0.25rem)]");
+      expect(cards.classList).toContain("max-sm:w-30");
       expect(cards.classList).toContain("max-sm:h-[calc(3.625rem*7/5)]");
     });
   });

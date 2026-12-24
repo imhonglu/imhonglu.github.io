@@ -25,5 +25,5 @@ export const holdemButtons = {
   segment: segmentButton,
   track: "flex flex-wrap items-center gap-0.5 rounded-md bg-panel p-[3px]",
   chipAmount:
-    "inline-flex items-center gap-[0.4em] before:m-[2px] before:size-[0.7em] before:flex-none before:rounded-[50%] before:border before:border-dashed before:border-current before:outline before:outline-offset-1 before:outline-current before:content-['']",
+    "inline-flex items-center gap-[0.4em] before:m-[2px] before:size-[0.7em] before:flex-none before:rounded-full before:border before:border-dashed before:border-current before:outline before:outline-offset-1 before:outline-current",
 };

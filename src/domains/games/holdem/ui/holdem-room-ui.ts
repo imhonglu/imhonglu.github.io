@@ -96,7 +96,7 @@ export class HoldemRoomUi {
   );
   readonly #banner = createElement(
     "p",
-    "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-sm border-s-[3px] border-caution bg-caution-surface px-3 py-2 wrap-anywhere text-caution empty:hidden",
+    "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-sm border-s-3 border-caution bg-caution-surface px-3 py-2 wrap-anywhere text-caution empty:hidden",
     "",
     "p2p-live-banner",
   );
@@ -116,7 +116,7 @@ export class HoldemRoomUi {
   readonly #room = createElement("section", roomCard, "", "p2p-room");
   readonly #roomCode = createElement(
     "strong",
-    "holdem-p2p-code text-[clamp(1.5rem,6vw,2rem)] leading-[1.1] tracking-[0.1em]",
+    "holdem-p2p-code text-[clamp(1.5rem,6vw,2rem)] leading-[1.1] tracking-widest",
     "",
     "lobby-room-code",
   );
@@ -127,7 +127,7 @@ export class HoldemRoomUi {
   readonly #status = createElement("p", "holdem-p2p-status text-ink-muted empty:hidden");
   readonly #alert = createElement(
     "p",
-    "holdem-p2p-alert rounded-sm border-s-[3px] border-danger bg-danger-surface p-3 leading-[1.5] font-semibold text-danger empty:hidden",
+    "holdem-p2p-alert rounded-sm border-s-3 border-danger bg-danger-surface p-3 leading-normal font-semibold text-danger empty:hidden",
   );
   readonly #create: HTMLButtonElement;
   readonly #join: HTMLButtonElement;
@@ -212,7 +212,7 @@ export class HoldemRoomUi {
       joinRow,
       createElement(
         "p",
-        "holdem-p2p-notice rounded-sm bg-panel p-3 text-[0.8125rem] leading-[1.5] text-ink-muted",
+        "holdem-p2p-notice rounded-sm bg-panel p-3 text-[0.8125rem] leading-normal text-ink-muted",
         labels.trustNotice,
       ),
     );

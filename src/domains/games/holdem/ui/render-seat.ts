@@ -22,10 +22,10 @@ const viewerSeat = [
 ].join(" ");
 // Reserve the 5:7 card sizes from createCardElement even when the seat sits out.
 const opponentCards =
-  "h-[3.15rem] w-[4.875rem] max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
+  "h-[3.15rem] w-19.5 max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
 const viewerCards = [
   "h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)] w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]",
-  "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-[calc(3.625rem*2+0.25rem)]",
+  "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-30",
 ].join(" ");
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
@@ -146,7 +146,7 @@ export function renderSeat(
     root.classList.add("holdem-seat--acted");
     const calloutStyle =
       latestAction.action.type === "all-in"
-        ? "holdem-callout--allin scale-[1.06] border border-danger bg-danger font-extrabold text-canvas ring-1 ring-danger"
+        ? "holdem-callout--allin scale-106 border border-danger bg-danger font-extrabold text-canvas ring-1 ring-danger"
         : "bg-ink font-bold text-canvas";
     actionSlot.append(
       createElement(
@@ -197,7 +197,7 @@ export function renderSeat(
     "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-y-0.5",
   );
   // The four mobile rows total 80px, just below the viewer's 81.2px cards.
-  info.classList.toggle("min-h-[5.375rem]", !isOpponent);
+  info.classList.toggle("min-h-21.5", !isOpponent);
   info.append(heading, stack, actionSlot, metaSlot);
   root.append(info, cards);
   return root;

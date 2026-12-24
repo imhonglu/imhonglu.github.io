@@ -17,7 +17,7 @@ const compactCard =
 const fullCard = [
   "w-full text-[clamp(1.125rem,5vw,1.875rem)]",
   "in-[.holdem-player]:w-[clamp(3.125rem,5vw,4.5rem)] in-[.holdem-player]:text-[clamp(1.25rem,2.25vw,1.875rem)]",
-  "max-sm:in-[.holdem-player]:w-14.5 max-sm:in-[.holdem-player]:text-[1.5rem]",
+  "max-sm:in-[.holdem-player]:w-14.5 max-sm:in-[.holdem-player]:text-2xl",
 ].join(" ");
 
 /** Creates a face or an opaque back without exposing hidden card details. */
@@ -60,7 +60,7 @@ export function createCardElement(
   if (card === null) {
     face.classList.add(
       "holdem-card--back",
-      "border-[#fff]",
+      "border-white",
       "dark:border-[#f4f5f7]",
       "[--card-back:#22252d]",
       "dark:[--card-back:#2c303a]",
@@ -75,7 +75,7 @@ export function createCardElement(
   const rank = formatCardCode(card).slice(0, -1);
   face.textContent = rank;
   face.setAttribute("aria-label", `${rank} of ${card.suit}`);
-  face.classList.add("bg-[#fff]", "dark:bg-[#f4f5f7]");
+  face.classList.add("bg-white", "dark:bg-[#f4f5f7]");
   if (isWinner) {
     face.classList.add(
       "-translate-y-[6px]",

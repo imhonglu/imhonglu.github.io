@@ -268,7 +268,7 @@ export class HoldemTableUi {
   );
   readonly #street = createElement(
     "strong",
-    "holdem-street text-xs/[1.4] tracking-[0.1em] text-ink-muted uppercase motion-safe:[&.holdem-street--changed]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]",
+    "holdem-street text-xs/[1.4] tracking-widest text-ink-muted uppercase motion-safe:[&.holdem-street--changed]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]",
     "",
     "street",
   );
@@ -288,7 +288,7 @@ export class HoldemTableUi {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-[2.375rem] w-full max-w-100 rounded-lg border border-line bg-elevated px-4 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-9.5 w-full max-w-100 rounded-lg border border-line bg-elevated px-4 py-2 text-[0.9375rem] font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
   readonly #player = createElement("div", "holdem-player empty:hidden");
   readonly #controls = createElement(
@@ -297,11 +297,11 @@ export class HoldemTableUi {
   );
   readonly #history = createElement(
     "ol",
-    "holdem-history mt-1.5 grid h-[6.25rem] content-start gap-0.5 overflow-hidden text-[0.8125rem]/[1.4]",
+    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-hidden text-[0.8125rem]/[1.4]",
   );
   readonly #overlay = createElement(
     "div",
-    "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-lg bg-ink/35 p-3 backdrop-blur-[4px] empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
+    "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-lg bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
     "",
     "overlay",
   );
