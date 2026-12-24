@@ -4,13 +4,23 @@ import { createElement } from "./create-element.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
-/** Controls for one turn and the buttons its keyboard shortcuts can activate. */
+/** 현재 차례의 액션 영역과 단축키로 누를 수 있는 버튼입니다. */
 export interface RenderedActions {
   readonly element: HTMLElement;
   readonly shortcuts: Partial<Record<"f" | "c" | "r", HTMLButtonElement>>;
 }
 
-/** Renders legal decisions and binds their listeners to the current turn's signal. */
+/** 액션 버튼에 용어 설명을 연결하고 클릭은 액션 실행에만 사용합니다. */
+function attachActionTerm(control: HTMLButtonElement, type: PlayerAction["type"]) {
+  control.dataset.term = `action:${type}`;
+  control.dataset.termMode = "hover";
+  control.dataset.termDelay = "action";
+}
+
+/** 현재 차례에 가능한 액션과 베팅 금액 조절 도구를 반환합니다.
+ *
+ * @param signal - 차례가 끝날 때 호출자가 중단하면 버튼과 슬라이더의 이벤트 리스너가 해제됩니다.
+ */
 export function renderActions(
   view: SeatTableView,
   legal: LegalActions,
@@ -31,35 +41,39 @@ export function renderActions(
     const control = createElement("button", `holdem-${name} ${classes}`, label, name);
     control.type = "button";
     control.addEventListener("click", onClick, { signal });
+
     return control;
   }
 
-  /** Keeps the visual shortcut separate from the button's text and accessible name. */
+  /** 단축키 표시는 버튼의 접근 가능한 이름에서 제외하고, 갱신할 수 있는 레이블을 반환합니다. */
   function addAction(
     key: keyof RenderedActions["shortcuts"],
-    name: string,
+    type: PlayerAction["type"],
     label: string,
     classes: string,
     onClick: () => void,
   ) {
+    const name = type === "raise" ? "action-bet" : `action-${type}`;
     const control = button(name, "", classes, onClick);
+    attachActionTerm(control, type);
     const caption = createElement("span", "holdem-action-label", label);
     const keycap = createElement(
       "kbd",
       "holdem-keycap ms-1.5 inline-flex items-center rounded-xs border border-current/30 px-1 py-0.5 font-mono text-xs leading-none opacity-75 max-sm:hidden sm:after:content-[attr(data-shortcut)]",
     );
     keycap.dataset.shortcut = key.toUpperCase();
-    // Keep the translucent keycap legible on the muted fold button.
+    // 폴드 버튼은 글자색이 옅어 반투명 단축키의 명도 대비가 낮습니다.
     keycap.classList.toggle("text-ink", key === "f");
     keycap.setAttribute("aria-hidden", "true");
     control.append(caption, keycap);
     shortcuts[key] = control;
     row.append(control);
+
     return caption;
   }
 
   if (canFold) {
-    addAction("f", "action-fold", labels.actions.fold, holdemButtons.ghost, () =>
+    addAction("f", "fold", labels.actions.fold, holdemButtons.ghost, () =>
       onAction({ type: "fold" }),
     );
   }
@@ -67,7 +81,7 @@ export function renderActions(
   if (canCheck || callAmount > 0) {
     const type = canCheck ? "check" : "call";
     const label = canCheck ? labels.actions.check : `${labels.actions.call} ${callAmount}`;
-    addAction("c", `action-${type}`, label, holdemButtons.checkOrCall, () => onAction({ type }));
+    addAction("c", type, label, holdemButtons.checkOrCall, () => onAction({ type }));
   }
 
   if (canBet || canRaise) {
@@ -93,7 +107,7 @@ export function renderActions(
         : null;
     const submitLabel = addAction(
       "r",
-      "action-bet",
+      type,
       "",
       `${holdemButtons.action} border border-ink bg-ink font-semibold text-canvas`,
       () => onAction({ type, amount: slider.valueAsNumber }),
@@ -101,6 +115,7 @@ export function renderActions(
     const update = () => {
       const total = slider.valueAsNumber;
       submitLabel.textContent = `${title} ${total}`;
+
       if (delta) {
         delta.textContent = `${labels.addChipsPrefix}${total - streetBet}${labels.addChipsSuffix}`;
         slider.title = `${submitLabel.textContent} (${delta.textContent})`;
@@ -115,15 +130,18 @@ export function renderActions(
       "holdem-sizing flex flex-nowrap items-center gap-2 max-sm:gap-1.5",
     );
     sizing.append(slider);
+
     if (delta) {
       sizing.append(delta);
     }
+
     const potAfterCall = view.pot + callAmount;
     const presets: readonly [string, string, number][] = [
       ["half", labels.halfPot, view.currentBet + Math.round(potAfterCall / 2)],
       ["pot", labels.pot, view.currentBet + potAfterCall],
       ["max", labels.max, maxBetTo],
     ];
+
     for (const [key, label, amount] of presets) {
       sizing.append(
         button(
@@ -138,20 +156,22 @@ export function renderActions(
         ),
       );
     }
+
     element.append(sizing);
   }
 
   if (canAllIn) {
-    row.append(
-      button(
-        "action-allin",
-        labels.actions["all-in"],
-        `${holdemButtons.action} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
-        () => onAction({ type: "all-in" }),
-      ),
+    const allIn = button(
+      "action-allin",
+      labels.actions["all-in"],
+      `${holdemButtons.action} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
+      () => onAction({ type: "all-in" }),
     );
+    attachActionTerm(allIn, "all-in");
+    row.append(allIn);
   }
 
   element.append(row);
+
   return { element, shortcuts };
 }

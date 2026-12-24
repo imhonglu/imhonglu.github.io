@@ -30,23 +30,52 @@ function expectSeatLabel(element: Element | null, leading: "leading-none" | "lea
   expect(element?.classList).not.toContain("font-[750]");
 }
 
+/** 용어 설명이 처음에는 닫혀 있고 모바일에서 배지 바깥까지 누를 수 있는지 확인합니다. */
+function expectTermButton(badge: Element) {
+  expect(badge.matches('button[type="button"]')).toBe(true);
+  expect(badge.getAttribute("aria-expanded")).toBe("false");
+  expect(badge.classList).toContain("relative");
+  expect(badge.classList).toContain("max-sm:after:absolute");
+  expect(badge.classList).toContain("max-sm:after:-inset-2.5");
+  expect(badge.classList).toContain("max-sm:after:min-h-[44px]");
+  expect(badge.classList).toContain("max-sm:after:min-w-[44px]");
+  expect(badge.classList).toContain("max-sm:after:content-['']");
+  expect(badge.classList).not.toContain("truncate");
+}
+
 describe("renderSeat", () => {
   it.each(["ko", "en"])("labels the compact dealer and blind markers in %s", (locale) => {
     const copy = getHoldemLabels(locale);
     const transition = describeTableTransition(null, opening, normal);
+    const titles = [copy.dealerTitle, copy.smallBlindTitle, copy.bigBlindTitle];
     const markers = opening.seats.flatMap((seat) => {
       const root = renderSeat(seat, opening, copy, new Set(), transition);
+
       return Array.from(
         root.querySelectorAll(".holdem-seat-heading :is(.holdem-dealer, .holdem-blind)"),
       );
     });
 
     expect(markers.map((marker) => marker.textContent)).toEqual(["D", "SB", "BB"]);
-    const titles = [copy.dealerTitle, copy.smallBlindTitle, copy.bigBlindTitle];
-    expect(markers.map((marker) => marker.getAttribute("title"))).toEqual(titles);
+    expect(markers.map((marker) => marker.getAttribute("data-term"))).toEqual([
+      "table:dealer",
+      "table:small-blind",
+      "table:big-blind",
+    ]);
+    expect(markers.map((marker) => marker.getAttribute("data-focus-key"))).toEqual([
+      "seat:A:table:dealer",
+      "seat:A:table:small-blind",
+      "seat:B:table:big-blind",
+    ]);
     expect(markers.map((marker) => marker.getAttribute("aria-label"))).toEqual(titles);
+
     for (const marker of markers) {
+      expectTermButton(marker);
+      expect(marker.hasAttribute("title")).toBe(false);
+      expect(marker.hasAttribute("role")).toBe(false);
       expectSeatLabel(marker, "leading-none");
+      expect(marker.classList).toContain("cursor-help");
+      expect(marker.classList).toContain("size-5.5");
       expect(marker.classList).toContain("font-bold");
       expect(marker.classList).not.toContain("font-extrabold");
       expect(marker.classList).toContain("max-sm:size-5");
@@ -104,7 +133,7 @@ describe("renderSeat", () => {
     { state: "all-in", index: 3, game: allIn, status: "올인" },
     { state: "eliminated", index: 5, game: table, status: "탈락" },
   ])("$state at a six-seat table", ({ state, index, game, status }) => {
-    /** Checks the four rows shared by the viewer and opponents. */
+    /** 내 좌석과 상대 좌석에서 이름, 칩, 액션, 상태를 표시할 공간을 확인합니다. */
     function expectSeatLayout(viewerId: string) {
       const view = projectTableView(game, viewerId);
       const transition = describeTableTransition(projectTableView(table, viewerId), view, normal);
@@ -116,14 +145,15 @@ describe("renderSeat", () => {
         transition,
       );
       const [info, cards] = root.children;
+      const [heading, stack, action, meta] = info.children;
 
       expect(info.matches(".holdem-seat-info.flex-col.w-full")).toBe(true);
       expect(info.classList).not.toContain("flex-wrap");
-      const [heading, stack, action, meta] = info.children;
       expect(heading.matches(".holdem-seat-heading.flex-nowrap")).toBe(true);
       expect(stack.classList).toContain("holdem-stack");
       expect(action.matches(".holdem-seat-action.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(meta.matches(".holdem-seat-meta.flex-nowrap.whitespace-nowrap")).toBe(true);
+
       for (const [row, height, mobileHeight] of [
         [heading, "h-5.5", "h-5"],
         [stack, "h-5", "h-4.5"],
@@ -136,6 +166,7 @@ describe("renderSeat", () => {
 
       const isThinking = state === "active" && viewerId !== view.seats[index].id;
       const isAllIn = state === "all-in";
+
       expect(action.children).toHaveLength(isThinking || isAllIn ? 1 : 0);
       expect(action.querySelector(".holdem-thinking")?.textContent).toBe(
         isThinking ? "고민 중" : undefined,
@@ -151,6 +182,7 @@ describe("renderSeat", () => {
       expect(root.querySelector(".holdem-winnings")).toBeNull();
       expect(cards.classList).toContain("holdem-hole");
       expect(cards.children).toHaveLength(state === "eliminated" ? 0 : 2);
+
       return { root, info, cards };
     }
 
@@ -169,6 +201,7 @@ describe("renderSeat", () => {
 
     it("keeps the viewer's two-column grid and reserves both cards", () => {
       const { root, info, cards } = expectSeatLayout(game.seats[index].id);
+      const hintSlot = info.children[4];
 
       expect(root.classList).toContain("grid");
       expect(root.classList).not.toContain("flex");
@@ -181,7 +214,6 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("max-sm:p-2.5");
       expect(info.classList).toContain("min-h-27");
       expect(info.children).toHaveLength(5);
-      const hintSlot = info.children[4];
       expect(hintSlot.matches(".holdem-seat-hint.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(hintSlot.classList).toContain("h-5");
       expect(hintSlot.classList).toContain("max-sm:h-4.5");
@@ -209,21 +241,48 @@ describe("renderSeat", () => {
     ).toBeNull();
   });
 
-  it("shows a made hand badge and highlights only the matching hole card", () => {
+  it("links the viewer's made hand badge to its glossary term", () => {
+    const transition = describeTableTransition(null, opening, normal);
+    const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
+      handBadge: "Pair",
+      handTermKey: "category:one-pair",
+      hintedCards: new Set(["2s", "2h"]),
+    });
+
+    const badge = root.querySelector(".holdem-seat-hint > .holdem-hand-badge");
+
+    expect.assert(badge instanceof HTMLButtonElement);
+    expectTermButton(badge);
+    expect(badge.dataset.term).toBe("category:one-pair");
+    expect(badge.dataset.focusKey).toBe("viewer:hand-badge");
+    expect(badge.dataset.testid).toBe("holdem-hand-badge");
+    expect(badge.textContent).toBe("Pair");
+    expect(badge.querySelector(".truncate")?.textContent).toBe("Pair");
+    expect(badge.classList).toContain("holdem-hand-badge--made");
+    expect(badge.classList).toContain("decoration-dotted");
+    expectSeatLabel(badge, "leading-none");
+  });
+
+  it("keeps the badge as a span without a term and highlights only the matching card", () => {
     const transition = describeTableTransition(null, opening, normal);
     const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
       handBadge: "Pair",
       hintedCards: new Set(["2s", "2h"]),
     });
 
-    expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(5);
     const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    const hinted = root.querySelectorAll(".holdem-hole .holdem-card--hinted");
+
+    expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(5);
     expectSeatLabel(badge, "leading-none");
+    expect(badge?.hasAttribute("data-term")).toBe(false);
+    expect(badge?.hasAttribute("data-focus-key")).toBe(false);
+    expect(badge?.hasAttribute("aria-expanded")).toBe(false);
+    expect(badge?.classList).not.toContain("max-sm:after:content-['']");
     expect(badge?.textContent).toBe("Pair");
     expect(badge?.classList).toContain("holdem-hand-badge--made");
     expect(badge?.classList).toContain("text-caution");
     expect(badge?.classList).toContain("truncate");
-    const hinted = root.querySelectorAll(".holdem-hole .holdem-card--hinted");
     expect(hinted).toHaveLength(1);
     expect(hinted[0].getAttribute("aria-label")).toBe("2 of spades");
   });
@@ -232,10 +291,12 @@ describe("renderSeat", () => {
     const transition = describeTableTransition(null, opening, normal);
     const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
       handBadge: "High",
+      handTermKey: null,
       hintedCards: new Set(),
     });
 
     const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+
     expectSeatLabel(badge, "leading-none");
     expect(badge?.textContent).toBe("High");
     expect(badge?.classList).toContain("holdem-hand-badge");
@@ -270,11 +331,13 @@ describe("renderSeat", () => {
     );
     const dots = root.querySelectorAll('.holdem-thinking span[aria-hidden="true"]');
     expect(dots).toHaveLength(3);
+
     for (const dot of dots) {
       expect(dot.classList).toContain(
         "motion-safe:animate-[holdem-think-dot_1.2s_ease-in-out_infinite]",
       );
     }
+
     expect(dots[0].className).not.toContain("animation-delay");
     expect(dots[1].classList).toContain("[animation-delay:160ms]");
     expect(dots[2].classList).toContain("[animation-delay:320ms]");
@@ -286,6 +349,7 @@ describe("renderSeat", () => {
       "0ms",
       "80ms",
     ]);
+
     for (const back of backs) {
       expect(back.classList).toContain("holdem-card--compact");
       expect(back.classList).toContain("holdem-card--dealt");
@@ -330,6 +394,7 @@ describe("renderSeat", () => {
     const cards = root.querySelectorAll<HTMLElement>(".holdem-card--winner");
     expect(cards).toHaveLength(2);
     expect(root.querySelector(".holdem-card--hinted")).toBeNull();
+
     for (const card of cards) {
       expect(card.style.getPropertyValue("--settle-delay")).toBe(delay);
       expect(card.classList).not.toContain("holdem-card--compact");

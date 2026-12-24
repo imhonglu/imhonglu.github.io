@@ -1,5 +1,7 @@
 // cspell:words allin haspopup prefs
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
+import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
+import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
 import {
   DEFAULT_HOLDEM_SPEED,
   HOLDEM_PACING_PROFILES,
@@ -14,16 +16,20 @@ import type {
   PlayerAction,
   PublicSeatView,
   SeatTableView,
+  Street,
 } from "../types/game.ts";
 import type { HandHint } from "../types/hand-hint.ts";
+import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
 import { describeTableTransition, type TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatDecisionText } from "./format-decision-text.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
+import { getHandTermKey } from "./get-hand-term-key.ts";
 import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { HoldemTermTooltip, type HoldemTooltipContent } from "./holdem-term-tooltip.ts";
 import { renderActions, type RenderedActions } from "./render-actions.ts";
 import { renderDeckTracker } from "./render-deck-tracker.ts";
 import { renderRulesGuide } from "./render-rules-guide.ts";
@@ -31,31 +37,31 @@ import { renderSeat } from "./render-seat.ts";
 
 import "./holdem.css";
 
-/** Decisions sent to the controller that owns the match. */
+/** 매치 컨트롤러에 플레이어의 선택과 설정 변경을 알리는 콜백입니다. */
 export interface HoldemTableUiCallbacks {
-  /** Submits a decision for the active seat. */
+  /** 현재 차례인 플레이어의 액션을 제출합니다. */
   readonly onAction: (action: PlayerAction) => void;
-  /** Requests the next hand after settlement. */
+  /** 정산이 끝난 뒤 다음 핸드를 요청합니다. */
   readonly onNextHand: () => void;
-  /** Starts a fresh match with the current seat count. */
+  /** 현재 인원으로 새 매치를 시작합니다. */
   readonly onNewMatch: () => void;
-  /** Requests a replay after elimination or match end. Defaults to onNewMatch. */
+  /** 탈락하거나 매치가 끝난 뒤 재경기를 요청합니다. 생략하면 `onNewMatch`를 호출합니다. */
   readonly onRematch?: () => void;
-  /** Returns a multiplayer host to the lobby after a match. */
+  /** 매치가 끝난 뒤 멀티플레이 방장이 대기실로 돌아갑니다. */
   readonly onReturnToLobby?: () => void;
-  /** Requests a new solo match with the selected number of seats. */
+  /** 선택한 인원으로 새 싱글플레이 매치를 요청합니다. */
   readonly onSeatCountChange?: (seatCount: 2 | 4 | 6) => void;
-  /** Reports a speed selected on the toolbar. */
+  /** 툴바에서 선택한 진행 속도를 알립니다. */
   readonly onSpeedChange?: (speed: HoldemSpeed) => void;
-  /** Reports a mute change made by button or shortcut. */
+  /** 버튼이나 단축키로 바꾼 음소거 상태를 알립니다. */
   readonly onMuteChange?: (muted: boolean) => void;
-  /** Reports a change to the viewer's card highlights and hand badge. */
+  /** 내 카드 강조 표시와 족보 배지의 표시 여부를 알립니다. */
   readonly onHintChange?: (enabled: boolean) => void;
-  /** Reports a change to deck tracker visibility. */
+  /** 덱 트래커의 표시 여부를 알립니다. */
   readonly onTrackerChange?: (visible: boolean) => void;
 }
 
-/** Initial table preferences, playback and controller callbacks. */
+/** 테이블의 초기 설정, 효과음 재생기, 컨트롤러 콜백을 지정합니다. */
 export interface HoldemTableUiOptions {
   /** @defaultValue `"en"` */
   readonly locale?: string;
@@ -69,31 +75,31 @@ export interface HoldemTableUiOptions {
   readonly initialHintEnabled?: boolean;
   /** @defaultValue `true` */
   readonly initialTrackerVisible?: boolean;
-  /** The caller owns an injected player. Otherwise the table creates and disposes its own. */
+  /** 직접 전달한 재생기는 호출자가 정리합니다. 생략하면 테이블이 재생기를 생성하고 정리합니다. */
   readonly sound?: HoldemSoundPlayer;
-  /** Receives the viewer's decisions and preference changes. */
+  /** 플레이어의 선택과 설정 변경을 전달받습니다. */
   readonly callbacks: HoldemTableUiCallbacks;
 }
 
-/** Permissions and status supplied by the controller for the current view. */
+/** 현재 화면에서 허용할 동작과 표시할 상태 메시지를 지정합니다. */
 export interface HoldemTableRenderOptions {
   /** @defaultValue `true` */
   readonly canAdvanceHand?: boolean;
   /** @defaultValue `true` */
   readonly canStartNewMatch?: boolean;
-  /** @defaultValue The value of canStartNewMatch. */
+  /** @defaultValue `canStartNewMatch`의 값 */
   readonly canRematch?: boolean;
   /** @defaultValue `false` */
   readonly canReturnToLobby?: boolean;
-  /** Overrides the dock's waiting message when no player is acting. */
+  /** 차례를 기다리는 동안 하단에 표시할 안내 문구입니다. */
   readonly waitingMessage?: string | null;
-  /** @defaultValue The status derived from the current table view. */
+  /** @defaultValue 현재 테이블 상태에 따른 안내 문구 */
   readonly statusMessage?: string | null;
   /** @defaultValue `true` */
   readonly showSoloControls?: boolean;
-  /** Treats this render as a fresh hand even when hand metadata matches the previous view. */
+  /** 핸드 정보가 이전과 같아도 새 핸드로 간주합니다. */
   readonly forceNewHand?: boolean;
-  /** Updates the displayed view without replaying transition animations or audio cues. */
+  /** 전환 애니메이션과 효과음을 재생하지 않고 화면을 갱신합니다. */
   readonly suppressTransition?: boolean;
 }
 
@@ -116,7 +122,15 @@ const emptySet: ReadonlySet<string> = new Set();
 
 const compactRow = "flex flex-wrap items-center gap-2 max-sm:gap-1.5";
 const toolbarBadge = "rounded-pill bg-panel px-2 py-[0.35rem]";
-const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink`;
+const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas`;
+const termStyle =
+  "cursor-help underline decoration-ink-muted/60 decoration-dotted underline-offset-[2px]";
+const termTarget =
+  "relative max-sm:after:absolute max-sm:after:-inset-y-2.5 max-sm:after:-inset-x-1 max-sm:after:content-[''] max-sm:min-h-6 max-sm:min-w-9";
+const streetStep = `${termTarget} cursor-help rounded-pill py-1 max-sm:px-1`;
+const activeStreet = `holdem-street ${streetStep} bg-ink px-2 font-semibold text-canvas motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
+// 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
+const inactiveStreet = `${streetStep} mx-0.5 px-1.5 font-medium underline decoration-dotted underline-offset-[2px] before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)] max-sm:mx-0`;
 const panelFrame = "rounded-lg border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
@@ -127,7 +141,43 @@ function toolbarDivider() {
     "holdem-toolbar-divider h-5 w-px shrink-0 bg-line max-sm:hidden",
   );
   divider.setAttribute("aria-hidden", "true");
+
   return divider;
+}
+
+/** 상속받은 속성을 제외하고 용어 사전에 직접 등록된 키만 허용합니다. */
+function hasOwnKey<T extends object>(record: T, key: string): key is keyof T & string {
+  return Object.hasOwn(record, key);
+}
+
+/** 설명을 열고 닫을 수 있는 용어 버튼을 만듭니다. */
+function termButton(key: HoldemTermKey, classes: string, text = "", testId?: string) {
+  const trigger = createElement("button", classes, text, testId);
+  trigger.type = "button";
+  trigger.dataset.term = key;
+  trigger.setAttribute("aria-expanded", "false");
+
+  return trigger;
+}
+
+/** 좌석과 트래커에 같은 용어가 있어도 포커스가 원래 위치로 돌아가게 합니다. */
+function assignTermFocusKeys(container: HTMLElement, scope: "seat" | "tracker") {
+  const triggers = container.querySelectorAll<HTMLElement>(
+    "button[data-term]:not([data-focus-key])",
+  );
+
+  for (const trigger of triggers) {
+    const term = trigger.dataset.term;
+    const draw = trigger.closest(".holdem-tracker-draw");
+    const category = draw?.querySelector<HTMLElement>(".holdem-tracker-category")?.dataset.term;
+
+    if (category) {
+      trigger.dataset.focusKey =
+        term === category ? `draw:${category}` : `draw:${category}:${term}`;
+    } else {
+      trigger.dataset.focusKey = `${scope}:${term}`;
+    }
+  }
 }
 
 function button(
@@ -140,6 +190,7 @@ function button(
   const control = createElement("button", `holdem-${name} ${classes}`, label, name);
   control.type = "button";
   control.addEventListener("click", onClick, { signal });
+
   return control;
 }
 
@@ -163,19 +214,21 @@ function soundIcon(muted: boolean) {
   path.setAttribute("stroke-linecap", "round");
   svg.append(path);
   icon.append(svg);
+
   return icon;
 }
 
-/** Restarts a CSS animation even when consecutive turns trigger the same effect. */
+/** 같은 효과가 연달아 발생해도 매번 애니메이션을 처음부터 재생합니다. */
 function animate(node: HTMLElement, name: string, isActive: boolean) {
   if (isActive && node.classList.contains(name)) {
     node.classList.remove(name);
     node.getBoundingClientRect();
   }
+
   node.classList.toggle(name, isActive);
 }
 
-/** Keeps the winner names and revealed categories consistent across the table and dock. */
+/** 테이블과 하단 요약에 공통으로 표시할 승자 이름, 공개된 족보와 수령액을 반환합니다. */
 function describeWinners(
   seats: readonly PublicSeatView[],
   result: HandResult,
@@ -186,29 +239,34 @@ function describeWinners(
     .map(({ id, name }) => {
       const hand = result.showdowns.find(({ seatId }) => seatId === id)?.hand;
       const description = hand ? `${name} (${labels.categories[hand.category]})` : name;
+
       return { description, payout: result.payouts[id] };
     });
 }
 
-/** Distinguishes tied pots from separate wins in a multi-pot showdown. */
+/** 같은 팟을 여러 명이 나눠 가진 경우와 각 팟의 승자가 다른 경우를 구분합니다. */
 function tableStatus(view: SeatTableView, labels: HoldemLabels) {
   const { result, matchWinnerId, actingSeatId, seats } = view;
+
   if (result) {
     const split = result.potBreakdown.some(({ winners }) => winners.length > 1);
     const summaries = describeWinners(seats, result, labels).map(({ description }) => description);
     const title = split ? labels.splitPot : labels.winner;
     const end = matchWinnerId === null ? "" : `${labels.matchOver} / `;
+
     return `${end}${title} - ${summaries.join(", ")}`;
   }
 
   const actor = seats.find(({ id }) => id === actingSeatId);
+
   if (actor === undefined) {
     return "";
   }
+
   return actor.id === view.viewerSeatId ? labels.yourTurn : `${labels.toAct} - ${actor.name}`;
 }
 
-/** Schedules sounds from the same reveal times used by the rendered cards. */
+/** 카드 공개 시점에 맞춰 효과음을 재생합니다. */
 function playTransition(
   sound: HoldemSoundPlayer,
   transition: TableTransition,
@@ -218,6 +276,7 @@ function playTransition(
     sound.playShuffle();
     sound.playDeal(2, cardStaggerMs, 120);
   }
+
   switch (transition.latestAction?.action.type) {
     case "check":
       sound.playCheck();
@@ -236,9 +295,11 @@ function playTransition(
       sound.playChips("all-in");
       break;
   }
+
   for (const { delayMs } of transition.dealtBoardCards) {
     sound.playDeal(1, 0, delayMs);
   }
+
   if (transition.isSettledNow) {
     sound.playShowdown(transition.isViewerWinner, transition.settlementDelayMs);
   } else if (transition.isViewerTurnStart) {
@@ -253,7 +314,7 @@ function isInputField(target: EventTarget | null) {
   );
 }
 
-/** Leaves keyboard input to the focused control or toolbar extension. */
+/** 키 입력을 직접 처리하는 컨트롤과 툴바 확장 영역을 구분합니다. */
 function ownsKeyboard(target: EventTarget | null) {
   return (
     isInputField(target) ||
@@ -261,7 +322,7 @@ function ownsKeyboard(target: EventTarget | null) {
   );
 }
 
-/** Displays a projected table and keeps controller slots mounted between turns. */
+/** 플레이어에게 공개된 테이블을 표시하고 차례가 바뀌어도 모드별 컨트롤과 대기실을 유지합니다. */
 export class HoldemTableUi {
   readonly #lifetime = new AbortController();
   #turn = new AbortController();
@@ -314,9 +375,10 @@ export class HoldemTableUi {
   readonly #hintToggle: HTMLButtonElement;
   readonly #trackerToggle: HTMLButtonElement;
   readonly #preferenceShortcuts: ReadonlyMap<string, HTMLButtonElement>;
-  readonly #badges = createElement(
-    "div",
-    `holdem-badges ${hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted max-sm:mx-auto max-sm:text-xs/[1.4]`,
+  readonly #hand = createElement("span", `holdem-hand ${toolbarBadge}`);
+  readonly #blinds = termButton(
+    "table:blinds",
+    `holdem-blinds ${toolbarBadge} ${termStyle} ${termTarget}`,
   );
   readonly #extra = createElement(
     "div",
@@ -324,6 +386,8 @@ export class HoldemTableUi {
     "",
     "toolbar-extra",
   );
+  readonly #main: HTMLElement;
+  readonly #rail: HTMLElement;
   readonly #table = createElement(
     "div",
     [
@@ -337,21 +401,16 @@ export class HoldemTableUi {
     "div",
     "holdem-opponents flex flex-wrap justify-center gap-2.5 max-sm:gap-1.5",
   );
-  readonly #street = createElement(
-    "strong",
-    "holdem-street text-xs/[1.4] tracking-widest text-ink-muted uppercase motion-safe:[&.holdem-street--changed]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]",
-    "",
-    "street",
-  );
-  readonly #pot = createElement(
-    "strong",
-    `holdem-pot ${holdemButtons.chipAmount} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+  readonly #streetSteps;
+  readonly #pot = termButton(
+    "table:pot",
+    `holdem-pot ${holdemButtons.chipAmount} ${termStyle} ${termTarget} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );
   readonly #pots = createElement(
     "div",
-    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center gap-1.5 overflow-x-auto",
+    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center-safe gap-1.5 overflow-x-auto max-sm:gap-2 max-sm:px-1 max-sm:has-[button]:mt-1.5 max-sm:has-[button]:h-11",
   );
   readonly #board = createElement(
     "div",
@@ -391,8 +450,9 @@ export class HoldemTableUi {
     "",
     "dialog-backdrop",
   );
+  readonly #termTooltip: HoldemTermTooltip;
 
-  /** Mounts the table and registers shortcuts until disposal. */
+  /** 테이블을 화면에 연결하고 `dispose`를 호출할 때까지 단축키를 활성화합니다. */
   constructor(container: HTMLElement, options: HoldemTableUiOptions) {
     const { callbacks, initialMuted = false } = options;
     this.#callbacks = callbacks;
@@ -429,6 +489,7 @@ export class HoldemTableUi {
       choice.setAttribute("aria-pressed", String(count === (options.initialSeatCount ?? 2)));
       choice.disabled = callbacks.onSeatCountChange === undefined;
       this.#picker.append(choice);
+
       return { count, choice };
     });
     this.#restart = button(
@@ -456,6 +517,7 @@ export class HoldemTableUi {
         holdemButtons.segment,
       );
       this.#speedPicker.append(choice);
+
       return { speed, choice };
     });
     this.setSpeed(this.#speed);
@@ -468,9 +530,11 @@ export class HoldemTableUi {
           this.#soundToggle.getAttribute("aria-pressed") === "false";
         const muted = isMuted === false;
         this.setMuted(muted);
+
         if (muted === false) {
           this.#playClick();
         }
+
         callbacks.onMuteChange?.(muted);
       },
       signal,
@@ -529,17 +593,22 @@ export class HoldemTableUi {
       this.#speedPicker,
       this.#soundToggle,
     );
+    const badges = createElement(
+      "div",
+      `holdem-badges ${hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted max-sm:mx-auto max-sm:text-xs/[1.4]`,
+    );
+    badges.append(this.#hand, this.#blinds);
     toolbar.append(
       this.#picker,
       this.#restart,
       this.#matchDivider,
       this.#prefs,
       toolbarDivider(),
-      this.#badges,
+      badges,
       this.#extra,
     );
 
-    // The overlay content sets the stage height while the table stays behind it.
+    // 대기실이 테이블을 덮을 때는 대기실 내용에 맞춰 높이가 늘어나야 합니다.
     const stage = createElement(
       "div",
       [
@@ -549,17 +618,31 @@ export class HoldemTableUi {
       ].join(" "),
     );
     const main = createElement("div", "holdem-main flex min-w-0 flex-col gap-2.5 max-sm:gap-2");
+    this.#main = main;
     const center = createElement(
       "div",
       "holdem-center grid w-full grid-cols-1 justify-items-center gap-1 self-center",
     );
     const summary = createElement("div", "flex items-center gap-3 max-lg:contents");
-    summary.append(this.#street, this.#pot);
+    const streets = createElement(
+      "div",
+      "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-pill border border-line bg-panel px-1 py-0.5 text-xs leading-none whitespace-nowrap max-sm:gap-2",
+    );
+    streets.setAttribute("role", "group");
+    streets.setAttribute("aria-label", labels.streetProgress);
+    this.#streetSteps = HOLDEM_STREETS.map((street) => {
+      const step = termButton(`street:${street}`, inactiveStreet, labels.streets[street]);
+      step.setAttribute("aria-label", labels.streets[street]);
+      streets.append(step);
+
+      return step;
+    });
+    summary.append(streets, this.#pot);
     this.#status.setAttribute("role", "status");
     center.append(summary, this.#pots, this.#board, this.#status);
     this.#table.append(this.#opponents, center, this.#player);
 
-    // Scroll long messages at the padded edge so focus rings fit around the controls.
+    // 긴 안내 문구를 스크롤할 때도 포커스 링이 잘리지 않도록 안쪽 여백을 둡니다.
     const dock = createElement(
       "div",
       `holdem-action-dock ${panelFrame} ${hideInLobby} shrink-0 overflow-y-auto bg-elevated px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
@@ -571,6 +654,7 @@ export class HoldemTableUi {
       "aside",
       `holdem-rail ${hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
     );
+    this.#rail = rail;
     const log = createElement("div", `holdem-log ${panelFrame} bg-elevated p-3 max-sm:p-2.5`);
     log.append(
       createElement("strong", "holdem-log-title block text-sm leading-snug", labels.log),
@@ -589,24 +673,35 @@ export class HoldemTableUi {
       this.#dialog,
     );
 
+    this.#termTooltip = new HoldemTermTooltip({
+      root: this.#root,
+      resolve: (key) => this.#resolveTerm(key),
+    });
+    // 대기실은 테이블 갱신과 무관하게 열리거나 닫힐 수 있습니다.
+    const overlayObserver = new MutationObserver(() => this.#syncOverlayVisibility());
+    overlayObserver.observe(this.#overlay, { childList: true });
+    signal.addEventListener("abort", () => overlayObserver.disconnect());
     container.append(this.#root);
+    this.#syncOverlayVisibility();
     window.addEventListener("keydown", (event) => this.#handleShortcut(event), { signal });
   }
 
-  /** Selects the pacing for future transitions without notifying the controller. */
+  /** 컨트롤러에 변경을 알리지 않고 다음 전환부터 적용할 속도를 설정합니다. */
   setSpeed(speed: HoldemSpeed): void {
     this.#speed = speed;
     this.#root.dataset.speed = speed;
+
     for (const { speed: value, choice } of this.#speedChoices) {
       choice.setAttribute("aria-pressed", String(value === speed));
     }
   }
 
-  /** Synchronizes playback and the sound control without emitting a user change. */
+  /** 컨트롤러에 변경을 알리지 않고 음소거 상태와 버튼 표시를 맞춥니다. */
   setMuted(muted: boolean): void {
     if (this.#lifetime.signal.aborted) {
       return;
     }
+
     this.#trySound(() => this.#sound.setMuted(muted));
     const label = muted ? this.#labels.soundOff : this.#labels.soundOn;
     this.#soundToggle.setAttribute("aria-pressed", String(muted === false));
@@ -616,13 +711,15 @@ export class HoldemTableUi {
     );
   }
 
-  /** Updates viewer highlights and the badge without replaying the hand. */
+  /** 핸드 연출을 반복하지 않고 내 카드 강조 표시와 족보 배지를 켜거나 끕니다. */
   setHintEnabled(enabled: boolean): void {
     if (this.#lifetime.signal.aborted || this.#hintEnabled === enabled) {
       return;
     }
+
     this.#hintEnabled = enabled;
     this.#hintToggle.setAttribute("aria-pressed", String(enabled));
+
     if (this.#lastRender) {
       const { view, legalActions, options } = this.#lastRender;
       this.render(view, legalActions, {
@@ -633,32 +730,34 @@ export class HoldemTableUi {
     }
   }
 
-  /** Shows or hides the latest viewer analysis independently of the table. */
+  /** 테이블의 나머지 부분은 그대로 두고 최신 분석 결과를 표시하거나 숨깁니다. */
   setTrackerVisible(visible: boolean): void {
     if (this.#lifetime.signal.aborted || this.#trackerVisible === visible) {
       return;
     }
+
     this.#trackerVisible = visible;
     this.#trackerToggle.setAttribute("aria-pressed", String(visible));
     this.#renderTracker(this.#lastHint);
+    this.#termTooltip.sync();
   }
 
-  /** Silences scheduled audio cues without mutating the mute setting. */
+  /** 음소거 설정을 유지하면서 예약된 효과음을 취소합니다. */
   cancelPendingAudio(): void {
     this.#trySound(() => this.#sound.cancelPending());
   }
 
-  /** Returns the persistent slot for mode controls. */
+  /** 차례가 바뀌어도 유지되는 모드별 툴바 영역을 반환합니다. */
   getToolbarExtraSlot(): HTMLElement {
     return this.#extra;
   }
 
-  /** Returns the overlay slot whose children suspend table shortcuts. */
+  /** 대기실을 표시할 영역을 반환합니다. 자식 요소가 있는 동안 테이블 조작을 차단합니다. */
   getStageOverlaySlot(): HTMLElement {
     return this.#overlay;
   }
 
-  /** Replaces the previous turn with the viewer's cards and legal decisions. */
+  /** 현재 플레이어가 볼 수 있는 카드와 선택할 수 있는 액션을 표시합니다. */
   render(
     view: SeatTableView,
     legalActions: LegalActions,
@@ -678,9 +777,11 @@ export class HoldemTableUi {
     const transition = suppressTransition
       ? neutralTransition
       : describeTableTransition(previous, view, profile, { forceNewHand: options.forceNewHand });
+
     if (suppressTransition || transition.isNewHand) {
       this.cancelPendingAudio();
     }
+
     this.#lastRender = { view, legalActions, options };
     const dealtByIndex = new Map(
       transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
@@ -690,18 +791,19 @@ export class HoldemTableUi {
     this.#restart.hidden = showSoloControls === false;
     this.#matchDivider.hidden = this.#restart.hidden;
     this.#restart.disabled = this.#restart.hidden || canStartNewMatch === false;
+
     for (const { count, choice } of this.#choices) {
       choice.setAttribute("aria-pressed", String(count === view.seats.length));
       choice.disabled = this.#callbacks.onSeatCountChange === undefined || this.#restart.disabled;
     }
-    this.#badges.replaceChildren(
-      createElement("span", `holdem-hand ${toolbarBadge}`, `${labels.hand} #${view.handNumber}`),
-      createElement(
-        "span",
-        `holdem-blinds ${toolbarBadge}`,
-        `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`,
-      ),
-    );
+
+    this.#hand.textContent = `${labels.hand} #${view.handNumber}`;
+    this.#blinds.textContent = `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`;
+
+    const activeFocusKey =
+      document.activeElement instanceof HTMLElement && this.#root.contains(document.activeElement)
+        ? document.activeElement.dataset.focusKey
+        : undefined;
 
     const viewerSeat = view.viewerSeatId
       ? view.seats.find(({ id }) => id === view.viewerSeatId)
@@ -714,6 +816,7 @@ export class HoldemTableUi {
     const showHint = result === null && this.#hintEnabled && hint !== null;
     const hintedCards = showHint ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
     const handBadge = showHint ? formatHandSummary(hint, labels) : null;
+    const handTermKey = showHint ? getHandTermKey(hint) : null;
     const winningCards = new Set(
       result?.showdowns
         .filter(({ seatId }) => result.winners.includes(seatId))
@@ -721,43 +824,51 @@ export class HoldemTableUi {
     );
     this.#opponents.replaceChildren();
     this.#player.replaceChildren();
+
     for (const seat of view.seats) {
       if (seat === viewerSeat) {
         this.#player.append(
-          renderSeat(seat, view, labels, winningCards, transition, { hintedCards, handBadge }),
+          renderSeat(seat, view, labels, winningCards, transition, {
+            hintedCards,
+            handBadge,
+            handTermKey,
+          }),
         );
       } else {
         this.#opponents.append(renderSeat(seat, view, labels, winningCards, transition));
       }
     }
 
-    this.#street.textContent = labels.streets[view.street];
+    assignTermFocusKeys(this.#opponents, "seat");
+    assignTermFocusKeys(this.#player, "seat");
+    this.#renderStreets(
+      view.street,
+      !suppressTransition && previous !== null && previous.street !== view.street,
+    );
     this.#pot.textContent = `${labels.pot} ${result?.potAwarded ?? view.pot}`;
     animate(this.#table, "holdem-table--allin", transition.latestAction?.action.type === "all-in");
     animate(this.#pot, "holdem-pot--pulse", transition.potChanged);
-    animate(
-      this.#street,
-      "holdem-street--changed",
-      suppressTransition === false && previous !== null && previous.street !== view.street,
-    );
     const breakdown = result?.potBreakdown ?? view.sidePots;
     this.#pots.replaceChildren();
+
     if (breakdown.length > 1) {
       for (const [index, { amount }] of breakdown.entries()) {
         const name = index === 0 ? labels.mainPot : `${labels.sidePot} ${index}`;
-        this.#pots.append(
-          createElement(
-            "span",
-            "holdem-pot-share rounded-pill shrink-0 bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted",
-            `${name} ${amount}`,
-          ),
+        const share = termButton(
+          index === 0 ? "table:main-pot" : "table:side-pot",
+          `holdem-pot-share ${termStyle} ${termTarget} shrink-0 rounded-pill bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted focus-visible:outline-offset-[-2px]`,
+          `${name} ${amount}`,
         );
+        share.dataset.focusKey = `pot-share:${index}`;
+        this.#pots.append(share);
       }
     }
 
     this.#board.replaceChildren();
+
     for (let index = 0; index < 5; index++) {
       const card = view.communityCards[index];
+
       if (!card) {
         this.#board.append(
           createElement(
@@ -765,6 +876,7 @@ export class HoldemTableUi {
             "holdem-empty-card flex aspect-5/7 w-full rounded-sm border border-dashed border-line-strong bg-canvas/40",
           ),
         );
+
         continue;
       }
 
@@ -776,12 +888,15 @@ export class HoldemTableUi {
         isHinted: !isWinner && hintedCards.has(code),
         isDealt: delayMs !== undefined,
       });
+
       if (delayMs !== undefined) {
         face.style.setProperty("--deal-delay", `${delayMs}ms`);
       }
+
       if (isWinner && transition.settlementDelayMs > 0) {
         face.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
       }
+
       this.#board.append(face);
     }
 
@@ -794,8 +909,9 @@ export class HoldemTableUi {
     this.#status.textContent = options.statusMessage ?? tableStatus(view, labels);
     this.#status.classList.toggle("holdem-status--settled", result !== null);
     this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
-    // Winner styles also start animations when the restored seats and cards enter the DOM.
+    // 화면을 복원할 때도 승리한 좌석과 카드에 애니메이션이 다시 적용될 수 있습니다.
     this.#status.style.animationName = suppressTransition ? "none" : "";
+
     if (suppressTransition && result !== null) {
       for (const node of this.#root.querySelectorAll<HTMLElement>(
         ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
@@ -803,6 +919,7 @@ export class HoldemTableUi {
         node.style.animationName = "none";
       }
     }
+
     if (transition.settlementDelayMs > 0) {
       this.#status.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
     } else {
@@ -810,8 +927,8 @@ export class HoldemTableUi {
     }
 
     this.#renderHistory(view.log, transition.latestAction);
-    // Preserve the selected bet and its live controls during a hint refresh.
-    if (
+    // 힌트만 바뀔 때는 플레이어가 선택한 베팅 금액과 입력 상태를 유지해야 합니다.
+    const canPreserveControls =
       suppressTransition &&
       lastRender?.view === view &&
       lastRender.legalActions === legalActions &&
@@ -820,36 +937,98 @@ export class HoldemTableUi {
       lastRender.options.canReturnToLobby === options.canReturnToLobby &&
       lastRender.options.waitingMessage === options.waitingMessage &&
       lastRender.options.showSoloControls === options.showSoloControls &&
-      lastRender.options.canStartNewMatch === options.canStartNewMatch
-    ) {
-      return;
+      lastRender.options.canStartNewMatch === options.canStartNewMatch;
+
+    if (!canPreserveControls) {
+      this.#renderControls(view, viewerSeat, legalActions, options);
     }
-    this.#renderControls(view, viewerSeat, legalActions, options);
+
+    if (activeFocusKey && !this.#root.contains(document.activeElement)) {
+      this.#root
+        .querySelector<HTMLElement>(`[data-focus-key="${activeFocusKey}"]`)
+        ?.focus({ preventScroll: true });
+    }
+
+    this.#termTooltip.sync();
 
     if (previous !== null && suppressTransition === false) {
       this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
     }
   }
 
-  /** Removes the table and permanently stops rendering and input. */
+  /** 테이블을 제거하고 이후 화면 갱신과 입력 처리를 중단합니다. */
   dispose(): void {
     if (this.#lifetime.signal.aborted) {
       return;
     }
+
     this.#turn.abort();
     this.#turnShortcuts.clear();
     this.#lifetime.abort();
+    this.#termTooltip.dispose();
     this.#dialogAbort?.abort();
     this.#dialog.replaceChildren();
     this.#root.remove();
     this.#lastRender = null;
     this.#lastHint = null;
+
     if (this.#ownsSound) {
       this.#trySound(() => this.#sound.dispose());
     }
   }
 
-  /** Retires the previous turn's controls and shortcuts together. */
+  /** 대기실이 열린 동안 가려진 테이블과 사이드 레일을 키보드 탐색에서 제외합니다. */
+  #syncOverlayVisibility() {
+    const hasOverlay = this.#overlay.childElementCount > 0;
+    this.#main.inert = hasOverlay;
+    this.#rail.inert = hasOverlay;
+
+    if (hasOverlay) {
+      this.#termTooltip.hide();
+    }
+  }
+
+  /** 테이블에서 확인할 수 있는 용어의 설명과 족보별 예시를 반환합니다. */
+  #resolveTerm(key: string): HoldemTooltipContent | null {
+    const { terms } = this.#labels;
+
+    if (
+      this.#dialog.childElementCount > 0 ||
+      this.#overlay.childElementCount > 0 ||
+      !hasOwnKey(terms, key)
+    ) {
+      return null;
+    }
+
+    const entry = terms[key];
+    const example = HOLDEM_HAND_EXAMPLES.find(({ category }) => key === `category:${category}`);
+
+    return example ? { ...entry, example } : entry;
+  }
+
+  /** 차례가 바뀌어도 포커스와 고정한 용어 설명을 원래 단계에 유지합니다. */
+  #renderStreets(street: Street, hasChanged: boolean) {
+    const activeIndex = HOLDEM_STREETS.indexOf(street);
+
+    for (const [index, step] of this.#streetSteps.entries()) {
+      if (index === activeIndex) {
+        step.className = activeStreet;
+        step.dataset.testid = "holdem-street";
+        step.setAttribute("aria-current", "step");
+        animate(step, "holdem-street--changed", hasChanged);
+      } else {
+        const colors =
+          index < activeIndex
+            ? "text-ink decoration-ink-muted/60"
+            : "text-ink-muted decoration-ink-muted/50";
+        step.className = `${inactiveStreet} ${colors}`;
+        delete step.dataset.testid;
+        step.removeAttribute("aria-current");
+      }
+    }
+  }
+
+  /** 현재 차례에 허용된 액션과 단축키만 활성화합니다. */
   #renderControls(
     view: SeatTableView,
     viewerSeat: PublicSeatView | undefined,
@@ -860,22 +1039,26 @@ export class HoldemTableUi {
     this.#turnShortcuts.clear();
     this.#turn = new AbortController();
     this.#controls.replaceChildren();
+
     if (view.viewerSeatId === null) {
       return;
     }
 
     const { result, matchWinnerId, seats, actingSeatId } = view;
+
     if (result) {
       const dock =
         matchWinnerId === null
           ? this.#settledDock(seats, result, viewerSeat, options)
           : this.#matchOverDock(view, matchWinnerId, options);
       this.#controls.append(dock);
+
       return;
     }
 
     const labels = this.#labels;
     const { signal } = this.#turn;
+
     if (view.viewerSeatId === actingSeatId) {
       const { element, shortcuts }: RenderedActions = renderActions(
         view,
@@ -886,9 +1069,11 @@ export class HoldemTableUi {
         signal,
       );
       this.#controls.append(element);
+
       for (const [key, control] of Object.entries(shortcuts)) {
         this.#turnShortcuts.set(key, control);
       }
+
       return;
     }
 
@@ -900,8 +1085,10 @@ export class HoldemTableUi {
       "",
       "dock-status",
     );
+
     if (viewerSeat?.stack === 0 && viewerSeat.isSittingOut) {
       status.textContent = `${labels.eliminatedNotice} (${labels.spectating}${actor ? ` - ${actor.name}` : ""})`;
+
       if (showSoloControls && canStartNewMatch) {
         status.append(this.#rematchButton(labels.playAgain, holdemButtons.secondary));
       }
@@ -912,10 +1099,11 @@ export class HoldemTableUi {
         ? `${labels.waitingForActor}: ${actor.name}`
         : (waitingMessage ?? "");
     }
+
     this.#controls.append(status);
   }
 
-  /** Shows match results with the replay and lobby actions available to this viewer. */
+  /** 매치 결과와 함께 플레이어에게 허용된 재경기 및 대기실 복귀 버튼을 표시합니다. */
   #matchOverDock(view: SeatTableView, matchWinnerId: string, options: HoldemTableRenderOptions) {
     const { seats } = view;
     const {
@@ -937,6 +1125,7 @@ export class HoldemTableUi {
       "match-summary",
     );
     const row = createElement("div", "flex flex-wrap items-center justify-center gap-2");
+
     if (canRematch) {
       const rematch = this.#rematchButton(
         showSoloControls ? labels.playAgain : labels.rematch,
@@ -945,7 +1134,9 @@ export class HoldemTableUi {
       row.append(rematch);
       this.#bindNextShortcuts(rematch);
     }
+
     const { onReturnToLobby } = this.#callbacks;
+
     if (canReturnToLobby && onReturnToLobby) {
       row.append(
         button(
@@ -960,6 +1151,7 @@ export class HoldemTableUi {
         ),
       );
     }
+
     if (!canRematch && !canReturnToLobby) {
       row.append(
         createElement(
@@ -970,11 +1162,13 @@ export class HoldemTableUi {
         ),
       );
     }
+
     dock.append(summary, row);
+
     return dock;
   }
 
-  /** Keeps next-hand shortcuts available even when solo elimination offers an immediate replay. */
+  /** 싱글플레이에서 탈락 직후 재경기를 선택할 수 있어도 다음 핸드 단축키를 유지합니다. */
   #settledDock(
     seats: readonly PublicSeatView[],
     result: HandResult,
@@ -1005,6 +1199,7 @@ export class HoldemTableUi {
     );
     handSummary.title = message;
     dock.append(handSummary);
+
     if (!canAdvanceHand) {
       dock.append(
         createElement(
@@ -1014,6 +1209,7 @@ export class HoldemTableUi {
           "dock-status",
         ),
       );
+
       return dock;
     }
 
@@ -1028,6 +1224,7 @@ export class HoldemTableUi {
       signal,
       canReplay ? `${holdemButtons.secondary} flex-1` : `${holdemButtons.primary} w-full`,
     );
+
     if (canReplay) {
       const row = createElement("div", "flex flex-wrap items-center gap-2");
       row.append(
@@ -1038,7 +1235,9 @@ export class HoldemTableUi {
     } else {
       dock.append(nextHand);
     }
+
     this.#bindNextShortcuts(nextHand);
+
     return dock;
   }
 
@@ -1055,13 +1254,13 @@ export class HoldemTableUi {
     );
   }
 
-  /** Advances to the next hand until the match ends, then offers a replay. */
+  /** 매치가 끝나면 다음 핸드 단축키로 재경기를 요청할 수 있습니다. */
   #bindNextShortcuts(control: HTMLButtonElement) {
     this.#turnShortcuts.set("n", control);
     this.#turnShortcuts.set("enter", control);
   }
 
-  /** Keeps optional playback failures from interrupting input or session updates. */
+  /** 효과음 재생에 실패해도 입력 처리와 세션 갱신을 계속합니다. */
   #trySound<T>(action: () => T): T | undefined {
     try {
       return action();
@@ -1075,13 +1274,15 @@ export class HoldemTableUi {
     this.#trySound(() => this.#sound.playUiClick());
   };
 
-  /** Keeps guide interactions independent of turn changes and lobby updates. */
+  /** 차례나 대기실 상태가 바뀌어도 규칙 가이드를 독립적으로 열고 닫습니다. */
   #toggleRulesGuide(open = this.#dialog.childElementCount === 0) {
     if (!open) {
       this.#closeRulesGuide();
+
       return;
     }
 
+    this.#termTooltip.hide();
     this.#dialogAbort = new AbortController();
     const guide = renderRulesGuide(
       this.#labels,
@@ -1093,6 +1294,7 @@ export class HoldemTableUi {
     guide.querySelector("button")?.focus();
   }
 
+  /** 규칙 가이드를 닫고 툴바의 규칙 버튼으로 포커스를 돌려줍니다. */
   #closeRulesGuide() {
     this.#dialogAbort?.abort();
     this.#dialogAbort = undefined;
@@ -1101,17 +1303,18 @@ export class HoldemTableUi {
     this.#rulesToggle.focus();
   }
 
-  /** Keeps Tab and Shift+Tab inside the guide while the table is covered. */
+  /** 규칙 가이드가 열려 있는 동안 Tab과 Shift+Tab으로 가이드 안에서만 이동합니다. */
   #wrapGuideFocus(event: KeyboardEvent) {
     const first = this.#dialog.querySelector("button");
     const last = this.#dialog.querySelector<HTMLElement>('[role="tabpanel"]');
+
     if (document.activeElement === (event.shiftKey ? first : last)) {
       event.preventDefault();
       (event.shiftKey ? last : first)?.focus();
     }
   }
 
-  /** Gives the rules guide priority over lobby and table shortcuts. */
+  /** 규칙 가이드가 열려 있으면 대기실과 테이블의 단축키를 차단합니다. */
   #handleShortcut(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
@@ -1127,8 +1330,10 @@ export class HoldemTableUi {
     if (event.key === "?" && !isInputField(event.target) && !isInputField(document.activeElement)) {
       event.preventDefault();
       this.#toggleRulesGuide();
+
       return;
     }
+
     if (this.#dialog.childElementCount > 0) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -1136,37 +1341,48 @@ export class HoldemTableUi {
       } else if (event.key === "Tab") {
         this.#wrapGuideFocus(event);
       }
+
       return;
     }
 
+    const { activeElement } = document;
+    const isTermShortcut =
+      event.key.length === 1 &&
+      event.key !== " " &&
+      this.#root.contains(activeElement) &&
+      activeElement?.matches("button[data-term]:not([data-term-mode='hover'])");
+
     if (
       this.#overlay.childElementCount > 0 ||
-      ownsKeyboard(event.target) ||
-      ownsKeyboard(document.activeElement)
+      (!isTermShortcut && (ownsKeyboard(event.target) || ownsKeyboard(activeElement)))
     ) {
       return;
     }
 
     const key = event.key.toLowerCase();
     const action = this.#preferenceShortcuts.get(key) ?? this.#turnShortcuts.get(key);
+
     if (action && action.disabled === false) {
       event.preventDefault();
       action.click();
     }
   }
 
+  /** 트래커를 다시 켜면 가장 최근에 분석한 패를 표시합니다. */
   #renderTracker(hint: HandHint | null) {
     if (this.#trackerVisible) {
       this.#trackerSlot.replaceChildren(renderDeckTracker(hint, this.#labels));
+      assignTermFocusKeys(this.#trackerSlot, "tracker");
     } else {
       this.#trackerSlot.replaceChildren();
     }
   }
 
-  /** Lists the twelve most recent decisions with their street and chip amount. */
+  /** 최근 액션을 최대 12개까지 표시하고 각 액션에 진행 단계와 칩 금액을 덧붙입니다. */
   #renderHistory(log: SeatTableView["log"], latestAction: ActionLogEntry | null) {
     const labels = this.#labels;
     this.#history.replaceChildren();
+
     if (log.length === 0) {
       this.#history.append(
         createElement("li", "holdem-empty-log truncate text-ink-muted", labels.emptyLog),
@@ -1182,8 +1398,15 @@ export class HoldemTableUi {
         "li",
         `holdem-entry grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-1 whitespace-nowrap ${entryStyle}`,
       );
+      const street = createElement(
+        "span",
+        "holdem-log-street truncate",
+        labels.streets[entry.street],
+      );
+      street.dataset.term = `street:${entry.street}`;
+      street.dataset.termMode = "hover";
       line.append(
-        createElement("span", "holdem-log-street truncate", labels.streets[entry.street]),
+        street,
         createElement("span", "holdem-name truncate", entry.actorName),
         createElement("span", "holdem-decision shrink-0", formatDecisionText(entry, labels)),
       );

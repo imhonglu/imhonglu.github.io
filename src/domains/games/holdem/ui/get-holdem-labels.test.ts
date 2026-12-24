@@ -1,4 +1,3 @@
-// cspell:words preflop
 import { describe, expect, it } from "vitest";
 
 import { getHoldemLabels } from "./get-holdem-labels.ts";
@@ -102,9 +101,12 @@ describe("getHoldemLabels", () => {
 
     expect(Object.keys(rules.handDescriptions).sort()).toEqual(Object.keys(categories).sort());
     expect(new Set(descriptions).size).toBe(10);
+
     for (const description of descriptions) {
+      expect(description).toMatch(/\S/u);
       expect(/[가-힣]/u.test(description)).toBe(locale === "ko");
     }
+
     expect(rules.handDescriptions.straight).toContain("A-2-3-4-5");
     expect(rules.flowItems).toHaveLength(4);
     expect(rules.actionItems).toHaveLength(6);
@@ -125,6 +127,50 @@ describe("getHoldemLabels", () => {
     });
   });
 
+  it.each([
+    ["en", "other than your 2 hole cards and the shared board cards", "draw odds"],
+    ["ko", "내 손패 2장과 공유 보드를 제외한", "드로우 확률"],
+  ])("explains which cards count as unseen in %s", (locale, excluded, odds) => {
+    const { summary } = getHoldemLabels(locale).terms["table:unseen"];
+
+    expect(summary).toContain(excluded);
+    expect(summary).toContain(odds);
+  });
+
+  it.each([
+    ["en", "current bet", "all remaining chips if short"],
+    ["ko", "현재 최고 베팅액", "남은 칩을 모두 걸어"],
+  ])("explains full and short-stack calls in the %s glossary and guide", (locale, full, short) => {
+    const { actions, rules, terms } = getHoldemLabels(locale);
+    const { summary } = terms["action:call"];
+
+    expect(summary).toContain(full);
+    expect(summary).toContain(short);
+    expect(rules.actionItems).toContainEqual({ term: actions.call, summary });
+  });
+
+  it.each(["ko", "en"])("localizes glossary entries in %s", (locale) => {
+    const { terms } = getHoldemLabels(locale);
+
+    for (const { title, badge, summary } of Object.values(terms)) {
+      for (const text of [title, badge, summary]) {
+        expect(/[가-힣]/u.test(text)).toBe(locale === "ko");
+      }
+    }
+  });
+
+  it.each(["ko", "en"])("marks the strongest and weakest hands in %s", (locale) => {
+    const { terms } = getHoldemLabels(locale);
+    const isKorean = locale === "ko";
+
+    expect(terms["category:royal-flush"].badge).toBe(
+      isKorean ? "족보 1/10 (최강)" : "Rank 1/10 (Best)",
+    );
+    expect(terms["category:high-card"].badge).toBe(
+      isKorean ? "족보 10/10 (최하위)" : "Rank 10/10 (Lowest)",
+    );
+  });
+
   it.each(["ko", "en"])("uses nonempty keyboard text throughout %s labels", (locale) => {
     const {
       hint: { unseenPrefix, ...hint },
@@ -134,6 +180,7 @@ describe("getHoldemLabels", () => {
     function checkText(value: unknown): void {
       if (typeof value === "object" && value !== null) {
         Object.values(value).forEach(checkText);
+
         return;
       }
 
@@ -142,8 +189,7 @@ describe("getHoldemLabels", () => {
     }
 
     checkText({ ...table, hint });
-    if (locale === "ko") {
-      checkText(unseenPrefix);
-    }
+    checkText(`${unseenPrefix}47${hint.unseenSuffix}`);
+    expect(unseenPrefix).toMatch(locale === "ko" ? /\S/u : /^$/u);
   });
 });

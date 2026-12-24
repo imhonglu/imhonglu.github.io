@@ -1,5 +1,6 @@
 // cspell:words allin
 import type { PublicSeatView, SeatTableView } from "../types/game.ts";
+import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
 import type { TableTransition } from "./describe-table-transition.ts";
@@ -8,8 +9,10 @@ import { formatDecisionText } from "./format-decision-text.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
-const marker =
-  "inline-grid size-5.5 flex-none place-items-center rounded-full text-xs leading-none font-bold max-sm:size-5";
+const badgeTarget =
+  "relative max-sm:after:absolute max-sm:after:-inset-2.5 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px] max-sm:after:content-['']";
+// 두 명이 플레이할 때 딜러와 스몰 블라인드 마커의 터치 영역이 겹치지 않도록 양쪽으로 나눕니다.
+const marker = `inline-grid size-5.5 flex-none cursor-help place-items-center rounded-full text-xs leading-none font-bold max-sm:size-5 max-sm:not-last:after:-translate-x-3.5 max-sm:[.holdem-dealer+&]:after:translate-x-1.5 ${badgeTarget}`;
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
   "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-1.5",
@@ -17,7 +20,7 @@ const opponentSeat = [
 ].join(" ");
 const viewerSeat =
   "grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3.5 py-2 max-sm:gap-2.5 max-sm:p-2.5";
-// Reserve the 5:7 card sizes from createCardElement even when the seat sits out.
+// 이번 핸드에 참여하지 않는 좌석에도 가로세로 비율이 5:7인 카드 두 장의 자리를 남겨 둡니다.
 const opponentCards =
   "h-[3.15rem] w-19.5 max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
 const viewerCards = [
@@ -26,22 +29,33 @@ const viewerCards = [
 ].join(" ");
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
 
-/** Gives each abbreviated position marker a localized name and tooltip. */
-function createMarker(classes: string, label: string, title: string) {
-  const badge = createElement("span", classes, label);
-  badge.title = title;
-  badge.setAttribute("role", "img");
+/** 딜러와 블라인드 버튼에 약어를 표시하고 접근성 이름에는 전체 명칭을 씁니다. */
+function createMarker(
+  seat: PublicSeatView,
+  classes: string,
+  label: string,
+  title: string,
+  termKey: HoldemTermKey,
+) {
+  const badge = createElement("button", classes, label);
+  badge.type = "button";
+  badge.dataset.term = termKey;
+  badge.dataset.focusKey = `seat:${seat.id}:${termKey}`;
   badge.setAttribute("aria-label", title);
+  badge.setAttribute("aria-expanded", "false");
+
   return badge;
 }
 
-/** Optional in-play hand hint highlight and summary badge for the viewer's seat. */
+/** 내 좌석에서 강조할 카드와 패 요약 배지를 지정합니다. */
 export interface RenderSeatHintOptions {
   readonly hintedCards?: ReadonlySet<string>;
   readonly handBadge?: string | null;
+  /** 용어 키를 생략하거나 `null`로 지정하면 배지를 일반 텍스트로 표시합니다. */
+  readonly handTermKey?: HoldemTermKey | null;
 }
 
-/** Renders one seat without inferring cards that the projection withheld. */
+/** 내게 공개된 정보로 좌석 하나를 그리며, 보이지 않는 카드는 뒷면만 표시합니다. */
 export function renderSeat(
   seat: PublicSeatView,
   view: SeatTableView,
@@ -68,11 +82,13 @@ export function renderSeat(
   root.classList.toggle("holdem-seat--active", isActive);
   root.classList.toggle("holdem-seat--folded", seat.hasFolded);
   root.classList.toggle("opacity-65", isDimmed);
+
   if (isWinner) {
     root.classList.add(
       "holdem-seat--winner",
       "motion-safe:animate-[holdem-seat-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
+
     if (settlementDelayMs > 0) {
       root.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
     }
@@ -80,20 +96,29 @@ export function renderSeat(
 
   const heading = createElement("div", `holdem-seat-heading ${seatRow} h-5.5 w-full max-sm:h-5`);
   heading.append(createElement("strong", "holdem-name truncate", seat.name));
+
   if (view.seats[view.buttonIndex]?.id === seat.id) {
     heading.append(
       createMarker(
+        seat,
         `holdem-dealer ${marker} border border-caution bg-caution-surface ${isDimmed ? "text-ink" : "text-caution"}`,
         labels.dealer,
         labels.dealerTitle,
+        "table:dealer",
       ),
     );
   }
+
   if (seat.id === view.smallBlindSeatId) {
-    heading.append(createMarker(blind, labels.smallBlind, labels.smallBlindTitle));
+    heading.append(
+      createMarker(seat, blind, labels.smallBlind, labels.smallBlindTitle, "table:small-blind"),
+    );
   }
+
   if (seat.id === view.bigBlindSeatId) {
-    heading.append(createMarker(blind, labels.bigBlind, labels.bigBlindTitle));
+    heading.append(
+      createMarker(seat, blind, labels.bigBlind, labels.bigBlindTitle, "table:big-blind"),
+    );
   }
 
   const cards = createElement(
@@ -101,6 +126,7 @@ export function renderSeat(
     `holdem-hole ${seatRow} ${isOpponent ? opponentCards : viewerCards}`,
   );
   cards.classList.toggle("opacity-40", seat.hasFolded);
+
   for (let index = 0; index < seat.holeCardCount; index++) {
     const card = seat.holeCards?.[index] ?? null;
     const delayMs = transition.isNewHand ? index * 80 : undefined;
@@ -115,12 +141,15 @@ export function renderSeat(
         (hint?.hintedCards?.has(formatCardCode(card)) ?? false),
       isDealt: delayMs !== undefined,
     });
+
     if (delayMs !== undefined) {
       face.style.setProperty("--deal-delay", `${delayMs}ms`);
     }
+
     if (cardWinner && settlementDelayMs > 0) {
       face.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
     }
+
     cards.append(face);
   }
 
@@ -129,18 +158,20 @@ export function renderSeat(
     `holdem-stack h-5 w-full justify-center whitespace-nowrap max-sm:h-4.5 ${holdemButtons.chipAmount}`,
     String(seat.stack),
   );
+  stack.setAttribute("aria-label", `${labels.stack} ${seat.stack}`);
+
   if (transition.changedStackSeatIds.includes(seat.id)) {
     stack.classList.add(
       "holdem-stack--changed",
       "motion-safe:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]",
     );
   }
-  stack.setAttribute("aria-label", `${labels.stack} ${seat.stack}`);
 
   const actionSlot = createElement(
     "div",
     "holdem-seat-action flex h-6 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap max-sm:h-5.5",
   );
+
   if (isActive && isOpponent && view.result === null) {
     root.classList.add(
       "holdem-seat--thinking",
@@ -150,6 +181,7 @@ export function renderSeat(
       "span",
       "holdem-thinking inline-flex items-center gap-[3px] p-1 text-caution",
     );
+
     for (const delay of ["", "[animation-delay:160ms]", "[animation-delay:320ms]"]) {
       const dot = createElement(
         "span",
@@ -158,6 +190,7 @@ export function renderSeat(
       dot.setAttribute("aria-hidden", "true");
       thinking.append(dot);
     }
+
     thinking.append(createElement("span", "holdem-sr-only sr-only", labels.thinking));
     actionSlot.append(thinking);
   }
@@ -182,6 +215,7 @@ export function renderSeat(
     "div",
     "holdem-seat-meta flex h-4.5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap max-sm:h-4",
   );
+
   if (seat.streetBet > 0 && view.result === null) {
     metaSlot.append(
       createElement(
@@ -191,6 +225,7 @@ export function renderSeat(
       ),
     );
   }
+
   if (isWinner) {
     metaSlot.append(
       createElement(
@@ -218,28 +253,44 @@ export function renderSeat(
     "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-y-0.5",
   );
   info.append(heading, stack, actionSlot, metaSlot);
+
   if (!isOpponent) {
     info.classList.add("min-h-27");
     const hintSlot = createElement(
       "div",
       "holdem-seat-hint flex h-5 w-full flex-nowrap items-center justify-center whitespace-nowrap max-sm:h-4.5",
     );
+
     if (hint?.handBadge) {
       const badgeStyle =
         (hint.hintedCards?.size ?? 0) > 0
           ? "holdem-hand-badge--made border-caution/40 bg-caution-surface font-semibold text-caution"
           : "border-line bg-panel font-medium text-ink-muted";
-      hintSlot.append(
-        createElement(
-          "span",
-          `holdem-hand-badge inline-block max-w-full truncate rounded-pill border px-2 py-0.5 text-xs leading-none ${badgeStyle}`,
-          hint.handBadge,
+      const classes = `holdem-hand-badge inline-block max-w-full rounded-pill border px-2 py-0.5 text-xs leading-none ${badgeStyle}`;
+
+      if (hint.handTermKey) {
+        const badge = createElement(
+          "button",
+          `${classes} ${badgeTarget} cursor-help underline decoration-dotted underline-offset-[2px]`,
+          "",
           "hand-badge",
-        ),
-      );
+        );
+        badge.type = "button";
+        badge.dataset.term = hint.handTermKey;
+        badge.dataset.focusKey = "viewer:hand-badge";
+        badge.setAttribute("aria-expanded", "false");
+        // 버튼에 말줄임을 적용하면 바깥으로 확장한 터치 영역도 잘립니다.
+        badge.append(createElement("span", "block truncate", hint.handBadge));
+        hintSlot.append(badge);
+      } else {
+        hintSlot.append(createElement("span", `${classes} truncate`, hint.handBadge, "hand-badge"));
+      }
     }
+
     info.append(hintSlot);
   }
+
   root.append(info, cards);
+
   return root;
 }

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // cspell:words allin keycap keycaps valuetext
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
@@ -8,6 +8,7 @@ import { getLegalActions } from "../engine/get-legal-actions.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
 import type { PlayerAction } from "../types/game.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { HoldemTermTooltip } from "./holdem-term-tooltip.ts";
 import { renderActions } from "./render-actions.ts";
 
 const match = createMatch(
@@ -21,7 +22,7 @@ const match = createMatch(
 const opening = projectTableView(match, "A");
 const raising = getLegalActions(match);
 
-/** Keeps each turn detached from the document and records decisions separately from sizing. */
+/** 한 차례의 액션 영역을 만들고 액션 제출과 베팅 금액 선택을 따로 기록합니다. */
 function renderTurn(view = opening, legal = raising, labels = getHoldemLabels("en")) {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
@@ -40,17 +41,21 @@ function renderTurn(view = opening, legal = raising, labels = getHoldemLabels("e
 
   function button(name: string) {
     const control = element.querySelector(`button.holdem-${name}[data-testid="holdem-${name}"]`);
+
     if (!(control instanceof HTMLButtonElement)) {
       throw new Error(`Missing button ${name}`);
     }
+
     return control;
   }
 
   function slider() {
     const input = element.querySelector('input.holdem-slider[type="range"]');
+
     if (!(input instanceof HTMLInputElement)) {
       throw new Error("Missing sizing slider");
     }
+
     return input;
   }
 
@@ -67,10 +72,17 @@ function renderTurn(view = opening, legal = raising, labels = getHoldemLabels("e
   };
 }
 
+function expectActionTerm(button: HTMLButtonElement, term: string) {
+  expect(button.dataset.term).toBe(term);
+  expect(button.dataset.termMode).toBe("hover");
+  expect(button.dataset.termDelay).toBe("action");
+}
+
 describe("renderActions", () => {
   it("keeps all presets on one line and lets the slider shrink to fit", () => {
     const { element, slider } = renderTurn();
     const sizing = element.querySelector(".holdem-sizing");
+    expect(sizing?.querySelector("[data-term]")).toBeNull();
     expect(sizing?.classList).toContain("flex-nowrap");
     expect(sizing?.classList).not.toContain("flex-wrap");
     const input = slider();
@@ -79,9 +91,40 @@ describe("renderActions", () => {
     expect(input.classList).toContain("flex-1");
     const presets = element.querySelectorAll(".holdem-sizing button");
     expect(presets).toHaveLength(3);
+
     for (const preset of presets) {
       expect(preset.classList).toContain("shrink-0");
     }
+  });
+
+  it("폴드 버튼에 260ms 동안 마우스를 올리면 설명이 열리고 클릭하면 즉시 닫히며 한 번만 폴드한다", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const { element, button, decisions } = renderTurn();
+    document.body.append(element);
+    onTestFinished(() => element.remove());
+    const fold = getHoldemLabels("en").terms["action:fold"];
+    const tooltip = new HoldemTermTooltip({
+      root: element,
+      resolve: (key) => (key === "action:fold" ? fold : null),
+    });
+    onTestFinished(() => tooltip.dispose());
+    const control = button("action-fold");
+
+    control.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(259);
+    expect(tooltip.isOpen()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(tooltip.isOpen()).toBe(true);
+    expect(element.querySelector('[role="tooltip"]')?.textContent).toContain(fold.summary);
+    expect(decisions).toEqual([]);
+
+    control.click();
+    expect(tooltip.isOpen()).toBe(false);
+    expect(decisions).toEqual([{ type: "fold" }]);
   });
 
   it("maps fold, call and raise to the rendered buttons and leaves all-in click-only", () => {
@@ -93,18 +136,24 @@ describe("renderActions", () => {
     expect(shortcuts.f?.textContent).toBe("Fold");
     expect(shortcuts.c?.textContent).toBe("Call 10");
     expect(shortcuts.r?.textContent).toBe("Raise to 40");
+    expectActionTerm(button("action-fold"), "action:fold");
+    expectActionTerm(button("action-call"), "action:call");
+    expectActionTerm(button("action-bet"), "action:raise");
     const keycaps = element.querySelectorAll<HTMLElement>(
       '.holdem-buttons button > kbd.holdem-keycap[aria-hidden="true"]',
     );
     expect(Array.from(keycaps, (keycap) => keycap.dataset.shortcut)).toEqual(["F", "C", "R"]);
+
     for (const keycap of keycaps) {
       expect(keycap.classList).toContain("max-sm:hidden");
     }
+
     expect(element.querySelectorAll(".holdem-buttons button")).toHaveLength(4);
     shortcuts.f?.click();
     shortcuts.c?.click();
     shortcuts.r?.click();
     const allIn = button("action-allin");
+    expectActionTerm(allIn, "action:all-in");
     expect(allIn.classList).toContain("border-danger");
     expect(allIn.classList).toContain("bg-danger-surface");
     expect(allIn.classList).toContain("text-danger");
@@ -128,6 +177,8 @@ describe("renderActions", () => {
     expect(element.querySelector(".holdem-action-fold, .holdem-action-call")).toBeNull();
     expect(shortcuts.c).toBe(button("action-check"));
     expect(shortcuts.r).toBe(button("action-bet"));
+    expectActionTerm(button("action-check"), "action:check");
+    expectActionTerm(button("action-bet"), "action:bet");
     expect(shortcuts.c?.querySelector('[data-shortcut="C"]')).not.toBeNull();
     expect(element.querySelector(".holdem-sizing-delta")).toBeNull();
     shortcuts.c?.click();
@@ -216,6 +267,7 @@ describe("renderActions", () => {
     const turn = renderTurn({ ...opening, pot: 101 });
     const input = turn.slider();
     expect(input.getAttribute("aria-label")).toBe("Raise to");
+
     for (const [name, label, total] of [
       ["quick-half", "1/2", 76],
       ["quick-pot", "Pot", 131],
@@ -227,6 +279,7 @@ describe("renderActions", () => {
       expect(input.valueAsNumber).toBe(total);
       expect(turn.shortcuts.r?.textContent).toBe(`Raise to ${total}`);
     }
+
     expect(turn.presetCount).toBe(3);
     expect(turn.decisions).toEqual([]);
     turn.shortcuts.r?.click();
@@ -236,6 +289,7 @@ describe("renderActions", () => {
   it("keeps the raise label and submitted amount within the slider limits", () => {
     const turn = renderTurn();
     const input = turn.slider();
+
     for (const [value, total] of [
       [1001, 1000],
       [39, 40],
@@ -245,6 +299,7 @@ describe("renderActions", () => {
       expect(turn.shortcuts.r?.textContent).toBe(`Raise to ${total}`);
       turn.shortcuts.r?.click();
     }
+
     expect(turn.decisions).toEqual([
       { type: "raise", amount: 1000 },
       { type: "raise", amount: 40 },
@@ -276,9 +331,11 @@ describe("renderActions", () => {
 
     input.value = "70";
     input.dispatchEvent(new Event("input"));
+
     for (const button of turn.element.querySelectorAll("button")) {
       button.click();
     }
+
     expect(turn.shortcuts.r?.textContent).toBe("Raise to 40");
     expect(input.valueAsNumber).toBe(70);
     expect(turn.presetCount).toBe(0);
