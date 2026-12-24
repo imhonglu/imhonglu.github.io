@@ -8,6 +8,7 @@ import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
 import type { PlayerAction } from "../types/game.ts";
 import { describeTableTransition } from "./describe-table-transition.ts";
+import { formatCardCode } from "./format-card-code.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { renderSeat } from "./render-seat.ts";
 
@@ -22,6 +23,21 @@ const match = createMatch(
   () => 0.5,
 );
 const opening = projectTableView(match, "B");
+
+/** 덱 순서가 바뀌어도 실제 승자의 족보에 쓰인 카드만 강조합니다. */
+function createShowdown() {
+  const shoved = applyAction(match, { type: "all-in" });
+  const showdown = applyAction(shoved, { type: "call" });
+  const { result } = showdown;
+  expect.assert(result);
+  const winningCards = new Set(
+    result.showdowns
+      .filter(({ seatId }) => result.winners.includes(seatId))
+      .flatMap(({ hand }) => hand.bestCards.map(formatCardCode)),
+  );
+
+  return { shoved, showdown, winningCards, winnerId: result.winners[0] };
+}
 
 function expectSeatLabel(element: Element | null, leading: "leading-none" | "leading-tight") {
   expect(element?.classList).toContain("text-xs");
@@ -96,6 +112,14 @@ describe("renderSeat", () => {
 
     expect(folded.classList).toContain("opacity-65");
     expect(folded.querySelector(".holdem-hole")?.classList).toContain("opacity-40");
+    const backs = folded.querySelectorAll(".holdem-hole .holdem-card--back");
+    expect(backs).toHaveLength(2);
+
+    for (const back of backs) {
+      expect(back.childElementCount).toBe(0);
+      expect(back.classList).not.toContain("holdem-card--reveal");
+    }
+
     expect(winner.classList).toContain("holdem-seat--winner");
     expect(winner.classList).not.toContain("opacity-65");
   });
@@ -226,12 +250,12 @@ describe("renderSeat", () => {
   });
 
   it("ignores viewer hints even when the opponent's matching cards are revealed", () => {
-    const allIn = applyAction(match, { type: "all-in" });
-    const view = projectTableView(applyAction(allIn, { type: "call" }), "A");
-    const transition = describeTableTransition(null, view, normal);
+    const { showdown } = createShowdown();
+    const view = projectTableView(showdown, "A");
+    const transition = describeTableTransition(view, view, normal);
     const root = renderSeat(view.seats[1], view, labels, new Set(), transition, {
       handBadge: "Pair",
-      hintedCards: new Set(["2s", "3s"]),
+      hintedCards: new Set(view.seats[1].holeCards?.map(formatCardCode)),
     });
 
     expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(4);
@@ -264,7 +288,7 @@ describe("renderSeat", () => {
   });
 
   it("keeps the badge as a span without a term and highlights only the matching card", () => {
-    const transition = describeTableTransition(null, opening, normal);
+    const transition = describeTableTransition(opening, opening, normal);
     const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
       handBadge: "Pair",
       hintedCards: new Set(["2s", "2h"]),
@@ -365,12 +389,44 @@ describe("renderSeat", () => {
     expect(root.querySelector(".holdem-commitment")?.textContent).toBe("Bet 10");
   });
 
+  it("flips only the opponent's newly visible cards before lifting the winning hand", () => {
+    const { shoved, showdown, winningCards } = createShowdown();
+    const previous = projectTableView(shoved, "A");
+    const view = projectTableView(showdown, "A");
+    const transition = describeTableTransition(previous, view, normal);
+    const opponent = renderSeat(view.seats[1], view, labels, winningCards, transition);
+    const viewer = renderSeat(view.seats[0], view, labels, winningCards, transition);
+
+    expect(previous.seats[1].holeCards).toBeNull();
+    const flips = opponent.querySelectorAll<HTMLElement>(".holdem-hole .holdem-card--reveal");
+    expect(Array.from(flips, (card) => card.style.getPropertyValue("--reveal-delay"))).toEqual([
+      "0ms",
+      "70ms",
+    ]);
+
+    for (const [index, card] of flips.entries()) {
+      const holeCard = view.seats[1].holeCards?.[index];
+      expect.assert(holeCard);
+      const isWinner = winningCards.has(formatCardCode(holeCard));
+
+      expect(card.classList.contains("holdem-card--winner")).toBe(isWinner);
+      expect(card.classList).not.toContain("holdem-card--dealt");
+      expect(card.style.getPropertyValue("--reveal-duration")).toBe("340ms");
+      expect(card.style.getPropertyValue("--settle-delay")).toBe(isWinner ? "2300ms" : "");
+    }
+
+    expect(viewer.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(2);
+    expect(viewer.querySelector(".holdem-card--reveal")).toBeNull();
+  });
+
   it("delays the winner, payout and winning cards together without dealing again", () => {
-    const allIn = applyAction(match, { type: "all-in" });
-    const view = projectTableView(applyAction(allIn, { type: "call" }), "B");
-    const transition = describeTableTransition(opening, view, normal);
-    const root = renderSeat(view.seats[1], view, labels, new Set(["2s", "3s"]), transition, {
-      hintedCards: new Set(["2s", "3s"]),
+    const { shoved, showdown, winningCards, winnerId } = createShowdown();
+    const view = projectTableView(showdown, winnerId);
+    const winner = view.seats.find(({ id }) => id === winnerId);
+    expect.assert(winner?.holeCards);
+    const transition = describeTableTransition(projectTableView(shoved, winnerId), view, normal);
+    const root = renderSeat(winner, view, labels, winningCards, transition, {
+      hintedCards: winningCards,
     });
 
     expect(root.classList).toContain("holdem-seat--winner");
@@ -392,7 +448,11 @@ describe("renderSeat", () => {
       root.querySelector(".holdem-thinking, .holdem-commitment, .holdem-seat-state"),
     ).toBeNull();
     const cards = root.querySelectorAll<HTMLElement>(".holdem-card--winner");
-    expect(cards).toHaveLength(2);
+    const winningHoleCards = winner.holeCards.filter((card) =>
+      winningCards.has(formatCardCode(card)),
+    );
+    expect(winningHoleCards.length).toBeGreaterThan(0);
+    expect(cards).toHaveLength(winningHoleCards.length);
     expect(root.querySelector(".holdem-card--hinted")).toBeNull();
 
     for (const card of cards) {

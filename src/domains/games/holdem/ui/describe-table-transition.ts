@@ -1,37 +1,48 @@
 import type { HoldemPacingProfile } from "../constants/pacing.ts";
 import type { ActionLogEntry, SeatId, SeatTableView } from "../types/game.ts";
 
-/** Reveal time for one newly visible community card. */
+/** 쇼다운에서 한 좌석의 홀 카드를 뒤집는 일정입니다. */
+interface RevealedSeatTiming {
+  readonly seatId: SeatId;
+  /** 전환 후 각 카드를 뒤집기까지의 대기 시간(ms)을 카드 순서대로 담습니다. */
+  readonly cardDelaysMs: readonly number[];
+}
+
+/** 새로 공개되는 보드 카드 한 장의 위치와 등장 시점입니다. */
 interface DealtCardTiming {
-  /** Zero-based position on the board. */
+  /** 0부터 시작하는 보드 위치입니다. */
   readonly index: number;
-  /** Milliseconds from the start of this transition. */
+  /** 전환 후 카드를 펼치기까지의 대기 시간(ms)입니다. */
   readonly delayMs: number;
 }
 
-/** Visual and audio cues derived from consecutive table views. */
+/** 테이블의 상태 변화와 그에 따른 화면 연출 및 효과음 재생 일정입니다. */
 export interface TableTransition {
-  /** Whether to reset the presentation for a fresh hand or viewer. */
+  /** 새 핸드로 간주해 기존 연출을 초기화할지 나타냅니다. */
   readonly isNewHand: boolean;
-  /** Whether the viewer, hand and history are continuous. */
+  /** 보는 사람과 핸드가 같고 보드와 행동 기록이 이어지는지 나타냅니다. */
   readonly isSameHand: boolean;
-  /** New cards in reveal order. */
+  /** 새로 뒤집을 홀 카드를 현재 좌석 순서대로 담습니다. */
+  readonly revealedHoleCards: readonly RevealedSeatTiming[];
+  /** 한 장을 뒤집는 시간(ms)입니다. 뒤집을 카드가 없으면 0입니다. */
+  readonly revealDurationMs: number;
+  /** 새 보드 카드를 공개 순서대로 담습니다. */
   readonly dealtBoardCards: readonly DealtCardTiming[];
-  /** Whether a single update revealed multiple streets in the same hand. */
+  /** 같은 핸드에서 여러 스트리트가 한꺼번에 공개됐는지 나타냅니다. */
   readonly isAllInRunout: boolean;
-  /** Milliseconds before highlighting the result and playing its cue. */
+  /** 전환 시작부터 승리 카드 강조와 정산음 재생까지의 시간(ms)입니다. */
   readonly settlementDelayMs: number;
-  /** Last decision appended during this hand, if present. */
+  /** 같은 핸드에 추가된 마지막 행동입니다. 새 행동이 없으면 `null`입니다. */
   readonly latestAction: ActionLogEntry | null;
-  /** Whether the pot differs from the previous view. */
+  /** 팟 금액이 바뀌었는지 나타냅니다. */
   readonly potChanged: boolean;
-  /** Seats present in both views whose stacks changed, in current table order. */
+  /** 두 화면에 모두 있는 좌석 중 스택이 바뀐 좌석의 ID를 현재 순서대로 담습니다. */
   readonly changedStackSeatIds: readonly SeatId[];
-  /** Whether the viewer just gained the right to act. */
+  /** 내 차례가 막 시작됐는지 나타냅니다. */
   readonly isViewerTurnStart: boolean;
-  /** Whether this hand's result just became visible. */
+  /** 이번 핸드의 결과가 처음 공개됐는지 나타냅니다. */
   readonly isSettledNow: boolean;
-  /** Whether the current viewer won at least one pot. */
+  /** 내가 팟을 하나 이상 따냈는지 나타냅니다. */
   readonly isViewerWinner: boolean;
 }
 
@@ -41,13 +52,15 @@ function isViewerTurn(view: SeatTableView): boolean {
   );
 }
 
-/** Controls continuity between consecutive table views. */
+/** 테이블 전환 시 이전 상태를 비교할지, 모션을 줄일지 지정합니다. */
 export interface DescribeTableTransitionOptions {
-  /** Ignore the previous match even when the first hand has identical metadata. */
+  /** 핸드 번호가 같아도 이전 매치의 기록과 잔액을 비교하지 않습니다. */
   readonly forceNewHand?: boolean;
+  /** 공개할 카드를 즉시 표시하고 승리 강조와 정산음도 지연 없이 시작합니다. */
+  readonly isReducedMotion?: boolean;
 }
 
-/** Compares public snapshots without replaying actions from a different hand or viewer. */
+/** 테이블의 이전 상태와 현재 상태를 비교해 새 행동과 카드 공개 및 정산 시점을 구합니다. */
 export function describeTableTransition(
   previousView: SeatTableView | null,
   current: SeatTableView,
@@ -55,6 +68,7 @@ export function describeTableTransition(
   options?: DescribeTableTransitionOptions,
 ): TableTransition {
   const previous = options?.forceNewHand === true ? null : previousView;
+  const isReducedMotion = options?.isReducedMotion === true;
   const boardCount = current.communityCards.length;
   const isSameHand =
     previous !== null &&
@@ -67,38 +81,76 @@ export function describeTableTransition(
     isSameHand &&
     ((prevBoardCount === 0 && boardCount > 3) || (prevBoardCount === 3 && boardCount === 5));
 
+  const previousSeats = new Map(previous?.seats.map((seat) => [seat.id, seat]));
+  const changedStackSeatIds: SeatId[] = [];
+
+  for (const seat of current.seats) {
+    const prior = previousSeats.get(seat.id);
+
+    if (prior !== undefined && prior.stack !== seat.stack) {
+      changedStackSeatIds.push(seat.id);
+    }
+  }
+
+  const revealedHoleCards: RevealedSeatTiming[] = [];
+  let lastRevealDelayMs = 0;
+
+  if (isSameHand && !isReducedMotion && current.result?.reason === "showdown") {
+    for (const seat of current.seats) {
+      if (
+        seat.id === current.viewerSeatId ||
+        previousSeats.get(seat.id)?.holeCards !== null ||
+        seat.holeCards === null ||
+        seat.holeCards.length === 0
+      ) {
+        continue;
+      }
+
+      const baseDelayMs = revealedHoleCards.length * profile.revealSeatStaggerMs;
+      const cardDelaysMs: number[] = [];
+
+      for (let index = 0; index < seat.holeCards.length; index++) {
+        lastRevealDelayMs = baseDelayMs + index * profile.revealCardStaggerMs;
+        cardDelaysMs.push(lastRevealDelayMs);
+      }
+
+      revealedHoleCards.push({ seatId: seat.id, cardDelaysMs });
+    }
+  }
+
+  const hasReveals = revealedHoleCards.length > 0;
+  const revealDurationMs = hasReveals ? profile.revealDurationMs : 0;
+  const lastRevealEndMs = lastRevealDelayMs + revealDurationMs;
+  const boardOffsetMs = hasReveals ? lastRevealEndMs + profile.cardStaggerMs : 0;
   const dealtBoardCards: DealtCardTiming[] = [];
   let streetStartMs = 0;
+
   for (let index = prevBoardCount; index < boardCount; index++) {
     if (index >= 3 && index > prevBoardCount) {
       streetStartMs += profile.runoutStreetMs;
     }
+
     const delayMs =
       index < 3 && prevBoardCount === 0 ? index * profile.cardStaggerMs : streetStartMs;
-    dealtBoardCards.push({ index, delayMs });
+
+    dealtBoardCards.push({ index, delayMs: isReducedMotion ? 0 : boardOffsetMs + delayMs });
   }
 
   const isSettledNow =
     current.result !== null &&
     (previous === null || previous.result === null || previous.handNumber !== current.handNumber);
-  const lastCard = dealtBoardCards.at(-1);
-  const changedStackSeatIds: SeatId[] = [];
-  if (previous !== null) {
-    for (const seat of current.seats) {
-      const prior = previous.seats.find(({ id }) => id === seat.id);
-      if (prior !== undefined && prior.stack !== seat.stack) {
-        changedStackSeatIds.push(seat.id);
-      }
-    }
-  }
+  const lastCueMs = dealtBoardCards.at(-1)?.delayMs ?? (hasReveals ? lastRevealEndMs : null);
+  const settlementDelayMs =
+    isSettledNow && !isReducedMotion && lastCueMs !== null ? lastCueMs + profile.settleLeadMs : 0;
 
   return {
     isNewHand: isSameHand === false,
     isSameHand,
+    revealedHoleCards,
+    revealDurationMs,
     dealtBoardCards,
     isAllInRunout,
-    settlementDelayMs:
-      isSettledNow && lastCard !== undefined ? lastCard.delayMs + profile.settleLeadMs : 0,
+    settlementDelayMs,
     latestAction:
       isSameHand && current.log.length > previous.log.length ? (current.log.at(-1) ?? null) : null,
     potChanged: previous !== null && previous.pot !== current.pot,

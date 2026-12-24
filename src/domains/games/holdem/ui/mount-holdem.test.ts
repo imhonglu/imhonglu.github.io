@@ -15,7 +15,7 @@ import { mountHoldem } from "./mount-holdem.ts";
 
 const botDelayMs = 100;
 
-/** Restore just the preferences changed by the test. */
+/** 테스트가 끝나면 홀덤 설정만 원래 값으로 되돌립니다. */
 function isolatePreferences() {
   for (const key of Object.values(HOLDEM_STORAGE_KEYS)) {
     const saved = window.localStorage.getItem(key);
@@ -30,7 +30,7 @@ function isolatePreferences() {
   }
 }
 
-/** Keeps the deck in rank order so the bot folds to the opening all-in. */
+/** 기본 덱 순서에서는 봇이 첫 올인에 폴드하도록 테이블을 준비합니다. */
 function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
   vi.useFakeTimers();
   onTestFinished(() => {
@@ -50,9 +50,11 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
 
   function click(selector: string) {
     const button = container.querySelector(selector);
+
     if (!(button instanceof HTMLButtonElement)) {
       throw new Error(`Missing button ${selector}`);
     }
+
     if (button.disabled) {
       throw new Error(`Disabled button ${selector}`);
     }
@@ -70,7 +72,7 @@ function mountTable(options: Omit<HoldemMountOptions, "onEvent"> = {}) {
   return { container, events, dispose, click, startHostMatch };
 }
 
-/** Deals a heads-up showdown where the bot calls and wins the opening all-in. */
+/** 두 명이 참가한 매치에서 봇이 첫 올인에 콜하고 쇼다운에서 승리합니다. */
 async function finishMatch(mode: "solo" | "host") {
   const hub = new MockP2pHub();
   const table = mountTable({
@@ -78,13 +80,16 @@ async function finishMatch(mode: "solo" | "host") {
     generateCode: () => hub.roomCode,
     connectTransport: () => Promise.resolve(hub.connect("host")),
   });
+
   if (mode === "host") {
     table.click(".holdem-mode-p2p");
     await table.startHostMatch();
   }
+
   table.click(".holdem-action-allin");
   await vi.advanceTimersByTimeAsync(botDelayMs);
   expect(table.container.querySelector(".holdem-match-over")).not.toBeNull();
+
   return table;
 }
 
@@ -185,6 +190,7 @@ describe("mountHoldem", () => {
     click(".holdem-hint-toggle");
     click(".holdem-tracker-toggle");
     expect(amount()).toBe("1000");
+
     for (const speed of ["slow", "fast"]) {
       click(`.holdem-speed-${speed}`);
       expect(container.querySelector(".holdem-app")?.getAttribute("data-speed")).toBe(speed);
@@ -303,10 +309,12 @@ describe("mountHoldem", () => {
       generateCode: () => hub.roomCode,
       connectTransport: () => Promise.resolve(hub.connect("host")),
     });
+
     if (mode === "host") {
       click(".holdem-mode-p2p");
       await startHostMatch();
     }
+
     click(".holdem-action-allin");
     expect(sound.playChips).toHaveBeenCalledWith("all-in");
     expect(events.at(-1)).toMatchObject({ scope: mode, type: "action-applied" });
@@ -392,6 +400,7 @@ describe("mountHoldem", () => {
     const hub = new MockP2pHub();
     const { container, click, events, startHostMatch } = mountTable({
       sound,
+      initialSpeed: "fast",
       rng: () => 0.38,
       generateCode: () => hub.roomCode,
       connectTransport: () => Promise.resolve(hub.connect("host")),
@@ -399,13 +408,14 @@ describe("mountHoldem", () => {
     click(".holdem-action-allin");
     await vi.advanceTimersByTimeAsync(botDelayMs);
     expect(events.at(-1)).toMatchObject({ type: "hand-settled", reason: "showdown" });
-    expect(sound.playShowdown).toHaveBeenCalledOnce();
-    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(sound.playShowdown.mock.calls).toEqual([[false, 1330]]);
+    expect(container.querySelectorAll(".holdem-card--reveal")).toHaveLength(2);
+    expect(sound.playDeal).toHaveBeenCalledTimes(7);
     sound.cancelPending.mockClear();
     click(".holdem-mode-p2p");
     expect(sound.cancelPending).toHaveBeenCalled();
     expect(sound.playShowdown).toHaveBeenCalledOnce();
-    expect(sound.playDeal).toHaveBeenCalledTimes(5);
+    expect(sound.playDeal).toHaveBeenCalledTimes(7);
     expect(sound.playShuffle).not.toHaveBeenCalled();
     await startHostMatch();
     expect(container.querySelector(".holdem-board .holdem-card")).toBeNull();
@@ -420,7 +430,13 @@ describe("mountHoldem", () => {
     expect(sound.playShuffle).not.toHaveBeenCalled();
     expect(sound.playDeal).not.toHaveBeenCalled();
     expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(5);
-    expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
+    expect(
+      container.querySelector(".holdem-card--dealt, .holdem-card--reveal, .holdem-street--changed"),
+    ).toBeNull();
+    const summary = container.querySelector<HTMLElement>(".holdem-match-summary");
+    expect(summary?.style.getPropertyValue("--settle-delay")).toBe("");
+    expect(summary?.className).not.toContain("holdem-status-settle");
+
     for (const selector of [
       ".holdem-status--settled",
       ".holdem-seat--winner",
@@ -432,7 +448,7 @@ describe("mountHoldem", () => {
   });
 
   it("opens multiplayer setup with the invitation code and no pending bots", () => {
-    // At a four-seat table a bot must act before the human can play.
+    // 4인 테이블에서는 봇이 먼저 행동하므로 대기실에서 봇 차례가 예약되는지 확인할 수 있습니다.
     const { container, click } = mountTable({
       locationSearch: "?room=PLAY23",
       initialSeatCount: 4,
@@ -518,6 +534,7 @@ describe("mountHoldem", () => {
       const p2pError = new Error("Failed to dispose room");
       const sessionError = new Error(`Failed to report ${eventType}`);
       const uiError = new Error("Failed to dispose table");
+
       if (failP2p) {
         const cleanupRoom = vi.spyOn(HoldemP2pController.prototype, "dispose");
         onTestFinished(() => cleanupRoom.mockRestore());
@@ -551,6 +568,7 @@ describe("mountHoldem", () => {
         if (error instanceof AggregateError === false) {
           throw error;
         }
+
         failure = error;
       }
 
@@ -558,6 +576,7 @@ describe("mountHoldem", () => {
       expect(failure?.message).toBe("Failed to dispose Hold'em resources.");
       const expected = failP2p ? [p2pError, sessionError, uiError] : [sessionError, uiError];
       expect(failure?.errors).toHaveLength(expected.length);
+
       for (const [index, error] of expected.entries()) {
         expect(failure?.errors[index]).toBe(error);
       }
