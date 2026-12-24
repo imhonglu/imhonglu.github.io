@@ -1,7 +1,11 @@
 // cspell:words preflop
 import { describe, expect, it } from "vitest";
 
-import { getHoldemLabels } from "./get-holdem-labels.ts";
+import {
+  HOLDEM_HAND_EXAMPLE_BY_CATEGORY,
+  HOLDEM_HAND_EXAMPLES,
+} from "../constants/hand-examples.ts";
+import { getHoldemLabels, type HoldemTermKey } from "./get-holdem-labels.ts";
 
 describe("getHoldemLabels", () => {
   it("selects Korean and English and defaults to English", () => {
@@ -123,6 +127,102 @@ describe("getHoldemLabels", () => {
       term: "?",
       summary: locale === "ko" ? "규칙 가이드 열기/닫기" : "Open or close rules guide",
     });
+  });
+
+  it("localizes the glossary navigation and hand progress", () => {
+    expect(getHoldemLabels("en")).toMatchObject({
+      streetProgress: "Hand progress",
+      rules: {
+        tabs: { glossary: "Glossary" },
+        glossaryGroups: {
+          streets: "Streets (Hand Flow)",
+          shapes: "Starting Hands (Preflop)",
+          table: "Table & Deck Tracker",
+        },
+      },
+    });
+    expect(getHoldemLabels("ko")).toMatchObject({
+      streetProgress: "진행 단계",
+      rules: {
+        tabs: { glossary: "용어 사전" },
+        glossaryGroups: {
+          streets: "진행 단계 (스트리트)",
+          shapes: "시작 패 (프리플롭)",
+          table: "테이블 / 덱트래커 용어",
+        },
+      },
+    });
+  });
+
+  it.each(["ko", "en"])("defines all 35 glossary terms in %s", (locale) => {
+    const { terms } = getHoldemLabels(locale);
+    const keys = [
+      "street:preflop",
+      "street:flop",
+      "street:turn",
+      "street:river",
+      "street:showdown",
+      "category:royal-flush",
+      "category:straight-flush",
+      "category:four-of-a-kind",
+      "category:full-house",
+      "category:flush",
+      "category:straight",
+      "category:three-of-a-kind",
+      "category:two-pair",
+      "category:one-pair",
+      "category:high-card",
+      "shape:pocket-pair",
+      "shape:suited-connector",
+      "shape:suited",
+      "shape:connector",
+      "shape:high-card",
+      "action:fold",
+      "action:check",
+      "action:call",
+      "action:bet",
+      "action:raise",
+      "action:all-in",
+      "table:pot",
+      "table:main-pot",
+      "table:side-pot",
+      "table:blinds",
+      "table:dealer",
+      "table:small-blind",
+      "table:big-blind",
+      "table:outs",
+      "table:unseen",
+    ] satisfies HoldemTermKey[];
+
+    expect(Object.keys(terms)).toHaveLength(35);
+    expect(Object.keys(terms).sort()).toEqual(keys.sort());
+    for (const key of keys) {
+      const { title, badge, summary } = terms[key];
+      for (const text of [title, badge, summary]) {
+        expect(/[가-힣]/u.test(text)).toBe(locale === "ko");
+      }
+    }
+  });
+
+  it.each(["ko", "en"])("ranks the %s glossary hands in the guide's example order", (locale) => {
+    const { terms, categories, rules } = getHoldemLabels(locale);
+    const isKorean = locale === "ko";
+
+    expect(terms["category:royal-flush"].badge).toBe(
+      isKorean ? "족보 1/10 (최강)" : "Rank 1/10 (Best)",
+    );
+    expect(terms["category:high-card"].badge).toBe(
+      isKorean ? "족보 10/10 (최하위)" : "Rank 10/10 (Lowest)",
+    );
+    expect(HOLDEM_HAND_EXAMPLES).toHaveLength(10);
+    for (const [index, example] of HOLDEM_HAND_EXAMPLES.entries()) {
+      const { category } = example;
+      const entry = terms[`category:${category}`];
+      expect(HOLDEM_HAND_EXAMPLE_BY_CATEGORY[category]).toBe(example);
+      expect(entry.title).toBe(categories[category]);
+      expect(entry.summary).toBe(rules.handDescriptions[category]);
+      expect(entry.badge).toContain(`${isKorean ? "족보" : "Rank"} ${index + 1}/10`);
+    }
   });
 
   it.each(["ko", "en"])("uses nonempty keyboard text throughout %s labels", (locale) => {
