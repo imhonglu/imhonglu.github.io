@@ -22,26 +22,40 @@ function texts(root: HTMLElement, selector: string) {
   return Array.from(root.querySelectorAll(selector), (node) => node.textContent);
 }
 
+/** 같은 용어를 설명하는 버튼도 포커스를 따로 복원할 수 있도록 두 키를 함께 확인합니다. */
 function terms(root: HTMLElement, selector: string) {
   return Array.from(root.querySelectorAll(selector), (node) => {
     expect.assert(node instanceof HTMLButtonElement);
     expect(node.type).toBe("button");
     expect(node.dataset.termMode).toBeUndefined();
+    expect(node.getAttribute("aria-expanded")).toBe("false");
     expect(node.classList).toContain("decoration-dotted");
-    return node.dataset.term;
+    expect(node.classList).toContain("relative");
+    expect(node.classList).toContain("max-sm:after:absolute");
+    expect(node.classList).toContain("max-sm:after:-inset-y-2.5");
+    expect(node.classList).toContain("max-sm:after:-inset-x-1");
+    expect(node.classList).toContain("max-sm:after:min-h-[44px]");
+    expect(node.classList).toContain("max-sm:after:min-w-[44px]");
+    expect(node.classList).toContain("max-sm:after:content-['']");
+    expect(node.classList).not.toContain("truncate");
+
+    return [node.dataset.term, node.dataset.focusKey];
   });
 }
 
 describe("renderDeckTracker", () => {
   it("reserves the draw area and four suit cells between hands", () => {
     const tracker = renderDeckTracker(null, en);
+
     expect(tracker.matches('section.holdem-tracker[data-testid="holdem-tracker"]')).toBe(true);
     expect(tracker.getAttribute("aria-label")).toBe("Deck Tracker");
     expect(
       texts(tracker, ".holdem-tracker-title.text-sm.leading-snug, .holdem-tracker-unseen"),
     ).toEqual(["Deck Tracker", ""]);
     expect(tracker.querySelector("span.holdem-tracker-unseen")).not.toBeNull();
-    expect(tracker.querySelector("button, [data-term]")).toBeNull();
+    expect(
+      tracker.querySelector("button, [data-term], [data-focus-key], [aria-expanded]"),
+    ).toBeNull();
     expect(texts(tracker, ".holdem-tracker-empty, .holdem-tracker-placeholder")).toEqual([
       "No active hand.",
       "No active hand.",
@@ -52,18 +66,21 @@ describe("renderDeckTracker", () => {
 
   it("shows ordered flop draws, distinct totals, two-color outs and all unseen cards", () => {
     const tracker = renderDeckTracker(analyzeHandHint(hole, flop), en);
-    expect(terms(tracker, ".holdem-tracker-unseen")).toEqual(["table:unseen"]);
-    expect(terms(tracker, ".holdem-tracker-hand")).toEqual(["category:high-card"]);
-    expect(terms(tracker, ".holdem-tracker-total")).toEqual(["table:outs"]);
+
+    expect(terms(tracker, ".holdem-tracker-unseen")).toEqual([["table:unseen", "tracker:unseen"]]);
+    expect(terms(tracker, ".holdem-tracker-hand")).toEqual([
+      ["category:high-card", "tracker:hand"],
+    ]);
+    expect(terms(tracker, ".holdem-tracker-total")).toEqual([["table:outs", "tracker:total"]]);
     expect(terms(tracker, ".holdem-tracker-category")).toEqual([
-      "category:flush",
-      "category:straight",
-      "category:one-pair",
+      ["category:flush", "tracker:draw:flush"],
+      ["category:straight", "tracker:draw:straight"],
+      ["category:one-pair", "tracker:draw:one-pair"],
     ]);
     expect(terms(tracker, ".holdem-tracker-odds")).toEqual([
-      "table:outs",
-      "table:outs",
-      "table:outs",
+      ["table:outs", "tracker:odds:flush"],
+      ["table:outs", "tracker:odds:straight"],
+      ["table:outs", "tracker:odds:one-pair"],
     ]);
     expect(texts(tracker, ".holdem-tracker-unseen")).toEqual(["47 unseen"]);
     expect(texts(tracker, ".holdem-tracker-total.text-caution")).toEqual(["18 outs · 62.4%"]);
@@ -95,11 +112,14 @@ describe("renderDeckTracker", () => {
     expect(suits.reduce((sum, cell) => sum + Number(cell?.slice(2)), 0)).toBe(47);
   });
 
-  /** Combines flop outs into one draw to exercise the preview limit. */
+  /** 미리보기 한도를 확인하기 위해 플롭의 아웃을 한 드로우에 모읍니다. */
   function renderPreview(count: number, labels = en) {
     const hint = analyzeHandHint(hole, flop);
+
     expect.assert(hint);
+
     const outs = hint.draws.flatMap((draw) => draw.outs).slice(0, count);
+
     return renderDeckTracker(
       { ...hint, draws: [{ category: "one-pair", outs, probability: 0.25 }] },
       labels,
@@ -108,6 +128,7 @@ describe("renderDeckTracker", () => {
 
   it.each([12, 15])("caps a preview of %i outs without reducing the count", (count) => {
     const tracker = renderPreview(count);
+
     expect(tracker.querySelectorAll(".holdem-out-chip")).toHaveLength(12);
     expect(texts(tracker, ".holdem-out-more:last-child")).toEqual(count === 12 ? [] : ["+3"]);
     expect(texts(tracker, ".holdem-tracker-odds")).toEqual([`${count} outs · 25.0%`]);
@@ -120,14 +141,15 @@ describe("renderDeckTracker", () => {
   ])("expands and collapses 15 outs in the same draw in %s", (locale, showAll, showLess) => {
     const tracker = renderPreview(15, getHoldemLabels(locale));
     const preview = tracker.querySelector(".holdem-tracker-outs");
+    const toggle = preview?.querySelector(".holdem-out-more");
+    const initial = texts(tracker, ".holdem-out-chip");
+
     expect.assert(preview);
-    const toggle = preview.querySelector(".holdem-out-more");
     expect.assert(toggle instanceof HTMLButtonElement);
     expect(toggle.type).toBe("button");
     expect(toggle.hasAttribute("data-term")).toBe(false);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.getAttribute("aria-label")).toBe(showAll);
-    const initial = texts(tracker, ".holdem-out-chip");
     expect(initial).toHaveLength(12);
 
     toggle.click();
@@ -149,11 +171,14 @@ describe("renderDeckTracker", () => {
     ["en", "Deck Tracker", "50 unseen", "Suited Connector · A·K", "One Pair", "6 outs · 32.4%"],
   ])("uses the first preflop draw in %s", (locale, title, unseen, hand, category, odds) => {
     const hint = analyzeHandHint(hole, []);
-    expect(hint?.totalUniqueOuts).toBe(0);
     const tracker = renderDeckTracker(hint, getHoldemLabels(locale));
+
+    expect(hint?.totalUniqueOuts).toBe(0);
     expect(tracker.getAttribute("aria-label")).toBe(title);
-    expect(terms(tracker, ".holdem-tracker-hand")).toEqual(["shape:suited-connector"]);
-    expect(terms(tracker, ".holdem-tracker-total")).toEqual(["table:outs"]);
+    expect(terms(tracker, ".holdem-tracker-hand")).toEqual([
+      ["shape:suited-connector", "tracker:hand"],
+    ]);
+    expect(terms(tracker, ".holdem-tracker-total")).toEqual([["table:outs", "tracker:total"]]);
     expect(
       texts(
         tracker,
@@ -165,7 +190,24 @@ describe("renderDeckTracker", () => {
   it("prefers the pocket pair shape over the made pair category before the flop", () => {
     const hint = analyzeHandHint([hole[0], { rank: 14, suit: "clubs" }], []);
     const tracker = renderDeckTracker(hint, en);
-    expect(terms(tracker, ".holdem-tracker-hand")).toEqual(["shape:pocket-pair"]);
+
+    expect(terms(tracker, ".holdem-tracker-hand")).toEqual([["shape:pocket-pair", "tracker:hand"]]);
+  });
+
+  it("시작 패의 유형과 족보, 드로우가 없으면 미공개 카드 수만 버튼으로 표시한다", () => {
+    const hint = analyzeHandHint(hole, []);
+
+    expect.assert(hint);
+
+    const tracker = renderDeckTracker(
+      { ...hint, preflopShape: null, currentCategory: null, draws: [] },
+      en,
+    );
+
+    expect(texts(tracker, "span.holdem-tracker-hand, span.holdem-tracker-total")).toEqual(["", ""]);
+    expect(terms(tracker, "button, [data-term], [data-focus-key], [aria-expanded]")).toEqual([
+      ["table:unseen", "tracker:unseen"],
+    ]);
   });
 
   it.each([
@@ -183,6 +225,7 @@ describe("renderDeckTracker", () => {
       analyzeHandHint(hole, board.slice(0, street === "turn" ? 4 : 5)),
       en,
     );
+
     expect(
       texts(
         tracker,
@@ -190,7 +233,10 @@ describe("renderDeckTracker", () => {
       ),
     ).toEqual([message, message]);
     expect(tracker.querySelector("span.holdem-tracker-total")).not.toBeNull();
-    expect(terms(tracker, "button, [data-term]")).toEqual(["table:unseen", "category:royal-flush"]);
+    expect(terms(tracker, "button, [data-term], [data-focus-key], [aria-expanded]")).toEqual([
+      ["table:unseen", "tracker:unseen"],
+      ["category:royal-flush", "tracker:hand"],
+    ]);
     expect(tracker.querySelector("ol")).toBeNull();
   });
 });

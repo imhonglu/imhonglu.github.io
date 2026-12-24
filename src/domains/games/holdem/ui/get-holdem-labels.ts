@@ -6,8 +6,6 @@ import type { PreflopShape } from "../types/hand-hint.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 
-export type { HoldemTermKey };
-
 /** 홀덤 테이블에서 지원하는 언어입니다. */
 type HoldemLocale = "ko" | "en";
 

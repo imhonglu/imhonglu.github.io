@@ -1,4 +1,4 @@
-// Load the CSS module declarations for standalone UI checks before Astro generates its types.
+// Astro 타입 생성 전에도 UI를 단독으로 검사하려면 CSS 모듈 선언이 필요합니다.
 /// <reference types="astro/client" />
 // @vitest-environment happy-dom
 // cspell:words allin haspopup preflop prefs
@@ -8,6 +8,7 @@ import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound
 import type { HoldemSpeed } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
+import { getLegalActions } from "../engine/get-legal-actions.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
 import { startNextHand } from "../engine/start-next-hand.ts";
 import { createSoundPlayer } from "../testing/create-sound-player.ts";
@@ -123,7 +124,7 @@ const betting: LegalActions = {
   minBetTo: 20,
 };
 
-/** Each table owns a window listener and a connected container for focus tests. */
+/** 포커스를 확인할 수 있도록 테스트마다 독립된 테이블을 문서에 연결합니다. */
 function mountTable(
   sound?: HoldemSoundPlayer,
   matchCallbacks: Pick<HoldemTableUiCallbacks, "onRematch" | "onReturnToLobby"> = {},
@@ -161,9 +162,11 @@ function mountTable(
 
   function button(name: string) {
     const control = container.querySelector(`button[data-testid="holdem-${name}"]`);
+
     if (control instanceof HTMLButtonElement) {
       return control;
     }
+
     throw new Error(`Missing button: ${name}`);
   }
 
@@ -190,6 +193,7 @@ function press(key: string, modifiers: KeyboardEventInit = {}) {
     cancelable: true,
   });
   window.dispatchEvent(event);
+
   return event.defaultPrevented;
 }
 
@@ -220,10 +224,12 @@ describe("HoldemTableUi", () => {
     }
   });
 
-  it("moves the current step in place from preflop through the flop to showdown", () => {
+  it("pulses only the current step through all five streets of a settled hand", () => {
     const { ui, container, button } = mountTable();
     const labels = getHoldemLabels("en");
-    ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
+    let match = createMatch([viewer, opponent], undefined, () => 0);
+    ui.render(projectTableView(match, "A"), getLegalActions(match, "A"));
+
     const group = container.querySelector('.holdem-streets[role="group"]');
     expect.assert(group);
     expect(group.getAttribute("aria-label")).toBe(labels.streetProgress);
@@ -235,6 +241,7 @@ describe("HoldemTableUi", () => {
       "street:river",
       "street:showdown",
     ]);
+
     const expectCurrent = (street: SeatTableView["street"]) => {
       const active = button("street");
       expect(container.querySelector(".holdem-streets")).toBe(group);
@@ -242,8 +249,12 @@ describe("HoldemTableUi", () => {
       expect(active.dataset.term).toBe(`street:${street}`);
       expect(active.classList).toContain("bg-ink");
       expect(active.classList).toContain("text-canvas");
+      expect(active.className).toContain("animate-[holdem-street-pulse_");
+      expect(active.className).not.toContain("holdem-value-pulse");
+
       for (const [index, step] of steps.entries()) {
         expect(group.children.item(index)).toBe(step);
+        expect(step.getAttribute("aria-expanded")).toBe("false");
         expect(step.classList).toContain("cursor-help");
         expect(step.classList.contains("holdem-street")).toBe(step === active);
         expect(step.getAttribute("aria-current")).toBe(step === active ? "step" : null);
@@ -253,13 +264,104 @@ describe("HoldemTableUi", () => {
         );
       }
     };
+
     expectCurrent("preflop");
-    ui.render(opening, betting);
+
+    match = applyAction(applyAction(match, { type: "call" }), { type: "check" });
+    ui.render(projectTableView(match, "A"), getLegalActions(match, "A"));
     expectCurrent("flop");
     expect(steps.item(0).classList).toContain("text-ink");
     expect(steps.item(2).classList).toContain("text-ink-muted");
-    ui.render({ ...opening, street: "showdown" }, betting);
-    expectCurrent("showdown");
+
+    for (const street of ["turn", "river", "showdown"] as const) {
+      match = applyAction(applyAction(match, { type: "check" }), { type: "check" });
+      ui.render(projectTableView(match, "A"), getLegalActions(match, "A"));
+      expectCurrent(street);
+    }
+
+    expect(match.result?.reason).toBe("showdown");
+    expect(container.querySelector(".holdem-status--settled")).not.toBeNull();
+  });
+
+  it("keeps the toolbar badges and the focused blinds button across actions", () => {
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+    const hand = container.querySelector(".holdem-hand");
+    const blinds = container.querySelector<HTMLButtonElement>(".holdem-blinds");
+    expect.assert(hand);
+    expect.assert(blinds);
+    blinds.focus();
+
+    ui.render(facingBet, raising);
+    expect(container.querySelector(".holdem-hand")).toBe(hand);
+    expect(container.querySelector(".holdem-blinds")).toBe(blinds);
+    expect(document.activeElement).toBe(blinds);
+  });
+
+  it.each([
+    ".holdem-opponents .holdem-blind",
+    ".holdem-player .holdem-dealer",
+    ".holdem-tracker-category",
+  ])("restores focus to the equivalent %s after a bet", (selector) => {
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+    const initial = container.querySelector<HTMLButtonElement>(selector);
+    expect.assert(initial);
+    initial.focus();
+
+    ui.render(facingBet, raising);
+    const current = container.querySelector<HTMLButtonElement>(selector);
+    expect.assert(current);
+    expect(document.activeElement).toBe(current);
+    expect(current.dataset.focusKey).toBeTruthy();
+    expect(current.dataset.focusKey).toBe(initial.dataset.focusKey);
+  });
+
+  it("keeps shortcuts after Escape while leaving Enter and Space to the term button", () => {
+    const sound = createSoundPlayer();
+    const { ui, button, onMuteChange, onNextHand } = mountTable(sound);
+    ui.render(finished, raising);
+    const street = button("street");
+    street.focus();
+
+    const keydown = (key: string) =>
+      street.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+    expect(keydown("Escape")).toBe(false);
+    expect(document.activeElement).toBe(street);
+    expect(keydown("m")).toBe(false);
+    expect(sound.isMuted()).toBe(true);
+    expect(onMuteChange).toHaveBeenCalledWith(true);
+    expect(keydown("Enter")).toBe(true);
+    expect(keydown(" ")).toBe(true);
+    expect(onNextHand).not.toHaveBeenCalled();
+    expect(keydown("n")).toBe(false);
+    expect(onNextHand).toHaveBeenCalledOnce();
+  });
+
+  it("allows shortcuts on glossary buttons and protects focused action buttons", () => {
+    const { ui, button, onAction, onHintChange, onTrackerChange } = mountTable();
+    ui.render(facingBet, raising);
+    button("action-call").focus();
+    expect(press("f")).toBe(false);
+    expect(press("h")).toBe(false);
+    expect(onAction).not.toHaveBeenCalled();
+    expect(onHintChange).not.toHaveBeenCalled();
+
+    button("street").focus();
+
+    for (const key of ["f", "c", "r", "h", "t", "?"]) {
+      expect(press(key)).toBe(true);
+    }
+
+    expect(onAction.mock.calls).toEqual([
+      [{ type: "fold" }],
+      [{ type: "call" }],
+      [{ type: "raise", amount: 80 }],
+    ]);
+    expect(onHintChange).toHaveBeenCalledWith(false);
+    expect(onTrackerChange).toHaveBeenCalledWith(false);
+    expect(document.activeElement).toBe(button("rules-close"));
   });
 
   it.each(["ko", "en"])("pins localized table terms and dismisses them safely in %s", (locale) => {
@@ -269,6 +371,7 @@ describe("HoldemTableUi", () => {
     const tooltip = container.querySelector<HTMLElement>(".holdem-term-tooltip");
     expect.assert(tooltip);
     expect(tooltip.hidden).toBe(true);
+
     for (const [name, key] of [
       ["street", "street:flop"],
       ["pot", "table:pot"],
@@ -278,12 +381,15 @@ describe("HoldemTableUi", () => {
       expect.assert(trigger);
       expect(trigger.type).toBe("button");
       expect(trigger.dataset.term).toBe(key);
+      expect(trigger.getAttribute("aria-expanded")).toBe("false");
       trigger.click();
+      expect(trigger.getAttribute("aria-expanded")).toBe("true");
       expect(tooltip.hidden).toBe(false);
       expect(tooltip.querySelector("strong")?.textContent).toBe(terms[key].title);
       expect(tooltip.querySelector("span")?.textContent).toBe(terms[key].badge);
       expect(tooltip.querySelector("p")?.textContent).toBe(terms[key].summary);
     }
+
     const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     document.dispatchEvent(escape);
     expect(escape.defaultPrevented).toBe(true);
@@ -312,7 +418,30 @@ describe("HoldemTableUi", () => {
     await vi.waitFor(() => expect(tooltip.hidden).toBe(true));
   });
 
-  it("rejects inherited terms and adds examples to delegated category triggers", () => {
+  it("makes the table and rail inert only while the lobby covers them", async () => {
+    const { ui, container } = mountTable();
+    const overlay = ui.getStageOverlaySlot();
+    const main = container.querySelector<HTMLElement>(".holdem-main");
+    const rail = container.querySelector<HTMLElement>(".holdem-rail");
+    expect.assert(main);
+    expect.assert(rail);
+    expect(main.inert).toBe(false);
+    expect(rail.inert).toBe(false);
+
+    overlay.append(document.createElement("button"));
+    await vi.waitFor(() => {
+      expect(main.inert).toBe(true);
+      expect(rail.inert).toBe(true);
+    });
+
+    overlay.replaceChildren();
+    await vi.waitFor(() => {
+      expect(main.inert).toBe(false);
+      expect(rail.inert).toBe(false);
+    });
+  });
+
+  it("rejects inherited terms and shows five example cards for a tracker category", () => {
     const { ui, container } = mountTable();
     ui.render(opening, betting);
     const tooltip = container.querySelector<HTMLElement>(".holdem-term-tooltip");
@@ -324,8 +453,12 @@ describe("HoldemTableUi", () => {
     trigger.dataset.term = "constructor";
     trigger.click();
     expect(tooltip.hidden).toBe(true);
-    trigger.dataset.term = "category:one-pair";
-    trigger.click();
+
+    const category = tracker.querySelector<HTMLButtonElement>(
+      '.holdem-tracker-category[data-term="category:one-pair"]',
+    );
+    expect.assert(category);
+    category.click();
     expect(tooltip.hidden).toBe(false);
     expect(tooltip.querySelector("strong")?.textContent).toBe("One Pair");
     const chips = tooltip.querySelectorAll('[lang="en"]');
@@ -610,7 +743,9 @@ describe("HoldemTableUi", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(toggle.hasAttribute("aria-label")).toBe(false);
     expect(toggle.textContent).toBe("Muted");
-    expect(toggle.querySelector(".holdem-sound-icon svg")?.outerHTML).not.toBe(icon);
+    const mutedIcon = toggle.querySelector(".holdem-sound-icon svg");
+    expect.assert(mutedIcon);
+    expect(mutedIcon.outerHTML).not.toBe(icon);
     expect(sound.playUiClick).toHaveBeenCalledTimes(3);
     expect(press("M")).toBe(true);
     expect(sound.isMuted()).toBe(false);
@@ -1406,18 +1541,32 @@ describe("HoldemTableUi", () => {
       "Side pot 1 60",
       "Side pot 2 40",
     ]);
-    for (const share of shares) {
+
+    for (const [index, share] of shares.entries()) {
+      expect(share.dataset.focusKey).toBe(`pot-share:${index}`);
+      expect(share.getAttribute("aria-expanded")).toBe("false");
+      expect(share.classList).toContain("focus-visible:outline-offset-[-2px]");
       expect(share.classList).toContain("shrink-0");
       expect(share.classList).toContain("whitespace-nowrap");
       expect(share.classList).toContain("text-xs/[1.4]");
     }
+
     const picker = container.querySelector<HTMLElement>(".holdem-seat-count");
     expect(picker?.hidden).toBe(true);
     expect(picker?.textContent).toBe("2P4P6P");
     expect(button("new-match").hidden).toBe(true);
 
+    shares.item(2).focus();
+    ui.setHintEnabled(false);
+    const secondSidePot = container.querySelector<HTMLButtonElement>(
+      '[data-focus-key="pot-share:2"]',
+    );
+    expect.assert(secondSidePot);
+    expect(document.activeElement).toBe(secondSidePot);
+
     const tooltip = container.querySelector<HTMLElement>(".holdem-term-tooltip");
-    shares.item(1).click();
+    secondSidePot.click();
+    expect(secondSidePot.getAttribute("aria-expanded")).toBe("true");
     expect(tooltip?.hidden).toBe(false);
     ui.render(opening, betting);
     expect(tooltip?.hidden).toBe(true);

@@ -1,37 +1,44 @@
 // cspell:words describedby
+import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 import { createElement } from "./create-element.ts";
+import type { HoldemLabels } from "./get-holdem-labels.ts";
+import {
+  renderHandExampleChips,
+  type HandExampleChipsOptions,
+} from "./render-hand-example-chips.ts";
 
-/** Optional mini five-card example for a hand category. */
-interface HoldemTooltipExample {
-  /** Space-separated card tokens such as "A♠ K♦ J♣ 7♥ 2♠". */
-  readonly cards: string;
-  /** Number of leading core cards highlighted on the caution surface. */
-  readonly coreCount: number;
+type HoldemTooltipBase = HoldemLabels["terms"][HoldemTermKey];
+
+/** 테이블 툴팁에 표시할 용어 설명과 족보 예시입니다. */
+export interface HoldemTooltipContent extends HoldemTooltipBase {
+  /** 족보를 결정하는 카드를 강조한 예시입니다. 생략하면 설명만 표시합니다. */
+  readonly example?: Pick<HandExampleChipsOptions, "cards" | "coreCount">;
 }
 
-/** Localized glossary content shown for one term key. */
-export interface HoldemTooltipContent {
-  readonly title: string;
-  readonly badge: string;
-  readonly summary: string;
-  readonly example?: HoldemTooltipExample;
-}
-
-/** Configuration for the delegated table term tooltip controller. */
+/** 홀덤 테이블에서 용어 설명을 찾는 방법과 툴팁을 열고 닫는 시점을 지정합니다. */
 export interface HoldemTermTooltipOptions {
-  /** Contains the floating layer and all term triggers. */
+  /** 용어 요소와 툴팁을 함께 담는 테이블의 최상위 요소입니다. */
   readonly root: HTMLElement;
-  /** Resolves a data-term key, returning null for unknown terms. */
+  /** `data-term`에 해당하는 설명을 반환합니다. 표시할 수 없는 용어에는 `null`을 반환합니다. */
   readonly resolve: (key: string) => HoldemTooltipContent | null;
-  /** Hover delay for passive terms, in milliseconds. Defaults to 100. */
+  /** 일반 용어에 마우스를 올린 뒤 설명을 열기까지 기다리는 시간(밀리초)입니다.
+   *
+   * @defaultValue `100`
+   */
   readonly hoverDelayMs?: number;
-  /** Hover delay for action buttons, in milliseconds. Defaults to 260. */
+  /** `data-term-delay="action"`인 버튼에 마우스를 올린 뒤 설명을 열기까지 기다리는 시간(밀리초)입니다.
+   *
+   * @defaultValue `260`
+   */
   readonly actionHoverDelayMs?: number;
-  /** Grace period for crossing the gap to the tooltip, in milliseconds. Defaults to 120. */
+  /** 용어와 툴팁 사이를 이동할 수 있도록 닫기를 미루는 시간(밀리초)입니다.
+   *
+   * @defaultValue `120`
+   */
   readonly leaveDelayMs?: number;
 }
 
-/** Keeps the trigger's original accessibility attributes across a temporary description. */
+/** 현재 설명을 연 방식과 닫을 때 복원할 접근성 속성입니다. */
 interface ActiveTerm {
   readonly trigger: HTMLElement;
   readonly key: string;
@@ -42,7 +49,7 @@ interface ActiveTerm {
 
 let nextTooltipId = 0;
 
-function contains(element: HTMLElement, target: EventTarget | null) {
+function isWithin(element: HTMLElement, target: EventTarget | null) {
   return target instanceof Node && element.contains(target);
 }
 
@@ -54,10 +61,13 @@ function restoreAttribute(element: HTMLElement, name: string, value: string | nu
   }
 }
 
-/** Measures the visible layer in viewport coordinates before choosing a side. */
-function positionTooltip(layer: HTMLElement, trigger: HTMLElement) {
-  const rect = trigger.getBoundingClientRect();
-  // Reset the previous inset so a right-edge placement cannot shrink the next measurement.
+/** 뷰포트 안에서 용어 위에 툴팁을 배치하고, 위쪽 공간이 부족하면 아래에 표시합니다. */
+function positionTooltip(
+  layer: HTMLElement,
+  trigger: HTMLElement,
+  rect = trigger.getBoundingClientRect(),
+) {
+  // 이전 위치가 화면 오른쪽 끝이면 실제 너비보다 좁게 측정될 수 있습니다.
   layer.style.left = "0px";
   const width = layer.offsetWidth || 288;
   const height = layer.offsetHeight || 96;
@@ -71,7 +81,6 @@ function positionTooltip(layer: HTMLElement, trigger: HTMLElement) {
   layer.style.top = `${Math.round(Math.max(8, Math.min(top, maxTop)))}px`;
 }
 
-/** Renders the same core-card and suit cues as the rules guide. */
 function renderContent(
   layer: HTMLElement,
   { title, badge, summary, example }: HoldemTooltipContent,
@@ -86,43 +95,32 @@ function renderContent(
     ),
   );
   layer.replaceChildren(header, createElement("p", "mt-1 text-xs leading-relaxed", summary));
-  if (!example) {
-    return;
-  }
 
-  const chips = createElement("div", "mt-2 flex flex-wrap gap-1");
-  for (const [index, card] of example.cards.split(" ").entries()) {
-    // Dark danger on caution measures 4.22:1; using dark canvas keeps red chips at 6.0:1 AA.
-    const surface =
-      index < example.coreCount
-        ? "border-caution bg-caution-surface dark:bg-canvas dark:ring-1 dark:ring-caution/50"
-        : "border-line bg-canvas";
-    const color = /[♥♦]/u.test(card) ? "text-danger" : "text-ink";
-    const chip = createElement(
-      "span",
-      `rounded-xs border px-1.5 py-0.5 font-mono text-xs leading-none font-semibold ${surface} ${color}`,
-      card,
-    );
-    chip.lang = "en";
-    chips.append(chip);
+  if (example) {
+    layer.append(renderHandExampleChips({ ...example, containerClasses: "mt-2" }));
   }
-  layer.append(chips);
 }
 
-/** Shares one viewport-fixed glossary layer across the table's replaceable controls. */
+/** 테이블의 여러 용어에 하나의 툴팁을 공유하며 키보드와 포인터 입력을 처리합니다. */
 export class HoldemTermTooltip {
   readonly #options: HoldemTermTooltipOptions;
   readonly #lifetime = new AbortController();
   readonly #layer = createElement(
     "div",
-    "holdem-term-tooltip fixed top-0 left-0 z-30 max-w-[min(18rem,calc(100vw-1rem))] rounded-md border border-line-strong bg-elevated px-3 py-2 text-left text-xs leading-relaxed text-ink shadow-modal",
+    "holdem-term-tooltip fixed top-0 left-0 z-30 max-h-[min(60dvh,20rem)] max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-md border border-line-strong bg-elevated px-3 py-2 text-left text-xs leading-relaxed text-ink shadow-modal",
   );
   #active: ActiveTerm | null = null;
+  #focusedTrigger: HTMLElement | null = null;
+  #pointerTarget: HTMLElement | null = null;
   #showTimer: ReturnType<typeof setTimeout> | undefined;
   #leaveTimer: ReturnType<typeof setTimeout> | undefined;
-  #press: { trigger: HTMLElement; time: number } | null = null;
 
-  /** Mounts the layer and delegates input for current and future descendants. */
+  /** 테이블에 툴팁을 연결해 나중에 추가되는 용어에도 설명을 제공합니다.
+   *
+   * @remarks
+   * 이 인스턴스가 테이블, 문서, 창의 이벤트 리스너를 관리합니다.
+   * 호출자는 테이블을 제거할 때 `dispose()`를 호출해야 합니다.
+   */
   constructor(options: HoldemTermTooltipOptions) {
     this.#options = options;
     const { root } = options;
@@ -133,22 +131,29 @@ export class HoldemTermTooltip {
 
     const { signal } = this.#lifetime;
     const capture = { signal, capture: true };
+    const clearPointerTarget = () => {
+      this.#pointerTarget = null;
+    };
+
     root.addEventListener("pointerover", (event) => this.#onPointer(event), { signal });
     root.addEventListener("pointerout", (event) => this.#onPointer(event), { signal });
     root.addEventListener(
       "pointerdown",
       (event) => {
-        const trigger = this.#trigger(event.target);
-        this.#press = trigger && { trigger, time: Date.now() };
+        this.#pointerTarget = this.#trigger(event.target);
       },
       capture,
     );
+    document.addEventListener("pointerup", clearPointerTarget, capture);
+    document.addEventListener("pointercancel", clearPointerTarget, capture);
     root.addEventListener("focusin", (event) => this.#onFocus(event), { signal });
     root.addEventListener(
       "focusout",
       (event) => {
-        if (this.#active?.mode !== "pinned" && !this.#inside(event.relatedTarget)) {
-          this.hide();
+        this.#focusedTrigger = null;
+
+        if (this.#active?.mode === "focus" && !this.#isInside(event.relatedTarget)) {
+          this.#closeActive();
         }
       },
       { signal },
@@ -156,20 +161,22 @@ export class HoldemTermTooltip {
     document.addEventListener(
       "click",
       (event) => {
-        this.#press = null;
-        if (!this.#inside(event.target)) {
+        clearPointerTarget();
+
+        if (!this.#isInside(event.target)) {
           this.hide();
         }
       },
       capture,
     );
-    // Run before action handlers can replace the clicked button. Leave the click untouched.
+    // 액션을 실행하면 클릭한 버튼이 교체될 수 있어 캡처 단계에서 처리합니다.
     root.addEventListener("click", (event) => this.#onClick(event), capture);
-    // Document capture consumes only an open tooltip's Escape before the table's window shortcut.
     document.addEventListener(
       "keydown",
       (event) => {
-        this.#press = null;
+        clearPointerTarget();
+
+        // 툴팁을 닫을 때 테이블의 Escape 단축키까지 실행되지 않도록 합니다.
         if (event.key === "Escape" && this.isOpen()) {
           this.hide();
           event.preventDefault();
@@ -178,116 +185,168 @@ export class HoldemTermTooltip {
       },
       capture,
     );
-    window.addEventListener(
-      "scroll",
-      (event) => {
-        if (!contains(this.#layer, event.target)) {
-          this.hide();
-        }
-      },
-      capture,
-    );
+    window.addEventListener("scroll", (event) => this.#onScroll(event), capture);
     window.addEventListener("resize", () => this.hide(), { signal });
   }
 
-  /** Whether a term is currently visible. */
+  /** 현재 용어 설명이 보이는지 반환합니다. */
   isOpen(): boolean {
     return !this.#layer.hidden;
   }
 
-  /** Cancels hover intent and dismisses even a pinned term. */
+  /** 열기 예약을 취소하고 고정 여부와 관계없이 툴팁을 닫습니다. */
   hide(): void {
     clearTimeout(this.#showTimer);
     this.#closeActive();
   }
 
-  /** Drops stale descriptions after table updates replace or reuse trigger nodes. */
+  /** 테이블 갱신 후 같은 용어를 따라 툴팁을 옮기고 사라지거나 바뀐 용어의 설명은 닫습니다. */
   sync(): void {
     const { root } = this.#options;
+
     if (!this.#lifetime.signal.aborted && this.#layer.parentElement !== root) {
-      this.hide();
       root.append(this.#layer);
     }
+
     if (this.#active) {
       const { trigger, key } = this.#active;
-      if (!trigger.isConnected || !root.contains(trigger) || trigger.dataset.term !== key) {
+
+      if (trigger.isConnected && root.contains(trigger) && trigger.dataset.term === key) {
+        positionTooltip(this.#layer, trigger);
+      } else {
         this.hide();
       }
     }
   }
 
-  /** Releases the table and document listeners, timers and floating layer. */
+  /** 이벤트 리스너와 타이머를 해제하고 테이블에서 툴팁을 제거합니다. */
   dispose(): void {
     this.hide();
     this.#lifetime.abort();
     this.#layer.remove();
-    this.#press = null;
+    this.#focusedTrigger = null;
+    this.#pointerTarget = null;
   }
 
+  /** 이벤트 대상에서 가장 가까운 테이블 안의 용어 요소를 찾습니다. */
   #trigger(target: EventTarget | null) {
     const trigger = target instanceof Element ? target.closest<HTMLElement>("[data-term]") : null;
+
     return trigger && this.#options.root.contains(trigger) ? trigger : null;
   }
 
-  #inside(target: EventTarget | null) {
+  /** 이벤트 대상이 툴팁이나 현재 설명 중인 용어 안에 있는지 반환합니다. */
+  #isInside(target: EventTarget | null) {
     return (
-      contains(this.#layer, target) ||
-      (this.#active !== null && contains(this.#active.trigger, target))
+      isWithin(this.#layer, target) ||
+      (this.#active !== null && isWithin(this.#active.trigger, target))
     );
   }
 
-  /** Pointer focus precedes click. Let the click decide whether to pin or run an action. */
-  #onFocus(event: FocusEvent) {
-    const trigger = this.#trigger(event.target);
-    if (!trigger || this.#active?.mode === "pinned") {
-      return;
-    }
-    if (this.#press?.trigger !== trigger || Date.now() - this.#press.time > 500) {
-      this.#show(trigger, "focus");
-    }
-  }
-
-  /** Only passive terms can be pinned. */
-  #onClick(event: MouseEvent) {
-    const trigger = this.#trigger(event.target);
-    if (!trigger) {
-      return;
-    }
-    const isPinned = this.#active?.mode === "pinned" && this.#active.trigger === trigger;
-    if (trigger.dataset.termMode === "hover" || isPinned) {
-      this.hide();
-    } else {
-      this.#show(trigger, "pinned");
-    }
-  }
-
-  /** Ignores movement between children of the same trigger or layer. */
-  #onPointer(event: PointerEvent) {
-    const isMouse = event.pointerType === "mouse" || event.pointerType === "";
-    if (!isMouse || this.#active?.mode === "pinned") {
-      return;
-    }
-    const target = contains(this.#layer, event.target) ? this.#layer : this.#trigger(event.target);
-    if (!target || contains(target, event.relatedTarget)) {
+  /** 외부를 스크롤할 때는 화면에 남은 용어 중 포커스를 두거나 고정한 용어의 설명만 유지합니다. */
+  #onScroll(event: Event) {
+    if (isWithin(this.#layer, event.target)) {
       return;
     }
 
     clearTimeout(this.#showTimer);
-    if (event.type === "pointerout") {
-      const isLeaving = target === this.#layer || target === this.#active?.trigger;
-      if (isLeaving && this.#active?.mode === "hover") {
-        clearTimeout(this.#leaveTimer);
-        this.#leaveTimer = setTimeout(() => this.#closeActive(), this.#options.leaveDelayMs ?? 120);
-      }
+
+    if (!this.#active) {
       return;
     }
+
+    if (this.#active.mode === "hover") {
+      this.#closeActive();
+
+      return;
+    }
+
+    const { trigger } = this.#active;
+    const rect = trigger.getBoundingClientRect();
+    const isVisible =
+      rect.bottom > 0 &&
+      rect.top < window.innerHeight &&
+      rect.right > 0 &&
+      rect.left < window.innerWidth;
+
+    if (isVisible) {
+      positionTooltip(this.#layer, trigger, rect);
+    } else {
+      this.#closeActive();
+    }
+  }
+
+  /** 다른 용어로 키보드 포커스를 옮기면 고정한 설명도 새 용어의 설명으로 바꿉니다. */
+  #onFocus(event: FocusEvent) {
+    const trigger = this.#trigger(event.target);
+
+    if (!trigger || this.#pointerTarget === trigger) {
+      return;
+    }
+
+    this.#focusedTrigger = trigger;
+
+    if (this.#active?.mode === "pinned" && this.#active.trigger === trigger) {
+      return;
+    }
+
+    clearTimeout(this.#showTimer);
+    this.#show(trigger, "focus");
+  }
+
+  /** 클릭으로 고정할 수 있는 용어만 열고 액션 버튼의 클릭은 그대로 전달합니다. */
+  #onClick(event: MouseEvent) {
+    const trigger = this.#trigger(event.target);
+
+    if (!trigger) {
+      return;
+    }
+
+    const isPinned = this.#active?.mode === "pinned" && this.#active.trigger === trigger;
+
+    if (trigger.dataset.termMode === "hover" || isPinned) {
+      this.hide();
+    } else {
+      clearTimeout(this.#showTimer);
+      this.#show(trigger, "pinned");
+    }
+  }
+
+  /** 마우스가 같은 용어나 툴팁 안에서 움직이는 동안에는 열고 닫는 시점을 바꾸지 않습니다. */
+  #onPointer(event: PointerEvent) {
+    const isMouse = event.pointerType === "mouse" || event.pointerType === "";
+
+    if (!isMouse || this.#active?.mode === "pinned") {
+      return;
+    }
+
+    const target = isWithin(this.#layer, event.target) ? this.#layer : this.#trigger(event.target);
+
+    if (!target || isWithin(target, event.relatedTarget)) {
+      return;
+    }
+
+    clearTimeout(this.#showTimer);
+
+    if (event.type === "pointerout") {
+      const isLeaving = target === this.#layer || target === this.#active?.trigger;
+
+      if (isLeaving && this.#active?.mode === "hover") {
+        clearTimeout(this.#leaveTimer);
+        this.#leaveTimer = setTimeout(() => this.#endHover(), this.#options.leaveDelayMs ?? 120);
+      }
+
+      return;
+    }
+
     if (target === this.#layer || target === this.#active?.trigger) {
       clearTimeout(this.#leaveTimer);
+
       return;
     }
 
     const { actionHoverDelayMs = 260, hoverDelayMs = 100 } = this.#options;
-    const delay = target.dataset.termMode === "hover" ? actionHoverDelayMs : hoverDelayMs;
+    const delay = target.dataset.termDelay === "action" ? actionHoverDelayMs : hoverDelayMs;
     const key = target.dataset.term;
     this.#showTimer = setTimeout(() => {
       if (target.dataset.term === key) {
@@ -296,18 +355,36 @@ export class HoldemTermTooltip {
     }, delay);
   }
 
-  /** Resolves content only after hover intent, including a fresh check for detached controls. */
+  /** 호버가 끝나면 키보드 포커스가 남아 있는 용어의 설명을 복원합니다. */
+  #endHover() {
+    this.#closeActive();
+    const trigger = this.#focusedTrigger;
+
+    if (trigger?.isConnected && trigger === document.activeElement) {
+      this.#show(trigger, "focus");
+    }
+  }
+
+  /** 마우스를 올리거나 키보드 포커스를 두거나 클릭으로 고정한 용어의 설명을 엽니다.
+   *
+   * @remarks
+   * 설명이 열린 동안 용어에 `aria-describedby`를 연결합니다.
+   * 용어 설명 전용 버튼을 고정한 경우에만 `aria-expanded`를 변경합니다.
+   */
   #show(trigger: HTMLElement, mode: ActiveTerm["mode"]) {
     const key = trigger.dataset.term;
+
     if (key === undefined || !trigger.isConnected || !this.#options.root.contains(trigger)) {
       return;
     }
+
     const content = this.#options.resolve(key);
+
     if (!content) {
       return;
     }
 
-    this.hide();
+    this.#closeActive();
     const description = trigger.getAttribute("aria-describedby");
     const expanded = trigger.getAttribute("aria-expanded");
     this.#active = { trigger, key, mode, description, expanded };
@@ -316,22 +393,27 @@ export class HoldemTermTooltip {
     positionTooltip(this.#layer, trigger);
     const id = this.#layer.id;
     trigger.setAttribute("aria-describedby", description ? `${description} ${id}` : id);
+
     if (mode === "pinned" && trigger instanceof HTMLButtonElement) {
       trigger.setAttribute("aria-expanded", "true");
     }
   }
 
-  /** A previous term's leave delay must not cancel hover intent on the next term. */
+  /** 다음 용어의 열기 예약은 유지한 채 현재 설명을 닫고 접근성 속성을 복원합니다. */
   #closeActive() {
+    if (!this.#active) {
+      return;
+    }
+
     clearTimeout(this.#leaveTimer);
     this.#layer.hidden = true;
-    if (this.#active) {
-      const { trigger, description, expanded, mode } = this.#active;
-      restoreAttribute(trigger, "aria-describedby", description);
-      if (mode === "pinned" && trigger instanceof HTMLButtonElement) {
-        restoreAttribute(trigger, "aria-expanded", expanded);
-      }
-      this.#active = null;
+    const { trigger, description, expanded, mode } = this.#active;
+    restoreAttribute(trigger, "aria-describedby", description);
+
+    if (mode === "pinned" && trigger instanceof HTMLButtonElement) {
+      restoreAttribute(trigger, "aria-expanded", expanded);
     }
+
+    this.#active = null;
   }
 }

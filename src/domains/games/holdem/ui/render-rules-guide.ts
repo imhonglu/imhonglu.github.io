@@ -1,11 +1,13 @@
-// cspell:words labelledby preflop
-import { HOLDEM_HAND_EXAMPLES } from "../constants/hand-examples.ts";
+// cspell:words labelledby
+import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
+import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
 import { createElement } from "./create-element.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { renderHandExampleChips } from "./render-hand-example-chips.ts";
 
 const glossaryGroups = [
-  ["streets", ["street:preflop", "street:flop", "street:turn", "street:river", "street:showdown"]],
+  ["streets", HOLDEM_STREETS.map((street) => `street:${street}` as const)],
   [
     "shapes",
     [
@@ -34,9 +36,11 @@ const glossaryGroups = [
 
 function renderFlow({ rules }: HoldemLabels) {
   const list = createElement("ol", "space-y-3");
+
   for (const [index, { term, summary }] of rules.flowItems.entries()) {
     const row = createElement("li", "flex gap-3 rounded-md border border-line p-3");
     const copy = createElement("div", "space-y-1");
+
     copy.append(
       createElement("h3", "font-semibold text-ink", term),
       createElement("p", "text-sm text-ink-muted", summary),
@@ -51,33 +55,22 @@ function renderFlow({ rules }: HoldemLabels) {
     );
     list.append(row);
   }
+
   return list;
 }
 
+/** 강한 족보부터 차례로 예시를 보여 주고 족보를 결정하는 카드를 강조합니다. */
 function renderHands({ categories, rules }: HoldemLabels) {
   const list = createElement("ol", "divide-y divide-line");
+
   for (const [index, { category, cards, coreCount }] of HOLDEM_HAND_EXAMPLES.entries()) {
     const row = createElement("li", "flex gap-2 py-3 first:pt-0 last:pb-0");
     const copy = createElement("div", "space-y-1.5");
-    const chips = createElement("div", "flex flex-wrap gap-1");
-    for (const [position, card] of cards.split(" ").entries()) {
-      const surface =
-        position < coreCount
-          ? "border-caution bg-caution-surface dark:bg-canvas dark:ring-1 dark:ring-caution/50"
-          : "border-line bg-canvas";
-      const color = /[♥♦]/u.test(card) ? "text-danger" : "text-ink";
-      const chip = createElement(
-        "span",
-        `rounded-xs border px-1.5 py-1 font-mono text-xs leading-none font-semibold ${surface} ${color}`,
-        card,
-      );
-      chip.lang = "en";
-      chips.append(chip);
-    }
+
     copy.append(
       createElement("h3", "font-semibold text-ink", categories[category]),
       createElement("p", "text-xs text-ink-muted", rules.handDescriptions[category]),
-      chips,
+      renderHandExampleChips({ cards, coreCount, chipPaddingClasses: "py-1" }),
     );
     row.append(
       createElement(
@@ -89,12 +82,15 @@ function renderHands({ categories, rules }: HoldemLabels) {
     );
     list.append(row);
   }
+
   return list;
 }
 
+/** 베팅할 때 선택할 수 있는 액션과 단축키를 안내합니다. */
 function renderActions({ rules }: HoldemLabels) {
   const content = createElement("div", "space-y-4");
   const actions = createElement("dl", "space-y-3");
+
   for (const { term, summary } of rules.actionItems) {
     const entry = createElement("div", "space-y-0.5");
     entry.append(
@@ -103,10 +99,12 @@ function renderActions({ rules }: HoldemLabels) {
     );
     actions.append(entry);
   }
+
   const shortcuts = createElement(
     "ul",
     "grid grid-cols-2 gap-1.5 border-t border-line pt-4 max-sm:grid-cols-1",
   );
+
   for (const { term, summary } of rules.shortcutItems) {
     const row = createElement("li", "flex items-center gap-2");
     row.append(
@@ -119,16 +117,20 @@ function renderActions({ rules }: HoldemLabels) {
     );
     shortcuts.append(row);
   }
+
   content.append(actions, shortcuts);
+
   return content;
 }
 
-/** Groups table terms by topic in the order beginners encounter them. */
+/** 홀덤 용어를 진행 단계, 시작 패, 테이블 용어로 나누어 설명합니다. */
 function renderGlossary({ rules, terms }: HoldemLabels) {
   const content = createElement("div", "space-y-5");
+
   for (const [group, keys] of glossaryGroups) {
     const section = createElement("section", "space-y-3");
     const list = createElement("dl", "space-y-3");
+
     for (const key of keys) {
       const { title, badge, summary } = terms[key];
       const term = createElement(
@@ -147,6 +149,7 @@ function renderGlossary({ rules, terms }: HoldemLabels) {
       row.append(term, createElement("dd", "text-sm text-ink-muted", summary));
       list.append(row);
     }
+
     section.append(
       createElement(
         "h3",
@@ -157,10 +160,11 @@ function renderGlossary({ rules, terms }: HoldemLabels) {
     );
     content.append(section);
   }
+
   return content;
 }
 
-/** Renders an accessible tabbed Texas Hold'em guide dialog for beginners. */
+/** 처음 홀덤을 접하는 사람이 주제별로 규칙을 찾아볼 수 있는 대화 상자를 반환합니다. */
 export function renderRulesGuide(
   labels: HoldemLabels,
   onClose: () => void,
@@ -225,6 +229,7 @@ export function renderRulesGuide(
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
           return;
         }
+
         event.preventDefault();
         const offset = event.key === "ArrowRight" ? 1 : -1;
         const next = (index + offset + keys.length) % keys.length;
@@ -233,10 +238,11 @@ export function renderRulesGuide(
       },
       { signal },
     );
+
     return tab;
   });
 
-  /** Keep the shared panel and keyboard tab stop on the selected guide topic. */
+  /** 선택한 주제의 내용만 표시하고 해당 탭만 키보드 탐색 순서에 포함합니다. */
   function select(activeIndex: number) {
     for (const [index, tab] of tabs.entries()) {
       const active = index === activeIndex;
@@ -245,6 +251,7 @@ export function renderRulesGuide(
       const colors = active ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink";
       tab.className = `min-h-[44px] flex-1 rounded-sm px-1.5 text-xs font-semibold sm:px-2.5 sm:text-sm ${colors}`;
       const key = keys[index];
+
       if (active && key) {
         panel.setAttribute("aria-labelledby", tab.id);
         panel.replaceChildren(renderers[key](labels));
@@ -256,5 +263,6 @@ export function renderRulesGuide(
   bar.append(...tabs);
   dialog.append(header, bar, panel);
   select(0);
+
   return dialog;
 }

@@ -1,20 +1,26 @@
 // @vitest-environment happy-dom
 // cspell:words labelledby
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { renderRulesGuide } from "./render-rules-guide.ts";
 
+/** 테스트가 끝나면 가이드의 이벤트 리스너를 모두 해제합니다. */
 function guide(locale = "en") {
   const labels = getHoldemLabels(locale);
   const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+
   const onClose = vi.fn<() => void>();
   const dialog = renderRulesGuide(labels, onClose, controller.signal);
+
   function button(name: string) {
     const node = dialog.querySelector<HTMLButtonElement>(`[data-testid="holdem-rules-${name}"]`);
     expect.assert(node);
+
     return node;
   }
+
   return { dialog, labels, controller, onClose, button };
 }
 
@@ -61,6 +67,7 @@ describe("renderRulesGuide", () => {
     const panel = dialog.querySelector('[role="tabpanel"]');
     expect.assert(panel);
     expect(button("tab-flow").getAttribute("aria-selected")).toBe("true");
+
     for (const key of ["hands", "actions", "glossary", "flow"]) {
       const current = button(`tab-${key}`);
       current.click();
@@ -74,9 +81,7 @@ describe("renderRulesGuide", () => {
     }
   });
 
-  it("moves focus and selection together in both directions, including wraparound", ({
-    onTestFinished,
-  }) => {
+  it("moves focus and selection together in both directions, including wraparound", () => {
     const { dialog, button } = guide();
     document.body.append(dialog);
     onTestFinished(() => dialog.remove());
@@ -85,12 +90,14 @@ describe("renderRulesGuide", () => {
     const actions = button("tab-actions");
     const glossary = button("tab-glossary");
     flow.focus();
+
     function move(from: HTMLButtonElement, key: string, to: HTMLButtonElement) {
       from.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
       expect(document.activeElement).toBe(to);
       expect(from.getAttribute("aria-selected")).toBe("false");
       expect(to.getAttribute("aria-selected")).toBe("true");
     }
+
     move(flow, "ArrowRight", hands);
     move(hands, "ArrowLeft", flow);
     move(flow, "ArrowLeft", glossary);
@@ -118,6 +125,7 @@ describe("renderRulesGuide", () => {
         ["one-pair", "A♠ A♥", "K♦ 8♣ 3♠"],
         ["high-card", "", "A♠ K♦ J♣ 7♥ 2♠"],
       ] as const;
+
       for (const [index, [category, core, kickers]] of expected.entries()) {
         const row = rows.item(index);
         expect(row.firstElementChild?.textContent).toBe(`#${index + 1}`);
@@ -127,10 +135,13 @@ describe("renderRulesGuide", () => {
         expect(chips).toHaveLength(5);
         expect(texts(row, '[lang="en"]').join(" ")).toBe(`${core} ${kickers}`.trim());
         expect(texts(row, ".border-caution.bg-caution-surface").join(" ")).toBe(core);
+
         for (const style of ["dark:bg-canvas", "dark:ring-1", "dark:ring-caution/50"]) {
           expect(texts(row, `[class~="${style}"]`).join(" ")).toBe(core);
         }
+
         expect(texts(row, ".border-line.bg-canvas").join(" ")).toBe(kickers);
+
         for (const chip of chips) {
           const red = chip.textContent.endsWith("♥") || chip.textContent.endsWith("♦");
           expect(chip.classList.contains("text-danger")).toBe(red);
@@ -141,7 +152,7 @@ describe("renderRulesGuide", () => {
   );
 
   it.each(["ko", "en"])(
-    "groups beginner terms with their localized badges and definitions in %s",
+    "lists each of the 19 terms once with its localized group, badge and definition in %s",
     (locale) => {
       const { dialog, labels, button } = guide(locale);
       button("tab-glossary").click();
@@ -153,20 +164,28 @@ describe("renderRulesGuide", () => {
         table,
       ]);
       expect(Array.from(groups, (group) => group.querySelectorAll("dt").length)).toEqual([5, 5, 9]);
-      const terms = [
-        [0, "street:flop", "Flop"],
-        [1, "shape:high-card", "High Cards"],
-        [2, "table:pot", "Pot"],
-        [2, "table:outs", "Outs"],
-      ] as const;
-      for (const [index, key, english] of terms) {
-        const { title, badge, summary } = labels.terms[key];
-        const term = Array.from(groups.item(index).querySelectorAll("dt")).find(
-          (node) => node.firstChild?.textContent === (locale === "en" ? english : title),
-        );
-        expect(term?.querySelector("span.text-xs")?.textContent).toBe(badge);
-        expect(term?.nextElementSibling?.textContent).toBe(summary);
+      const titles = new Set<string>();
+
+      for (const [index, prefix] of ["street:", "shape:", "table:"].entries()) {
+        const expected = Object.entries(labels.terms)
+          .filter(([key]) => key.startsWith(prefix))
+          .map(([, entry]) => entry);
+        const actual = Array.from(groups.item(index).querySelectorAll("dt"), (term) => ({
+          title: term.firstChild?.textContent,
+          badge: term.querySelector("span.text-xs")?.textContent,
+          summary: term.nextElementSibling?.textContent,
+        }));
+
+        expect(actual).toHaveLength(expected.length);
+        expect(actual).toEqual(expect.arrayContaining(expected));
+
+        for (const { title } of actual) {
+          expect.assert(title);
+          titles.add(title);
+        }
       }
+
+      expect(titles.size).toBe(19);
     },
   );
 

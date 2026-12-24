@@ -65,6 +65,11 @@
     color: var(--ink-muted);
   }
 }
+@keyframes holdem-street-pulse {
+  35% {
+    transform: scale(1.075);
+  }
+}
 @keyframes holdem-table-impact {
   30% {
     transform: scale(0.996);
