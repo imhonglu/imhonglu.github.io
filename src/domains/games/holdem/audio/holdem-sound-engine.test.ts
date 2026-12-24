@@ -24,7 +24,7 @@ function source() {
   };
 }
 
-/** Retains typed node instances in creation order for each factory. */
+/** 팩토리별로 노드 인스턴스의 타입을 유지하면서 생성 순서대로 저장합니다. */
 function recordNodes<T>(create: () => T) {
   const nodes: T[] = [];
   return {
@@ -37,7 +37,7 @@ function recordNodes<T>(create: () => T) {
   };
 }
 
-/** Records the Web Audio graph and the events scheduled on a nonzero clock. */
+/** Web Audio 그래프와 0이 아닌 시각에서 시작하는 오디오 시계에 예약한 이벤트를 기록합니다. */
 function createPlayer(initialMuted = false) {
   const oscillators = recordNodes(() => ({ ...source(), type: "sine", frequency: parameter() }));
   const noise = recordNodes(source);

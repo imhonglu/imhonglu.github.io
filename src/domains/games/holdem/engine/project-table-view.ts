@@ -1,7 +1,7 @@
 import type { GameState, SeatId, SeatTableView } from "../types/game.ts";
 import { calculateSidePots } from "./calculate-side-pots.ts";
 
-/** Projects public table data and the cards visible to a player or spectator. */
+/** 공개된 테이블 정보와 플레이어나 관전자가 볼 수 있는 카드로 테이블 뷰를 구성합니다. */
 export function projectTableView(state: GameState, viewerSeatId: SeatId | null): SeatTableView {
   const isShowdown = state.street === "showdown" && state.result?.reason === "showdown";
   const { pots } = calculateSidePots(

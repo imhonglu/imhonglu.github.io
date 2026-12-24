@@ -1,11 +1,11 @@
 import type { Card } from "../types/card.ts";
 
 /**
- * Returns a Fisher-Yates shuffle of a copy of the cards.
+ * 카드 배열의 복사본을 Fisher-Yates 알고리즘으로 섞어 반환합니다.
  *
- * @param rng - Supplies values in [0, 1) and defaults to Math.random.
+ * @param rng - [0, 1) 범위의 난수를 생성합니다. 생략하면 `Math.random`을 사용합니다.
  *
- * @throws `RangeError` - Synchronously throws if a draw falls outside `[0, 1)`.
+ * @throws `RangeError` - 난수가 `[0, 1)` 범위를 벗어나면 동기적으로 던집니다.
  */
 export function shuffleDeck(cards: readonly Card[], rng: () => number = Math.random): Card[] {
   const shuffled = [...cards];

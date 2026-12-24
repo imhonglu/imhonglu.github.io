@@ -29,7 +29,7 @@ const opponent: PublicSeatView = {
   isSittingOut: false,
 };
 
-/** Places the viewer after an opponent with hidden cards. */
+/** 홀 카드가 보이지 않는 상대 다음 자리에 봇을 배치합니다. */
 function table(holeCards: readonly Card[], communityCards: readonly Card[] = []): SeatTableView {
   return {
     viewerSeatId: "bot",

@@ -3,10 +3,13 @@ import { advanceHand } from "./advance-hand.ts";
 import { canSeatAct } from "./can-seat-act.ts";
 
 /**
- * Records a decision and advances the hand, preserving prior bet levels across short raises.
+ * 액션을 기록하고 핸드를 진행합니다.
  *
- * @param actor - The seat object from `state.seats` making the decision.
- * @param chips - Additional chips to commit after accounting for the seat's street bet.
+ * @remarks
+ * 레이즈 폭이 최소 인상 폭에 못 미치면 다른 플레이어가 액션을 취했을 때의 베팅액을 유지합니다.
+ *
+ * @param actor - `state.seats`에서 액션을 취하는 플레이어의 좌석 객체입니다.
+ * @param chips - 이번 스트리트에 이미 베팅한 금액을 제외하고 추가로 낼 칩 수입니다.
  */
 export function recordAction(
   state: GameState,
@@ -42,7 +45,7 @@ export function recordAction(
     action,
     chipsDelta: chips,
   };
-  // An out-of-turn departure leaves the pending decision with the same player.
+  // 자기 차례가 아닌 플레이어가 나가도 현재 플레이어의 차례는 그대로 유지합니다.
   const current = seats.findIndex((seat) => seat.id === state.actingSeatId);
   return advanceHand(
     {

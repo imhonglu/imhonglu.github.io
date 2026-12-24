@@ -9,7 +9,7 @@ function player(id: string, stack = 1000): SeatSetup {
   return { id, name: id, kind: "human", stack };
 }
 
-/** Checks that settled chips are all back in stacks and no turn remains. */
+/** 정산 후 모든 칩이 플레이어들의 스택으로 돌아가고 남은 차례가 없는지 확인합니다. */
 function expectChipsConserved(state: GameState, startingTotal: number) {
   expect(state.result).not.toBeNull();
   expect(state.actingSeatId).toBeNull();

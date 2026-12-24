@@ -3,9 +3,9 @@ const ROOM_CODE_LENGTH = 6;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /**
- * Generates a six-character room code without easily confused letters and digits.
+ * 혼동하기 쉬운 영문자와 숫자를 제외하고 6자리 방 코드를 생성합니다.
  *
- * @param rng - Supplies draws in `[0, 1)` and defaults to `Math.random`.
+ * @param rng - `[0, 1)` 범위의 난수를 반환하는 함수입니다. 생략하면 `Math.random`을 사용합니다.
  */
 export function generateRoomCode(rng: () => number = Math.random): string {
   let code = "";

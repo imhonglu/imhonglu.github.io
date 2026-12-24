@@ -24,7 +24,7 @@ import { sanitizeDisplayName } from "./sanitize-display-name.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
 import type { P2pTransport, P2pTransportError } from "./trystero-transport.ts";
 
-/** Room membership, the host's own table projection and local connection health. */
+/** 방 참가자 목록, 호스트 좌석에서 보이는 테이블 정보, 로컬 연결 상태를 담습니다. */
 export interface HostSessionSnapshot {
   readonly roomCode: string;
   readonly selfPeerId: string;
@@ -35,32 +35,32 @@ export interface HostSessionSnapshot {
   readonly error: P2pTransportError | null;
 }
 
-/** Supplies the host connection, observers and optional game settings. */
+/** 호스트 연결과 관찰자를 지정하고 필요에 따라 게임 설정을 제공합니다. */
 export interface HostSessionOptions {
-  /** The session leaves this connection when closed. */
+  /** 세션이 종료되면 이 연결을 통해 방에서 나갑니다. */
   readonly transport: P2pTransport;
   readonly hostName: string;
-  /** Receives the initial snapshot and subsequent host-visible changes. */
+  /** 초기 스냅샷과 이후 호스트에게 보이는 변경 사항을 받습니다. */
   readonly onUpdate: (snapshot: HostSessionSnapshot) => void;
-  /** Receives public diagnostics without cards or transport causes. */
+  /** 카드와 전송 오류 원인을 제외한 공개 진단 정보를 받습니다. */
   readonly onEvent?: HoldemObserver;
   /**
-   * Clock for event timestamps in milliseconds.
+   * 이벤트 발생 시각을 밀리초 단위로 반환합니다.
    *
    * @defaultValue `Date.now`
    */
   readonly now?: () => number;
   readonly config?: Partial<MatchConfig>;
   /**
-   * Initial pacing preset for host-controlled bots.
+   * 호스트가 제어하는 봇의 초기 진행 속도를 지정합니다.
    *
    * @defaultValue `"normal"`
    */
   readonly speed?: HoldemSpeed;
-  /** Fixed delay in milliseconds overriding the pacing preset for every bot turn. */
+  /** 모든 봇 차례에 진행 속도 설정보다 우선해 적용할 고정 대기 시간을 밀리초 단위로 지정합니다. */
   readonly botDelayMs?: number;
   /**
-   * Random number generator for dealing cards, pacing and choosing bot actions.
+   * 카드 분배, 진행 속도 조절, 봇의 액션 선택에 쓰는 난수를 생성합니다.
    *
    * @defaultValue `Math.random`
    */
@@ -71,7 +71,7 @@ function isGuest(seat: LobbySeatInfo) {
   return seat.kind === "human" && seat.isHost === false;
 }
 
-/** Owns the authoritative game and sends each connected guest a private projection. */
+/** 게임 상태를 최종적으로 결정하고 연결된 각 게스트에게 해당 좌석에서 볼 수 있는 정보만 보냅니다. */
 export class HostMatchSession {
   readonly #transport: P2pTransport;
   readonly #onUpdate: HostSessionOptions["onUpdate"];
@@ -93,9 +93,9 @@ export class HostMatchSession {
   #closing: Promise<void> | undefined;
 
   /**
-   * Takes ownership of the connection after admitting peers already in the room.
+   * 이미 방에 있는 피어의 입장을 승인한 뒤 연결의 소유권을 넘겨받습니다.
    *
-   * @throws `AggregateError` synchronously if initialization and rollback both fail.
+   * @throws 초기화와 롤백이 모두 실패하면 `AggregateError`를 동기적으로 던집니다.
    */
   constructor(options: HostSessionOptions) {
     const { transport, hostName, onUpdate, onEvent, now, config, speed, botDelayMs, rng } = options;
@@ -132,7 +132,7 @@ export class HostMatchSession {
     }
   }
 
-  /** Returns the host's current lobby and seat view without exposing the deck. */
+  /** 덱을 노출하지 않고 현재 로비와 호스트 좌석에서 보이는 테이블 정보를 반환합니다. */
   getSnapshot(): HostSessionSnapshot {
     const { roomCode, selfPeerId } = this.#transport;
     const state = this.#state;
@@ -153,7 +153,7 @@ export class HostMatchSession {
     };
   }
 
-  /** Updates the host's display name while waiting in the lobby. */
+  /** 로비에서 대기하는 동안 호스트의 표시 이름을 변경합니다. */
   setHostName(name: string): boolean {
     if (this.#closing || this.#state) {
       return false;
@@ -165,7 +165,7 @@ export class HostMatchSession {
     return true;
   }
 
-  /** Restarts a pending bot delay at the new speed without republishing the table. */
+  /** 테이블 정보를 다시 보내지 않고 대기 중인 봇의 타이머를 새 속도에 맞춰 다시 시작합니다. */
   setSpeed(speed: HoldemSpeed): void {
     if (this.#closing || this.#speed === speed) {
       return;
@@ -178,7 +178,7 @@ export class HostMatchSession {
     }
   }
 
-  /** Adds a bot with an unused seat ID if there is room before the match. */
+  /** 경기 시작 전에 빈자리가 있으면 사용하지 않는 좌석 ID로 봇을 추가합니다. */
   addBot(): boolean {
     if (this.#closing || this.#state || this.#seats.length >= MAX_SEATS) {
       return false;
@@ -196,7 +196,7 @@ export class HostMatchSession {
     return true;
   }
 
-  /** Removes the named bot or the last bot in the waiting lobby. */
+  /** 대기 중인 로비에서 지정한 봇을 제거하고, 지정하지 않으면 마지막 봇을 제거합니다. */
   removeBot(botId?: string): boolean {
     if (this.#closing || this.#state) {
       return false;
@@ -212,7 +212,7 @@ export class HostMatchSession {
     return true;
   }
 
-  /** Deals the first hand once the waiting lobby has enough seats. */
+  /** 로비에 최소 인원이 모이면 첫 핸드의 카드를 나눕니다. */
   startMatch(): boolean {
     if (this.#closing || this.#state || this.#seats.length < MIN_SEATS) {
       return false;
@@ -221,7 +221,7 @@ export class HostMatchSession {
     return this.#beginMatch();
   }
 
-  /** Resets stacks and deals hand one only if the match ended and enough seats remain connected. */
+  /** 경기가 끝나고 연결된 인원이 최소 인원 이상일 때만 칩을 초기화하고 첫 핸드의 카드를 나눕니다. */
   rematch(): boolean {
     if (
       this.#closing ||
@@ -235,7 +235,7 @@ export class HostMatchSession {
     return this.#beginMatch();
   }
 
-  /** Keeps the action sequence increasing across matches in the same room. */
+  /** 같은 방에서는 새 경기를 시작해도 액션 순번을 계속 증가시킵니다. */
   #beginMatch() {
     this.#cancelTimer();
     const state = createMatch(this.#seats, this.#config, this.#rng);
@@ -253,7 +253,7 @@ export class HostMatchSession {
     return true;
   }
 
-  /** Returns whether the host's decision was accepted for the current hand. */
+  /** 현재 핸드에서 호스트의 액션을 수락했는지 반환합니다. */
   submitAction(action: PlayerAction): boolean {
     if (this.#closing || this.#state === null) {
       return false;
@@ -267,7 +267,7 @@ export class HostMatchSession {
     );
   }
 
-  /** Deals again after settlement unless the match already has a winner. */
+  /** 정산 후 경기 우승자가 아직 정해지지 않았으면 다음 핸드의 카드를 나눕니다. */
   nextHand(): boolean {
     const state = this.#state;
     if (this.#closing || state === null || state.result === null || state.matchWinnerId !== null) {
@@ -281,7 +281,7 @@ export class HostMatchSession {
     return true;
   }
 
-  /** Ends play and retains only connected players and bots in the lobby. */
+  /** 경기를 끝내고 로비에는 연결된 플레이어와 봇만 남깁니다. */
   returnToLobby(): boolean {
     if (this.#closing || this.#state === null) {
       return false;
@@ -295,10 +295,10 @@ export class HostMatchSession {
   }
 
   /**
-   * Stops accepting input immediately and shares one shutdown across callers.
+   * 입력을 즉시 차단하고 여러 번 호출해도 종료 작업은 한 번만 수행합니다.
    *
-   * @throws The promise rejects with the original error if one cleanup step fails.
-   * @throws `AggregateError` - If several steps fail, the promise rejects with all errors in order.
+   * @throws 정리 단계 하나만 실패하면 원래 오류로 Promise를 거부합니다.
+   * @throws 여러 단계가 실패하면 모든 오류를 발생 순서대로 담은 `AggregateError`로 Promise를 거부합니다.
    */
   close(): Promise<void> {
     if (this.#closing === undefined) {
@@ -314,7 +314,7 @@ export class HostMatchSession {
     return { scope: "host", roomCode: this.#transport.roomCode, timestamp: this.#now() };
   }
 
-  /** Only initialization and shutdown depend on successful observer delivery. */
+  /** 관찰자에게 이벤트를 전달하지 못하면 초기화와 종료 시에만 오류를 전파합니다. */
   #emit(event: HoldemEvent) {
     try {
       this.#onEvent?.(event);
@@ -329,7 +329,7 @@ export class HostMatchSession {
     return this.#seats.find((seat) => seat.id === peerId && isGuest(seat));
   }
 
-  /** Keeps causes local even if the transport reports a failed private delivery. */
+  /** 비공개 메시지 전송 실패를 통보받아도 오류 원인은 호스트 쪽에만 보관합니다. */
   #reportError(error: P2pTransportError) {
     this.#error = error;
     const { code, message, peerId } = error;
@@ -343,7 +343,7 @@ export class HostMatchSession {
     this.#onUpdate(this.getSnapshot());
   }
 
-  /** Accepts either arrival order for the peer announcement and its hello. */
+  /** 피어 참여 알림과 해당 피어의 `hello` 메시지를 도착 순서에 관계없이 처리합니다. */
   #join(peerId: string, name?: string) {
     const seat = this.#seats.find(({ id }) => id === peerId);
     if (seat && isGuest(seat)) {
@@ -372,7 +372,7 @@ export class HostMatchSession {
     this.#publishLobby();
   }
 
-  /** Removes delivery rights immediately but keeps forfeited chips in the hand. */
+  /** 떠난 피어를 전송 대상에서 즉시 제외하고 기권으로 잃은 칩은 현재 핸드에 남겨 둡니다. */
   #leave(peerId: string) {
     const seat = this.#guest(peerId);
     if (seat === undefined) {
@@ -422,7 +422,7 @@ export class HostMatchSession {
     }
   }
 
-  /** Checks sender identity and turn freshness before delegating legality to the engine. */
+  /** 발신자와 현재 차례가 맞는지 확인한 뒤 액션 허용 여부는 엔진에 맡깁니다. */
   #act(
     seatId: string,
     handNumber: number,
@@ -476,7 +476,7 @@ export class HostMatchSession {
     return true;
   }
 
-  /** A synchronous reply can replace the lobby before the next delivery. */
+  /** 다음 피어에게 보내기 전에 동기 응답으로 로비 정보가 바뀔 수 있습니다. */
   #publishLobby() {
     if (this.#closing || this.#state) {
       return;
@@ -494,7 +494,7 @@ export class HostMatchSession {
     }
   }
 
-  /** Reports each settlement once, including hands settled by blinds or a departure. */
+  /** 블라인드나 참가자 이탈로 끝난 핸드도 포함해 핸드마다 정산 결과를 한 번만 알립니다. */
   #publishTable(state: GameState, previous?: GameState) {
     const seats = this.#seats;
     const { result, handNumber } = state;
@@ -530,7 +530,7 @@ export class HostMatchSession {
     }
   }
 
-  /** Adds reading time only when a table transition reveals a new board. */
+  /** 다음 단계로 넘어가며 새 공용 카드가 공개될 때만 카드를 살펴볼 시간을 추가합니다. */
   #scheduleBot(state: GameState) {
     const bot = this.#seats.find(({ id, kind }) => id === state.actingSeatId && kind === "bot");
     if (bot === undefined) {
@@ -554,7 +554,7 @@ export class HostMatchSession {
     }, delayMs);
   }
 
-  /** Rebuilds both cards and action limits for the destination seat on every send. */
+  /** 전송할 때마다 받는 좌석을 기준으로 보이는 카드와 액션 제한을 다시 계산합니다. */
   #sendTable(state: GameState, guestId: string) {
     void this.#send(guestId, {
       type: "table-state",
@@ -583,7 +583,7 @@ export class HostMatchSession {
     this.#timer = undefined;
   }
 
-  /** Preserve any setup failure before the errors from releasing subscriptions. */
+  /** 설정 오류가 있으면 구독 해제 중 발생한 오류보다 앞에 둡니다. */
   #unsubscribe(...errors: unknown[]) {
     for (const unsubscribe of this.#unsubscribes.reverse()) {
       try {
@@ -596,7 +596,7 @@ export class HostMatchSession {
     return errors;
   }
 
-  /** Lets every guest receive a final notice even when another delivery fails. */
+  /** 일부 게스트에게 전송하지 못해도 나머지 게스트 모두에게 마지막 알림을 보냅니다. */
   async #finishClose(errors: unknown[]) {
     await Promise.allSettled(
       this.#seats.filter(isGuest).map(({ id }) =>

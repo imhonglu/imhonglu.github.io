@@ -8,9 +8,9 @@ import { evaluateBestHand } from "./evaluate-best-hand.ts";
 import { matchWinner } from "./match-winner.ts";
 
 /**
- * Finds the next pending decision, opens the next street or settles the hand.
+ * 상황에 따라 다음 차례를 정하거나 다음 스트리트를 시작하거나 핸드를 정산합니다.
  *
- * @param after - Seat index after which to look for the next actor.
+ * @param after - 탐색 기준이 되는 좌석 인덱스입니다. 바로 다음 좌석부터 확인합니다.
  */
 export function advanceHand(state: GameState, after: number): GameState {
   const live = state.seats.filter((seat) => seat.hasFolded === false);
@@ -61,7 +61,7 @@ export function advanceHand(state: GameState, after: number): GameState {
   };
 }
 
-/** Returns unmatched chips to their owners before any contested pot is awarded. */
+/** 팟을 분배하기 전에 아무도 콜하지 않은 초과분을 베팅한 플레이어에게 돌려줍니다. */
 function preparePots(state: GameState) {
   const { pots, uncalledRefunds } = calculateSidePots(
     state.seats.map(({ id, totalBet, hasFolded }) => ({ seatId: id, totalBet, hasFolded })),
@@ -76,7 +76,7 @@ function preparePots(state: GameState) {
   return { refundedState: { ...state, seats }, pots, order };
 }
 
-/** Runs out the board and ranks only eligible hands for each contested pot. */
+/** 남은 커뮤니티 카드를 모두 공개하고 각 팟을 받을 자격이 있는 플레이어끼리만 핸드를 비교합니다. */
 function showdown(state: GameState): GameState {
   const count = 5 - state.communityCards.length;
   const communityCards = [...state.communityCards, ...state.deck.slice(0, count)];
@@ -107,7 +107,7 @@ function showdown(state: GameState): GameState {
   );
 }
 
-/** Credits pot shares once, keeping unmatched chips out of the reported winnings. */
+/** 팟에서 각자 받을 몫을 스택에 한 번만 더하고 환급액은 획득 금액에서 제외합니다. */
 function settle(
   state: GameState,
   reason: HandResult["reason"],

@@ -3,9 +3,9 @@ import { getLegalActions } from "./get-legal-actions.ts";
 import { recordAction } from "./record-action.ts";
 
 /**
- * Converts a legal decision to the number of additional chips to commit.
+ * 허용된 액션에 필요한 추가 칩 수를 계산합니다.
  *
- * @throws `RangeError` synchronously if the decision or street total is illegal.
+ * @throws `RangeError` 액션이나 해당 스트리트의 총 베팅액이 규칙에 어긋나면 동기적으로 던집니다.
  */
 function chipsToCommit(action: PlayerAction, seat: SeatState, legal: LegalActions) {
   switch (action.type) {
@@ -45,12 +45,12 @@ function chipsToCommit(action: PlayerAction, seat: SeatState, legal: LegalAction
 }
 
 /**
- * Applies one decision and advances through all forced transitions.
+ * 액션 하나를 적용하고 다음 액션이 필요하거나 핸드가 끝날 때까지 자동으로 진행합니다.
  *
- * @param actorId - Identifies the acting seat and defaults to the seat whose turn is pending.
+ * @param actorId - 액션을 취할 좌석의 ID입니다. 생략하면 현재 차례인 좌석의 ID를 사용합니다.
  *
- * @throws `Error` synchronously if no action is pending or the seat is out of turn.
- * @throws `RangeError` synchronously if the decision or street total is illegal.
+ * @throws `Error` 액션을 기다리는 상태가 아니거나 해당 좌석의 차례가 아니면 동기적으로 던집니다.
+ * @throws `RangeError` 액션이나 해당 스트리트의 총 베팅액이 규칙에 어긋나면 동기적으로 던집니다.
  */
 export function applyAction(state: GameState, action: PlayerAction, actorId?: SeatId): GameState {
   if (state.result || state.actingSeatId === null) {

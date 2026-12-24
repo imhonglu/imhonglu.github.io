@@ -5,7 +5,7 @@ import type { HandCategory } from "../types/hand-rank.ts";
 import { createDeck } from "./create-deck.ts";
 import { evaluateBestHand } from "./evaluate-best-hand.ts";
 
-/** Builds cards of one suit in the supplied rank order. */
+/** 지정한 랭크 순서대로 같은 무늬의 카드를 만듭니다. */
 function suited(suit: Suit, ...ranks: Rank[]): Card[] {
   return ranks.map((rank) => ({ rank, suit }));
 }
@@ -122,11 +122,11 @@ describe("evaluateBestHand", () => {
     expect(() => evaluateBestHand(suited("hearts", 2, 3, 4, 5, 6, 7, 8, 9))).toThrow(RangeError);
   });
 
-  // Allow time for exhaustive enumeration on CI. https://vitest.dev/api/test.html#timeout
+  // CI에서 모든 조합을 검사할 수 있도록 제한 시간을 늘립니다. https://vitest.dev/api/test.html#timeout
   it("matches category counts for all 2,598,960 five-card hands", { timeout: 30_000 }, () => {
     const counts: Partial<Record<HandCategory, number>> = {};
 
-    /** Each card can only be followed by cards later in the deck. */
+    /** 다음 카드는 덱에서 현재 카드보다 뒤에 있는 카드 중에서만 선택합니다. */
     function countHands(hand: Card[], remaining: Card[]): void {
       for (const [index, card] of remaining.entries()) {
         const next = [...hand, card];

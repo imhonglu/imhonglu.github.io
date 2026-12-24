@@ -25,7 +25,7 @@ const lobby: HoldemRoomLobbyState = {
   status: "",
 };
 
-/** Mounts only the two room slots so focus and selection work without a table. */
+/** 테이블 없이도 포커스와 텍스트 선택이 작동하도록 방 UI용 슬롯 두 개만 DOM에 추가합니다. */
 function mountRoom(initialRoomCode?: string) {
   const container = document.createElement("div");
   const toolbarExtra = document.createElement("div");

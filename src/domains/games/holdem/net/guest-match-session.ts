@@ -7,60 +7,60 @@ import { sanitizeDisplayName } from "./sanitize-display-name.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
 import type { P2pTransport, P2pTransportError } from "./trystero-transport.ts";
 
-/** Describes the latest admission, action or disconnection notice. */
+/** 입장, 액션 또는 연결 종료에 관한 최신 알림을 나타냅니다. */
 interface P2pNotice {
-  /** Identifies the condition reported to the guest. */
+  /** 게스트에게 알린 상황을 식별합니다. */
   readonly code: P2pNoticeCode;
-  /** Human-readable reason for the notice. */
+  /** 게스트가 이해할 수 있도록 알림 사유를 설명합니다. */
   readonly message: string;
 }
 
-/** Tracks discovery, admission and loss of the host. */
+/** 호스트 탐색, 입장 승인 여부, 호스트와의 연결 끊김을 추적합니다. */
 type GuestConnectionState = "connecting" | "connected" | "host-disconnected" | "rejected";
 
-/** The guest's room membership, seat projection and latest local transport failure. */
+/** 게스트의 방 참여 상태, 좌석에서 보이는 테이블 정보, 최근 로컬 전송 오류를 담습니다. */
 export interface GuestSessionSnapshot {
-  /** Invitation code of the connected transport. */
+  /** 현재 연결된 방의 초대 코드입니다. */
   readonly roomCode: string;
-  /** Local peer identifier used for turn ownership. */
+  /** 누구 차례인지 판단할 때 쓰는 로컬 피어 ID입니다. */
   readonly selfPeerId: string;
-  /** Current admission and connectivity state. */
+  /** 현재 입장 승인 여부와 연결 상태를 나타냅니다. */
   readonly connectionState: GuestConnectionState;
-  /** Pinned sender of the first valid lobby, retained after disconnection. */
+  /** 유효한 로비 정보를 처음 보낸 피어를 호스트로 고정하고 연결이 끊겨도 ID를 유지합니다. */
   readonly hostPeerId: string | null;
-  /** Latest membership and match status from the host. */
+  /** 호스트가 보낸 최신 참가자 목록과 경기 상태입니다. */
   readonly lobby: LobbySnapshot | null;
-  /** Table projected for this guest, cleared when the lobby returns to waiting. */
+  /** 게스트에게 보이는 테이블 정보로, 로비가 대기 상태로 돌아가면 지웁니다. */
   readonly view: SeatTableView | null;
-  /** Decisions offered by the host for the current view. */
+  /** 현재 테이블에서 게스트가 선택할 수 있도록 호스트가 제시한 액션입니다. */
   readonly legalActions: LegalActions | null;
-  /** Host-provided status accompanying the table. */
+  /** 호스트가 테이블 정보와 함께 보낸 상태 메시지입니다. */
   readonly statusMessage: string | null;
-  /** Most recent notice, cleared on the next table update. */
+  /** 가장 최근에 받은 알림으로, 다음에 테이블을 갱신할 때 지웁니다. */
   readonly notice: P2pNotice | null;
-  /** Local failure details, including the original cause when available. */
+  /** 로컬 오류의 상세 정보로, 원인을 알 수 있으면 원래 오류도 포함합니다. */
   readonly error: P2pTransportError | null;
 }
 
-/** Supplies the guest's connection, identity and observers. */
+/** 게스트의 연결, 식별 정보, 관찰자를 지정합니다. */
 export interface GuestSessionOptions {
-  /** The session takes ownership of this connection after construction. */
+  /** 세션 생성이 끝나면 세션이 이 연결의 소유권을 넘겨받습니다. */
   readonly transport: P2pTransport;
-  /** Blank names default to Guest. */
+  /** 이름이 비어 있거나 공백뿐이면 `Guest`를 사용합니다. */
   readonly playerName: string;
-  /** Receives the initial snapshot and subsequent changes. */
+  /** 초기 스냅샷과 이후 변경 사항을 받습니다. */
   readonly onUpdate: (snapshot: GuestSessionSnapshot) => void;
-  /** Receives public diagnostics without private table data. */
+  /** 비공개 테이블 정보를 제외한 공개 진단 정보를 받습니다. */
   readonly onEvent?: HoldemObserver;
   /**
-   * Clock for event timestamps in milliseconds.
+   * 이벤트 발생 시각을 밀리초 단위로 반환합니다.
    *
    * @defaultValue `Date.now`
    */
   readonly now?: () => number;
 }
 
-/** Pins the first self-identifying lobby sender and manages one guest seat. */
+/** 자신을 호스트로 명시한 로비 정보를 처음 보낸 피어를 호스트로 고정하고 게스트 좌석 하나를 관리합니다. */
 export class GuestMatchSession {
   readonly #transport: P2pTransport;
   readonly #playerName: string;
@@ -75,9 +75,9 @@ export class GuestMatchSession {
   #closing: Promise<void> | undefined;
 
   /**
-   * Publishes the connecting state and starts discovery among current and future peers.
+   * 연결 중임을 알리고 기존 피어와 새로 참여하는 피어 중에서 호스트를 찾기 시작합니다.
    *
-   * @throws `AggregateError` synchronously if subscription setup and rollback both fail.
+   * @throws 구독 설정과 롤백이 모두 실패하면 `AggregateError`를 동기적으로 던집니다.
    */
   constructor(options: GuestSessionOptions) {
     const { transport } = options;
@@ -103,7 +103,7 @@ export class GuestMatchSession {
     try {
       this.#unsubscribes.push(
         transport.onError((error) => {
-          // Trystero reports delivery failures here and resolves sendTo without a sequence.
+          // Trystero는 전송 실패를 여기서 알리고 순번 없이 `sendTo`의 Promise를 이행합니다.
           if (error.code === "send-failed" && error.peerId === this.#snapshot.hostPeerId) {
             this.#pendingActionSeq = null;
           }
@@ -120,7 +120,7 @@ export class GuestMatchSession {
           }
         }),
       );
-      // Replaying peers can synchronously deliver a reply to hello.
+      // 기존 피어의 참여 이벤트를 재생하면 `hello`에 대한 응답이 동기적으로 도착할 수 있습니다.
       this.#unsubscribes.push(
         transport.onPeerJoin((peerId) => {
           const { connectionState, hostPeerId } = this.#snapshot;
@@ -138,12 +138,12 @@ export class GuestMatchSession {
     }
   }
 
-  /** Returns the latest snapshot published to the guest. */
+  /** 게스트에게 전달한 최신 스냅샷을 반환합니다. */
   getSnapshot(): GuestSessionSnapshot {
     return this.#snapshot;
   }
 
-  /** Submits at most one pending action for the current table update. */
+  /** 테이블이 갱신될 때마다 응답을 기다리는 액션을 최대 하나로 제한합니다. */
   submitAction(action: PlayerAction): boolean {
     const { connectionState, hostPeerId, selfPeerId, view } = this.#snapshot;
     if (
@@ -160,7 +160,7 @@ export class GuestMatchSession {
     }
 
     const { handNumber } = view;
-    // A synchronous reply may already unlock the next turn before sendTo returns.
+    // `sendTo`가 반환되기 전에 동기 응답이 도착해 다음 차례가 열릴 수 있습니다.
     this.#pendingActionSeq = this.#currentActionSeq;
     void this.#send(hostPeerId, {
       type: "action",
@@ -179,10 +179,10 @@ export class GuestMatchSession {
   }
 
   /**
-   * Stops receiving updates and shares one transport shutdown across all callers.
+   * 업데이트 수신을 중단하고 여러 번 호출해도 연결 종료 작업은 한 번만 수행합니다.
    *
-   * @throws The promise rejects with the original error if one cleanup step fails.
-   * @throws `AggregateError` - If several steps fail, the promise rejects with all errors in order.
+   * @throws 정리 단계 하나만 실패하면 원래 오류로 Promise를 거부합니다.
+   * @throws 여러 단계가 실패하면 모든 오류를 발생 순서대로 담은 `AggregateError`로 Promise를 거부합니다.
    */
   close(): Promise<void> {
     this.#currentActionSeq = null;
@@ -200,7 +200,7 @@ export class GuestMatchSession {
     this.#onUpdate(this.#snapshot);
   }
 
-  /** Mark the peer before sending so a synchronous lobby reply cannot repeat the greeting. */
+  /** 로비 응답이 동기적으로 와도 인사를 반복하지 않도록 전송 전에 피어를 기록합니다. */
   #greet(peerId: string) {
     if (this.#greetedPeers.has(peerId) || this.#closing !== undefined) {
       return;
@@ -210,7 +210,7 @@ export class GuestMatchSession {
     void this.#send(peerId, { type: "hello", name: this.#playerName });
   }
 
-  /** A delayed delivery failure must not unlock a newer turn. */
+  /** 이전 전송의 실패를 뒤늦게 알아도 새 차례의 대기 상태는 해제하지 않습니다. */
   async #send(peerId: string, message: ClientToHostMessage) {
     try {
       await this.#transport.sendTo(peerId, serializeP2pMessage(message));
@@ -231,7 +231,7 @@ export class GuestMatchSession {
     this.#onEvent?.({ ...this.#context(), type: "message-dropped", peerId, reason });
   }
 
-  /** Distinguish ordinary guest traffic from malformed packets and forged host updates. */
+  /** 정상적인 게스트 메시지를 형식이 잘못된 패킷이나 호스트를 사칭한 갱신 메시지와 구분합니다. */
   #receive(payload: string, peerId: string) {
     const message = parseHostToClientMessage(payload);
     if (message === null) {
@@ -281,7 +281,7 @@ export class GuestMatchSession {
     }
   }
 
-  /** Pin the host before greeting it and discard the previous hand on return to the lobby. */
+  /** 인사를 보내기 전에 호스트를 고정하고 로비로 돌아오면 이전 핸드 정보를 지웁니다. */
   #acceptLobby(lobby: LobbySnapshot) {
     const { connectionState, hostPeerId } = this.#snapshot;
     if (connectionState === "rejected" || connectionState === "host-disconnected") {
@@ -310,7 +310,7 @@ export class GuestMatchSession {
     }
   }
 
-  /** Route host notices to admission, connection or turn diagnostics. */
+  /** 호스트 알림을 입장, 연결, 차례에 따라 구분해 진단 정보를 전달합니다. */
   #receiveNotice(peerId: string, code: P2pNoticeCode, message: string) {
     const notice = { code, message };
     switch (code) {
@@ -355,7 +355,7 @@ export class GuestMatchSession {
     this.#onEvent?.({ ...this.#context(), type: "host-disconnected", hostPeerId, reason });
   }
 
-  /** Keep the cause and relay configuration local to the guest. */
+  /** 오류 원인과 릴레이 설정은 게스트 쪽에만 보관합니다. */
   #reportError(error: P2pTransportError) {
     const { code, message, peerId } = error;
     this.#update({ error });
@@ -368,7 +368,7 @@ export class GuestMatchSession {
     });
   }
 
-  /** Keeps any setup failure ahead of errors from releasing subscriptions in reverse order. */
+  /** 설정 오류가 있으면 먼저 기록하고 구독을 역순으로 해제하면서 발생한 오류를 뒤에 추가합니다. */
   #unsubscribe(...errors: unknown[]) {
     for (const unsubscribe of this.#unsubscribes.reverse()) {
       try {

@@ -2,9 +2,9 @@ import type { P2pMessage } from "../types/p2p-protocol.ts";
 import { readObject } from "./read-object.ts";
 
 /**
- * Decodes a JSON string or an incoming object at the wire boundary.
+ * 수신한 JSON 문자열이나 객체를 메시지로 디코딩합니다.
  *
- * @returns The validated message or null for malformed input or a throwing getter.
+ * @returns 검증한 메시지를 반환합니다. 입력 형식이 잘못되었거나 getter가 예외를 던지면 null을 반환합니다.
  */
 export function parseWireMessage<T extends P2pMessage>(
   raw: unknown,

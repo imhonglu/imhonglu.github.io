@@ -15,7 +15,7 @@ import type { HoldemP2pControllerOptions } from "./holdem-p2p-controller.ts";
 import { HoldemP2pController } from "./holdem-p2p-controller.ts";
 import { HoldemTableUi } from "./holdem-table-ui.ts";
 
-/** Table settings, shared event reporting and multiplayer services. */
+/** 테이블 설정과 공통 이벤트 보고 방식, 멀티플레이 서비스를 지정합니다. */
 export interface HoldemMountOptions extends Pick<
   HoldemP2pControllerOptions,
   "getLocationUrl" | "connectTransport" | "copyText" | "generateCode"
@@ -24,28 +24,28 @@ export interface HoldemMountOptions extends Pick<
   readonly locale?: string;
   /** @defaultValue `2` */
   readonly initialSeatCount?: SoloSeatCount;
-  /** Overrides the saved speed, which defaults to normal. */
+  /** 저장한 속도보다 이 값을 우선합니다. 기본 속도는 보통입니다. */
   readonly initialSpeed?: HoldemSpeed;
-  /** Overrides the saved mute setting, which defaults to sound on. */
+  /** 저장한 음소거 설정보다 이 값을 우선합니다. 기본적으로 소리를 켭니다. */
   readonly initialMuted?: boolean;
-  /** Overrides the saved hint setting, which defaults to enabled. */
+  /** 저장한 힌트 설정보다 이 값을 우선합니다. 기본적으로 힌트를 켭니다. */
   readonly initialHintEnabled?: boolean;
-  /** Overrides the saved deck tracker setting, which defaults to visible. */
+  /** 저장한 덱트래커 표시 설정보다 이 값을 우선합니다. 기본적으로 덱트래커를 표시합니다. */
   readonly initialTrackerVisible?: boolean;
-  /** An optional player whose lifetime stays with the caller. */
+  /** 호출자가 수명을 관리하는 사운드 플레이어를 선택적으로 지정합니다. */
   readonly sound?: HoldemSoundPlayer;
-  /** Overrides speed-based bot pacing with a fixed delay in milliseconds. */
+  /** 게임 속도와 관계없이 봇의 대기 시간을 밀리초 단위로 고정합니다. */
   readonly botDelayMs?: number;
   /** @defaultValue `Math.random` */
   readonly rng?: () => number;
   /** @defaultValue `Date.now` */
   readonly now?: () => number;
-  /** @defaultValue A new diagnostics instance for this table. */
+  /** @defaultValue 이 테이블 전용 진단 인스턴스를 새로 생성합니다. */
   readonly diagnostics?: HoldemDiagnostics;
-  /** Receives each event after diagnostics records it. */
+  /** 진단 인스턴스가 각 이벤트를 기록한 뒤 해당 이벤트를 전달받습니다. */
   readonly onEvent?: HoldemObserver;
   /**
-   * Query string used to open room setup for an invitation.
+   * 초대 링크로 방 설정 화면을 열 때 사용하는 쿼리 문자열입니다.
    *
    * @defaultValue `window.location.search`
    */
@@ -60,7 +60,7 @@ function readPreference(key: string) {
   }
 }
 
-/** Only an explicit opt-out disables a viewer aid. */
+/** 사용자가 명시적으로 끈 경우에만 화면 보조 기능을 비활성화합니다. */
 function readEnabledPreference(key: string) {
   const value = readPreference(key);
   return value !== "0" && value !== "false";
@@ -70,15 +70,15 @@ function savePreference(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
   } catch {
-    // The current table still uses the selection when storage is unavailable.
+    // 저장소를 사용할 수 없어도 현재 테이블에는 선택한 설정을 적용합니다.
   }
 }
 
 /**
- * Mounts a shared table and returns an idempotent disposer for both modes and the UI.
+ * 공유 테이블을 마운트하고 두 모드와 UI의 자원을 한 번만 정리하는 함수를 반환합니다.
  *
- * @throws `AggregateError` if initialization and cleanup both fail or multiple disposals fail.
- * A single failure is rethrown unchanged.
+ * @throws `AggregateError` 초기화와 정리가 모두 실패하거나 자원 정리 중 오류가 여러 건 발생하면 동기적으로 던집니다.
+ * 오류가 하나뿐이면 그대로 다시 던집니다.
  */
 export function mountHoldem(container: HTMLElement, options: HoldemMountOptions = {}): () => void {
   const { locale, initialSeatCount, botDelayMs, rng, now, onEvent } = options;
@@ -147,7 +147,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     },
   });
 
-  /** Preserves the initial failure before any errors from releasing resources in reverse order. */
+  /** 초기화 오류를 맨 앞에 두고 자원을 역순으로 해제하면서 발생한 오류를 뒤에 추가합니다. */
   function disposeResources(...errors: unknown[]) {
     try {
       p2p?.dispose();

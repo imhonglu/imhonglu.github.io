@@ -2,10 +2,10 @@ import { ROOM_QUERY_PARAM } from "../constants/p2p.ts";
 import { normalizeRoomCode } from "./normalize-room-code.ts";
 
 /**
- * Builds a shareable room URL without the local fragment.
+ * 기준 URL에서 프래그먼트를 제외하고 공유용 방 초대 URL을 만듭니다.
  *
- * @throws `RangeError` synchronously if the room code is invalid.
- * @throws `TypeError` synchronously if the code is valid but the base URL is not an absolute URL.
+ * @throws `RangeError` - 방 코드가 유효하지 않으면 동기적으로 던집니다.
+ * @throws `TypeError` - 방 코드는 유효하지만 기준 URL이 절대 URL이 아니면 동기적으로 던집니다.
  */
 export function buildRoomInviteUrl(baseUrl: string, roomCode: string): string {
   const code = normalizeRoomCode(roomCode);
