@@ -134,17 +134,17 @@ export function renderSeat(
     const revealDelayMs = isOpponent ? revealed?.cardDelaysMs[index] : undefined;
     const isRevealed = card !== null && revealDelayMs !== undefined;
     const code = card === null ? null : formatCardCode(card);
-    const cardWinner = code !== null && winningCards.has(code);
+    const isWinningCard = code !== null && winningCards.has(code);
     const presentation = isRevealed
       ? "reveal"
       : delayMs !== undefined
         ? "deal"
-        : !isOpponent && !cardWinner && code !== null && hint?.hintedCards?.has(code)
+        : !isOpponent && !isWinningCard && code !== null && hint?.hintedCards?.has(code)
           ? "hint"
           : undefined;
     const face = createCardElement(card, {
       isCompact: isOpponent,
-      isWinner: cardWinner,
+      isWinner: isWinningCard,
       presentation,
     });
 
@@ -158,7 +158,7 @@ export function renderSeat(
       face.style.setProperty("--deal-delay", `${delayMs}ms`);
     }
 
-    if (cardWinner && settlementDelayMs > 0) {
+    if (isWinningCard && settlementDelayMs > 0) {
       face.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
     }
 

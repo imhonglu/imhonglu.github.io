@@ -12,8 +12,8 @@ const en = useTranslations("en");
   title={`${t("notFound.title")} | ${t("title")}`}
   description={t("notFound.description")}
   isNotFound={true}
-  noIndex={true}
-  omitCanonical={true}
+  isIndexable={false}
+  hasCanonical={false}
   lang={DEFAULT_LOCALE}
 >
   <div class="break-keep">

@@ -27,11 +27,11 @@ export interface HoldemMountOptions extends Pick<
   /** 저장한 속도보다 이 값을 우선합니다. 기본 속도는 보통입니다. */
   readonly initialSpeed?: HoldemSpeed;
   /** 저장한 음소거 설정보다 이 값을 우선합니다. 기본적으로 소리를 켭니다. */
-  readonly initialMuted?: boolean;
+  readonly isInitiallyMuted?: boolean;
   /** 저장한 힌트 설정보다 이 값을 우선합니다. 기본적으로 힌트를 켭니다. */
-  readonly initialHintEnabled?: boolean;
+  readonly isHintInitiallyEnabled?: boolean;
   /** 저장한 덱트래커 표시 설정보다 이 값을 우선합니다. 기본적으로 덱트래커를 표시합니다. */
-  readonly initialTrackerVisible?: boolean;
+  readonly isTrackerInitiallyVisible?: boolean;
   /** 호출자가 수명을 관리하는 사운드 플레이어를 선택적으로 지정합니다. */
   readonly sound?: HoldemSoundPlayer;
   /** 게임 속도와 관계없이 봇의 대기 시간을 밀리초 단위로 고정합니다. */
@@ -84,13 +84,14 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   const { locale, initialSeatCount, botDelayMs, rng, now, onEvent } = options;
   const speed = options.initialSpeed ?? readPreference(HOLDEM_STORAGE_KEYS.speed);
   const initialSpeed = isHoldemSpeed(speed) ? speed : DEFAULT_HOLDEM_SPEED;
-  const muted = options.initialMuted ?? readPreference(HOLDEM_STORAGE_KEYS.muted);
-  const initialMuted = muted === true || muted === "1" || muted === "true";
+  const mutePreference = options.isInitiallyMuted ?? readPreference(HOLDEM_STORAGE_KEYS.muted);
+  const isInitiallyMuted =
+    mutePreference === true || mutePreference === "1" || mutePreference === "true";
   const diagnostics = options.diagnostics ?? new HoldemDiagnostics();
   const initialRoomCode = parseRoomCodeFromSearch(options.locationSearch ?? window.location.search);
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
-  let wasPaused = false;
+  let isPausedBeforeUpdate = false;
   let hasPendingNewMatch = false;
 
   function activeSession() {
@@ -112,11 +113,11 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     locale,
     initialSeatCount,
     initialSpeed,
-    initialMuted,
-    initialHintEnabled:
-      options.initialHintEnabled ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.hint),
-    initialTrackerVisible:
-      options.initialTrackerVisible ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.tracker),
+    isInitiallyMuted,
+    isHintInitiallyEnabled:
+      options.isHintInitiallyEnabled ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.hint),
+    isTrackerInitiallyVisible:
+      options.isTrackerInitiallyVisible ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.tracker),
     sound: options.sound,
     callbacks: {
       onAction: (action) => activeSession()?.submitAction(action),
@@ -140,10 +141,11 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         p2p?.setSpeed(speed);
         savePreference(HOLDEM_STORAGE_KEYS.speed, speed);
       },
-      onMuteChange: (muted) => savePreference(HOLDEM_STORAGE_KEYS.muted, muted ? "1" : "0"),
-      onHintChange: (enabled) => savePreference(HOLDEM_STORAGE_KEYS.hint, enabled ? "1" : "0"),
-      onTrackerChange: (visible) =>
-        savePreference(HOLDEM_STORAGE_KEYS.tracker, visible ? "1" : "0"),
+      onMuteChange: (isMuted) => savePreference(HOLDEM_STORAGE_KEYS.muted, isMuted ? "1" : "0"),
+      onHintChange: (isHintEnabled) =>
+        savePreference(HOLDEM_STORAGE_KEYS.hint, isHintEnabled ? "1" : "0"),
+      onTrackerChange: (isTrackerVisible) =>
+        savePreference(HOLDEM_STORAGE_KEYS.tracker, isTrackerVisible ? "1" : "0"),
     },
   });
 
@@ -187,17 +189,17 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         onEvent?.(event);
       },
       onUpdate: ({ view, legalActions, isPaused }) => {
-        const forceNewHand = hasPendingNewMatch;
+        const isNewHandForced = hasPendingNewMatch;
         hasPendingNewMatch = false;
-        if (isPaused && wasPaused) {
+        if (isPaused && isPausedBeforeUpdate) {
           return;
         }
-        const hasModeChanged = isPaused !== wasPaused;
-        wasPaused = isPaused;
+        const hasModeChanged = isPaused !== isPausedBeforeUpdate;
+        isPausedBeforeUpdate = isPaused;
         ui.render(view, legalActions, {
-          showSoloControls: isPaused === false,
-          forceNewHand,
-          suppressTransition: hasModeChanged,
+          isSoloControlsVisible: isPaused === false,
+          isNewHandForced,
+          isTransitionEnabled: !hasModeChanged,
         });
       },
     });

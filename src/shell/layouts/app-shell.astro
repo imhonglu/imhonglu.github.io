@@ -7,16 +7,17 @@ import InternalLink from "../components/internal-link.astro";
 import LanguageSelect from "../components/language-select.astro";
 import ThemeSelect from "../components/theme-select.astro";
 
+/** 앱 페이지의 메타데이터와 헤더 제목, 언어 선택기 표시 여부를 지정합니다. */
 interface Props {
   title: string;
   appTitle?: string;
   description: string;
   image?: string;
-  noIndex?: boolean;
-  omitCanonical?: boolean;
+  isIndexable?: boolean;
+  hasCanonical?: boolean;
   canonicalPath?: string;
   alternateLocales?: readonly Locale[];
-  showLanguageSelect?: boolean;
+  isLanguageSelectVisible?: boolean;
 }
 
 const {
@@ -24,11 +25,11 @@ const {
   appTitle,
   description,
   image,
-  noIndex,
-  omitCanonical,
+  isIndexable,
+  hasCanonical,
   canonicalPath,
   alternateLocales,
-  showLanguageSelect = true,
+  isLanguageSelectVisible = true,
 } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const t = useTranslations(locale);
@@ -41,12 +42,12 @@ const t = useTranslations(locale);
       title={title}
       description={description}
       image={image}
-      noIndex={noIndex}
-      omitCanonical={omitCanonical}
+      isIndexable={isIndexable}
+      hasCanonical={hasCanonical}
       canonicalPath={canonicalPath}
       alternateLocales={alternateLocales}
-      enableTransitions={false}
-      includeRss={false}
+      isTransitionEnabled={false}
+      hasRssLink={false}
     />
     <slot name="head" />
   </head>
@@ -65,8 +66,10 @@ const t = useTranslations(locale);
         <h1 class="truncate text-sm font-bold tracking-tight text-ink">{appTitle ?? title}</h1>
       </div>
       <div class="flex shrink-0 items-center gap-1">
-        <ThemeSelect compactMobile />
-        {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} compactMobile />}
+        <ThemeSelect isCompactOnMobile />
+        {isLanguageSelectVisible && (
+          <LanguageSelect alternateLocales={alternateLocales} isCompactOnMobile />
+        )}
       </div>
     </header>
     <main class="app-stage flex min-h-[calc(100dvh-var(--app-bar-height))] w-full flex-1 flex-col">

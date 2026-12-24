@@ -245,14 +245,14 @@ export function renderRulesGuide(
   /** 선택한 주제의 내용만 표시하고 해당 탭만 키보드 탐색 순서에 포함합니다. */
   function select(activeIndex: number) {
     for (const [index, tab] of tabs.entries()) {
-      const active = index === activeIndex;
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-      const colors = active ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink";
+      const isActive = index === activeIndex;
+      tab.setAttribute("aria-selected", String(isActive));
+      tab.tabIndex = isActive ? 0 : -1;
+      const colors = isActive ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink";
       tab.className = `min-h-[44px] flex-1 rounded-sm px-1.5 text-xs font-semibold sm:px-2.5 sm:text-sm ${colors}`;
       const key = keys[index];
 
-      if (active && key) {
+      if (isActive && key) {
         panel.setAttribute("aria-labelledby", tab.id);
         panel.replaceChildren(renderers[key](labels));
         panel.scrollTop = 0;

@@ -54,11 +54,11 @@ export interface HoldemTableUiCallbacks {
   /** 툴바에서 선택한 진행 속도를 알립니다. */
   readonly onSpeedChange?: (speed: HoldemSpeed) => void;
   /** 버튼이나 단축키로 바꾼 음소거 상태를 알립니다. */
-  readonly onMuteChange?: (muted: boolean) => void;
+  readonly onMuteChange?: (isMuted: boolean) => void;
   /** 내 카드 강조 표시와 족보 배지의 표시 여부를 알립니다. */
-  readonly onHintChange?: (enabled: boolean) => void;
+  readonly onHintChange?: (isHintEnabled: boolean) => void;
   /** 덱 트래커의 표시 여부를 알립니다. */
-  readonly onTrackerChange?: (visible: boolean) => void;
+  readonly onTrackerChange?: (isTrackerVisible: boolean) => void;
 }
 
 /** 테이블의 초기 설정, 효과음 재생기, 컨트롤러 콜백을 지정합니다. */
@@ -70,11 +70,11 @@ export interface HoldemTableUiOptions {
   /** @defaultValue `"normal"` */
   readonly initialSpeed?: HoldemSpeed;
   /** @defaultValue `false` */
-  readonly initialMuted?: boolean;
+  readonly isInitiallyMuted?: boolean;
   /** @defaultValue `true` */
-  readonly initialHintEnabled?: boolean;
+  readonly isHintInitiallyEnabled?: boolean;
   /** @defaultValue `true` */
-  readonly initialTrackerVisible?: boolean;
+  readonly isTrackerInitiallyVisible?: boolean;
   /** 테이블을 닫으면 예약된 효과음을 취소합니다. 직접 전달한 재생기는 호출자가 정리합니다. */
   readonly sound?: HoldemSoundPlayer;
   /** 플레이어의 선택과 설정 변경을 전달받습니다. */
@@ -96,11 +96,19 @@ export interface HoldemTableRenderOptions {
   /** @defaultValue 현재 테이블 상태에 따른 안내 문구 */
   readonly statusMessage?: string | null;
   /** @defaultValue `true` */
-  readonly showSoloControls?: boolean;
-  /** 핸드 정보가 이전과 같아도 새 핸드로 간주합니다. */
-  readonly forceNewHand?: boolean;
-  /** 전환 애니메이션과 효과음을 재생하지 않고 화면을 갱신합니다. */
-  readonly suppressTransition?: boolean;
+  readonly isSoloControlsVisible?: boolean;
+  /**
+   * 핸드 정보가 이전과 같아도 새 핸드로 간주할지 지정합니다.
+   *
+   * @defaultValue `false`
+   */
+  readonly isNewHandForced?: boolean;
+  /**
+   * 전환 애니메이션과 효과음을 재생할지 지정합니다.
+   *
+   * @defaultValue `true`
+   */
+  readonly isTransitionEnabled?: boolean;
 }
 
 const neutralTransition: TableTransition = {
@@ -112,7 +120,7 @@ const neutralTransition: TableTransition = {
   isAllInRunout: false,
   settlementDelayMs: 0,
   latestAction: null,
-  potChanged: false,
+  hasPotChanged: false,
   changedStackSeatIds: [],
   isViewerTurnStart: false,
   isSettledNow: false,
@@ -196,7 +204,7 @@ function button(
   return control;
 }
 
-function soundIcon(muted: boolean) {
+function soundIcon(isMuted: boolean) {
   const icon = createElement(
     "span",
     "holdem-sound-icon inline-flex size-4 flex-none items-center justify-center",
@@ -207,7 +215,7 @@ function soundIcon(muted: boolean) {
   svg.setAttribute("width", "16");
   svg.setAttribute("height", "16");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  const indicator = muted ? "M3 3L21 21" : "M15 8Q19 12 15 16M18 5Q25 12 18 19";
+  const indicator = isMuted ? "M3 3L21 21" : "M15 8Q19 12 15 16M18 5Q25 12 18 19";
   path.setAttribute("d", `M3 9H7L12 5V19L7 15H3Z${indicator}`);
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "currentColor");
@@ -251,9 +259,9 @@ function tableStatus(view: SeatTableView, labels: HoldemLabels) {
   const { result, matchWinnerId, actingSeatId, seats } = view;
 
   if (result) {
-    const split = result.potBreakdown.some(({ winners }) => winners.length > 1);
+    const hasSplitPot = result.potBreakdown.some(({ winners }) => winners.length > 1);
     const summaries = describeWinners(seats, result, labels).map(({ description }) => description);
-    const title = split ? labels.splitPot : labels.winner;
+    const title = hasSplitPot ? labels.splitPot : labels.winner;
     const end = matchWinnerId === null ? "" : `${labels.matchOver} / `;
 
     return `${end}${title} - ${summaries.join(", ")}`;
@@ -330,7 +338,7 @@ function isInputField(target: EventTarget | null) {
 }
 
 /** 키 입력을 직접 처리하는 컨트롤과 툴바 확장 영역을 구분합니다. */
-function ownsKeyboard(target: EventTarget | null) {
+function isKeyboardOwner(target: EventTarget | null) {
   return (
     isInputField(target) ||
     (target instanceof Element && Boolean(target.closest("button, a, .holdem-toolbar-extra")))
@@ -346,10 +354,10 @@ export class HoldemTableUi {
   readonly #labels: HoldemLabels;
   readonly #callbacks: HoldemTableUiCallbacks;
   readonly #sound: HoldemSoundPlayer;
-  readonly #ownsSound: boolean;
+  readonly #isSoundOwner: boolean;
   #speed: HoldemSpeed;
-  #hintEnabled: boolean;
-  #trackerVisible: boolean;
+  #isHintEnabled: boolean;
+  #isTrackerVisible: boolean;
   #lastHint: HandHint | null = null;
   #lastRender: {
     readonly view: SeatTableView;
@@ -469,13 +477,13 @@ export class HoldemTableUi {
 
   /** 테이블을 화면에 연결하고 `dispose`를 호출할 때까지 단축키를 활성화합니다. */
   constructor(container: HTMLElement, options: HoldemTableUiOptions) {
-    const { callbacks, initialMuted = false } = options;
+    const { callbacks, isInitiallyMuted = false } = options;
     this.#callbacks = callbacks;
-    this.#ownsSound = options.sound === undefined;
-    this.#sound = options.sound ?? new HoldemSoundEngine({ initialMuted });
+    this.#isSoundOwner = options.sound === undefined;
+    this.#sound = options.sound ?? new HoldemSoundEngine({ isInitiallyMuted });
     this.#speed = options.initialSpeed ?? DEFAULT_HOLDEM_SPEED;
-    this.#hintEnabled = options.initialHintEnabled ?? true;
-    this.#trackerVisible = options.initialTrackerVisible ?? true;
+    this.#isHintEnabled = options.isHintInitiallyEnabled ?? true;
+    this.#isTrackerVisible = options.isTrackerInitiallyVisible ?? true;
     this.#labels = getHoldemLabels(options.locale);
     const labels = this.#labels;
     const { signal } = this.#lifetime;
@@ -540,22 +548,22 @@ export class HoldemTableUi {
       "sound-toggle",
       "",
       () => {
-        const isMuted =
+        const isCurrentlyMuted =
           this.#trySound(() => this.#sound.isMuted()) ??
           this.#soundToggle.getAttribute("aria-pressed") === "false";
-        const muted = isMuted === false;
-        this.setMuted(muted);
+        const isMuted = !isCurrentlyMuted;
+        this.setMuted(isMuted);
 
-        if (muted === false) {
+        if (!isMuted) {
           this.#playClick();
         }
 
-        callbacks.onMuteChange?.(muted);
+        callbacks.onMuteChange?.(isMuted);
       },
       signal,
       preferenceToggle,
     );
-    this.setMuted(initialMuted);
+    this.setMuted(isInitiallyMuted);
     this.#rulesToggle = button(
       "rules-toggle",
       `? ${labels.rules.toggle}`,
@@ -578,24 +586,24 @@ export class HoldemTableUi {
       "hint-toggle",
       labels.hint.hintToggle,
       () => {
-        this.setHintEnabled(!this.#hintEnabled);
-        callbacks.onHintChange?.(this.#hintEnabled);
+        this.setHintEnabled(!this.#isHintEnabled);
+        callbacks.onHintChange?.(this.#isHintEnabled);
       },
       signal,
       preferenceToggle,
     );
-    this.#hintToggle.setAttribute("aria-pressed", String(this.#hintEnabled));
+    this.#hintToggle.setAttribute("aria-pressed", String(this.#isHintEnabled));
     this.#trackerToggle = button(
       "tracker-toggle",
       labels.hint.trackerToggle,
       () => {
-        this.setTrackerVisible(!this.#trackerVisible);
-        callbacks.onTrackerChange?.(this.#trackerVisible);
+        this.setTrackerVisible(!this.#isTrackerVisible);
+        callbacks.onTrackerChange?.(this.#isTrackerVisible);
       },
       signal,
       preferenceToggle,
     );
-    this.#trackerToggle.setAttribute("aria-pressed", String(this.#trackerVisible));
+    this.#trackerToggle.setAttribute("aria-pressed", String(this.#isTrackerVisible));
     this.#preferenceShortcuts = new Map([
       ["h", this.#hintToggle],
       ["t", this.#trackerToggle],
@@ -712,47 +720,47 @@ export class HoldemTableUi {
   }
 
   /** 컨트롤러에 변경을 알리지 않고 음소거 상태와 버튼 표시를 맞춥니다. */
-  setMuted(muted: boolean): void {
+  setMuted(isMuted: boolean): void {
     if (this.#lifetime.signal.aborted) {
       return;
     }
 
-    this.#trySound(() => this.#sound.setMuted(muted));
-    const label = muted ? this.#labels.soundOff : this.#labels.soundOn;
-    this.#soundToggle.setAttribute("aria-pressed", String(muted === false));
+    this.#trySound(() => this.#sound.setMuted(isMuted));
+    const label = isMuted ? this.#labels.soundOff : this.#labels.soundOn;
+    this.#soundToggle.setAttribute("aria-pressed", String(!isMuted));
     this.#soundToggle.replaceChildren(
-      soundIcon(muted),
+      soundIcon(isMuted),
       createElement("span", "holdem-sound-label", label),
     );
   }
 
   /** 핸드 연출을 반복하지 않고 내 카드 강조 표시와 족보 배지를 켜거나 끕니다. */
-  setHintEnabled(enabled: boolean): void {
-    if (this.#lifetime.signal.aborted || this.#hintEnabled === enabled) {
+  setHintEnabled(isHintEnabled: boolean): void {
+    if (this.#lifetime.signal.aborted || this.#isHintEnabled === isHintEnabled) {
       return;
     }
 
-    this.#hintEnabled = enabled;
-    this.#hintToggle.setAttribute("aria-pressed", String(enabled));
+    this.#isHintEnabled = isHintEnabled;
+    this.#hintToggle.setAttribute("aria-pressed", String(isHintEnabled));
 
     if (this.#lastRender) {
       const { view, legalActions, options } = this.#lastRender;
       this.render(view, legalActions, {
         ...options,
-        forceNewHand: false,
-        suppressTransition: true,
+        isNewHandForced: false,
+        isTransitionEnabled: false,
       });
     }
   }
 
   /** 테이블의 나머지 부분은 그대로 두고 최신 분석 결과를 표시하거나 숨깁니다. */
-  setTrackerVisible(visible: boolean): void {
-    if (this.#lifetime.signal.aborted || this.#trackerVisible === visible) {
+  setTrackerVisible(isTrackerVisible: boolean): void {
+    if (this.#lifetime.signal.aborted || this.#isTrackerVisible === isTrackerVisible) {
       return;
     }
 
-    this.#trackerVisible = visible;
-    this.#trackerToggle.setAttribute("aria-pressed", String(visible));
+    this.#isTrackerVisible = isTrackerVisible;
+    this.#trackerToggle.setAttribute("aria-pressed", String(isTrackerVisible));
     this.#renderTracker(this.#lastHint);
     this.#termTooltip.sync();
   }
@@ -777,7 +785,7 @@ export class HoldemTableUi {
    *
    * @remarks
    * 같은 핸드의 정산 결과를 다시 받으면 진행 중인 카드 공개와 효과음을 유지합니다.
-   * 전환을 생략하면 예약된 효과음을 취소하고 최종 상태를 바로 표시합니다.
+   * `isTransitionEnabled`가 `false`이면 예약된 효과음을 취소하고 최종 상태를 바로 표시합니다.
    */
   render(
     view: SeatTableView,
@@ -788,16 +796,17 @@ export class HoldemTableUi {
       return;
     }
 
-    const { showSoloControls = true, canStartNewMatch = true } = options;
+    const { isSoloControlsVisible = true, canStartNewMatch = true } = options;
     const { config, result } = view;
     const labels = this.#labels;
     const lastRender = this.#lastRender;
     const previous = lastRender?.view ?? null;
     const profile = HOLDEM_PACING_PROFILES[this.#speed];
-    const suppressTransition = options.suppressTransition === true;
+    const isTransitionEnabled = options.isTransitionEnabled ?? true;
+    const isNewHandForced = options.isNewHandForced ?? false;
     const isEquivalentSettledRender =
-      !suppressTransition &&
-      !options.forceNewHand &&
+      isTransitionEnabled &&
+      !isNewHandForced &&
       previous !== null &&
       previous.result !== null &&
       result !== null &&
@@ -807,21 +816,21 @@ export class HoldemTableUi {
       previous.communityCards.length === view.communityCards.length &&
       previous.pot === view.pot;
     const transition =
-      suppressTransition || isEquivalentSettledRender
+      !isTransitionEnabled || isEquivalentSettledRender
         ? neutralTransition
         : describeTableTransition(previous, view, profile, {
-            forceNewHand: options.forceNewHand,
+            isNewHandForced,
             isReducedMotion: isReducedMotionPreferred(),
           });
 
-    if (suppressTransition || transition.isNewHand) {
+    if (!isTransitionEnabled || transition.isNewHand) {
       this.cancelPendingAudio();
     }
 
     this.#lastRender = { view, legalActions, options };
 
-    this.#picker.hidden = showSoloControls === false;
-    this.#restart.hidden = showSoloControls === false;
+    this.#picker.hidden = isSoloControlsVisible === false;
+    this.#restart.hidden = isSoloControlsVisible === false;
     this.#matchDivider.hidden = this.#restart.hidden;
     this.#restart.disabled = this.#restart.hidden || canStartNewMatch === false;
 
@@ -854,7 +863,7 @@ export class HoldemTableUi {
 
     // 힌트를 전환할 때는 입력 중인 베팅 금액을 유지하고 정산 결과는 즉시 표시합니다.
     const canPreserveBet =
-      suppressTransition &&
+      !isTransitionEnabled &&
       result === null &&
       lastRender?.view === view &&
       lastRender.legalActions === legalActions;
@@ -866,7 +875,7 @@ export class HoldemTableUi {
       lastRender.options.canRematch === options.canRematch &&
       lastRender.options.canReturnToLobby === options.canReturnToLobby &&
       lastRender.options.waitingMessage === options.waitingMessage &&
-      lastRender.options.showSoloControls === options.showSoloControls &&
+      lastRender.options.isSoloControlsVisible === options.isSoloControlsVisible &&
       lastRender.options.canStartNewMatch === options.canStartNewMatch;
 
     if (!canPreserveControls) {
@@ -888,7 +897,7 @@ export class HoldemTableUi {
 
     this.#termTooltip.sync();
 
-    if (previous !== null && !suppressTransition && !isEquivalentSettledRender) {
+    if (previous !== null && isTransitionEnabled && !isEquivalentSettledRender) {
       this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
     }
   }
@@ -902,17 +911,17 @@ export class HoldemTableUi {
     options: HoldemTableRenderOptions,
   ) {
     const { result } = view;
-    const { suppressTransition = false } = options;
+    const isTransitionEnabled = options.isTransitionEnabled ?? true;
     const labels = this.#labels;
     const hint = analyzeHandHint(viewerSeat?.holeCards ?? null, view.communityCards, {
       hasFolded: viewerSeat?.hasFolded,
     });
     this.#lastHint = hint;
     this.#renderTracker(hint);
-    const showHint = result === null && this.#hintEnabled && hint !== null;
-    const hintedCards = showHint ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
-    const handBadge = showHint ? formatHandSummary(hint, labels) : null;
-    const handTermKey = showHint ? getHandTermKey(hint) : null;
+    const isHintVisible = result === null && this.#isHintEnabled && hint !== null;
+    const hintedCards = isHintVisible ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
+    const handBadge = isHintVisible ? formatHandSummary(hint, labels) : null;
+    const handTermKey = isHintVisible ? getHandTermKey(hint) : null;
     const winningCards = new Set(
       result?.showdowns
         .filter(({ seatId }) => result.winners.includes(seatId))
@@ -939,11 +948,11 @@ export class HoldemTableUi {
     assignTermFocusKeys(this.#player, "seat");
     this.#renderStreets(
       view.street,
-      !suppressTransition && previous !== null && previous.street !== view.street,
+      isTransitionEnabled && previous !== null && previous.street !== view.street,
     );
     this.#pot.textContent = `${labels.pot} ${result?.potAwarded ?? view.pot}`;
     animate(this.#table, "holdem-table--allin", transition.latestAction?.action.type === "all-in");
-    animate(this.#pot, "holdem-pot--pulse", transition.potChanged);
+    animate(this.#pot, "holdem-pot--pulse", transition.hasPotChanged);
     const breakdown = result?.potBreakdown ?? view.sidePots;
     this.#pots.replaceChildren();
 
@@ -1008,9 +1017,9 @@ export class HoldemTableUi {
     this.#status.classList.toggle("holdem-status--settled", result !== null);
     this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
     // 화면을 복원할 때도 승리한 좌석과 카드에 애니메이션이 다시 적용될 수 있습니다.
-    this.#status.style.animationName = suppressTransition ? "none" : "";
+    this.#status.style.animationName = isTransitionEnabled ? "" : "none";
 
-    if (suppressTransition && result !== null) {
+    if (!isTransitionEnabled && result !== null) {
       for (const node of this.#root.querySelectorAll<HTMLElement>(
         ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
       )) {
@@ -1049,7 +1058,7 @@ export class HoldemTableUi {
     this.#lastRender = null;
     this.#lastHint = null;
 
-    if (this.#ownsSound) {
+    if (this.#isSoundOwner) {
       this.#trySound(() => this.#sound.dispose());
     }
   }
@@ -1149,7 +1158,7 @@ export class HoldemTableUi {
         return;
       }
 
-      if (transition.settlementDelayMs > 0 && !options.suppressTransition) {
+      if (transition.settlementDelayMs > 0 && (options.isTransitionEnabled ?? true)) {
         summary.classList.add(
           "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
         );
@@ -1185,7 +1194,7 @@ export class HoldemTableUi {
       return;
     }
 
-    const { showSoloControls = true, canStartNewMatch = true, waitingMessage } = options;
+    const { isSoloControlsVisible = true, canStartNewMatch = true, waitingMessage } = options;
     const actor = seats.find(({ id }) => id === actingSeatId);
     const status = createElement(
       "div",
@@ -1197,7 +1206,7 @@ export class HoldemTableUi {
     if (viewerSeat?.stack === 0 && viewerSeat.isSittingOut) {
       status.textContent = `${labels.eliminatedNotice} (${labels.spectating}${actor ? ` - ${actor.name}` : ""})`;
 
-      if (showSoloControls && canStartNewMatch) {
+      if (isSoloControlsVisible && canStartNewMatch) {
         status.append(this.#rematchButton(labels.playAgain, holdemButtons.secondary));
       }
     } else if (viewerSeat?.hasFolded) {
@@ -1215,19 +1224,19 @@ export class HoldemTableUi {
   #matchOverDock(view: SeatTableView, matchWinnerId: string, options: HoldemTableRenderOptions) {
     const { seats } = view;
     const {
-      showSoloControls = true,
+      isSoloControlsVisible = true,
       canRematch = options.canStartNewMatch ?? true,
       canReturnToLobby = false,
       waitingMessage,
     } = options;
     const labels = this.#labels;
     const { signal } = this.#turn;
-    const won = matchWinnerId === view.viewerSeatId;
+    const hasViewerWon = matchWinnerId === view.viewerSeatId;
     const winnerName = seats.find(({ id }) => id === matchWinnerId)?.name ?? matchWinnerId;
-    const title = won ? labels.matchVictory : `${winnerName}${labels.wonMatchSuffix}`;
+    const title = hasViewerWon ? labels.matchVictory : `${winnerName}${labels.wonMatchSuffix}`;
     const summary = createElement(
       "p",
-      `holdem-match-summary text-center text-sm leading-snug font-semibold ${won ? "text-positive" : "text-ink"}`,
+      `holdem-match-summary text-center text-sm leading-snug font-semibold ${hasViewerWon ? "text-positive" : "text-ink"}`,
       `${title} (${view.handNumber}${labels.handsPlayedSuffix})`,
       "match-summary",
     );
@@ -1235,7 +1244,7 @@ export class HoldemTableUi {
 
     if (canRematch) {
       const rematch = this.#rematchButton(
-        showSoloControls ? labels.playAgain : labels.rematch,
+        isSoloControlsVisible ? labels.playAgain : labels.rematch,
         `${holdemButtons.primary} flex-1`,
       );
       row.append(rematch);
@@ -1281,7 +1290,7 @@ export class HoldemTableUi {
     options: HoldemTableRenderOptions,
   ) {
     const {
-      showSoloControls = true,
+      isSoloControlsVisible = true,
       canAdvanceHand = true,
       canStartNewMatch = true,
       waitingMessage,
@@ -1293,8 +1302,8 @@ export class HoldemTableUi {
       result.reason === "fold"
         ? `${winners.map(({ description }) => description).join(", ")} - ${labels.wonByFold} (+${result.potAwarded})`
         : winners.map(({ description, payout }) => `${description} +${payout}`).join(", ");
-    const eliminated = showSoloControls && viewerSeat?.stack === 0;
-    const message = eliminated ? `${labels.eliminatedNotice} ${summary}` : summary;
+    const isViewerEliminated = isSoloControlsVisible && viewerSeat?.stack === 0;
+    const message = isViewerEliminated ? `${labels.eliminatedNotice} ${summary}` : summary;
     const handSummary = createElement(
       "p",
       "holdem-hand-summary truncate text-center text-xs/[1.4] text-ink-muted",
@@ -1314,7 +1323,7 @@ export class HoldemTableUi {
       return { summary: handSummary, actions };
     }
 
-    const canReplay = eliminated && canStartNewMatch;
+    const canReplay = isViewerEliminated && canStartNewMatch;
     const nextHand = button(
       "next-hand",
       labels.nextHand,
@@ -1374,8 +1383,8 @@ export class HoldemTableUi {
   };
 
   /** 차례나 대기실 상태가 바뀌어도 규칙 가이드를 독립적으로 열고 닫습니다. */
-  #toggleRulesGuide(open = this.#dialog.childElementCount === 0) {
-    if (!open) {
+  #toggleRulesGuide(isOpening = this.#dialog.childElementCount === 0) {
+    if (!isOpening) {
       this.#closeRulesGuide();
 
       return;
@@ -1453,7 +1462,7 @@ export class HoldemTableUi {
 
     if (
       this.#overlay.childElementCount > 0 ||
-      (!isTermShortcut && (ownsKeyboard(event.target) || ownsKeyboard(activeElement)))
+      (!isTermShortcut && (isKeyboardOwner(event.target) || isKeyboardOwner(activeElement)))
     ) {
       return;
     }
@@ -1469,7 +1478,7 @@ export class HoldemTableUi {
 
   /** 트래커를 다시 켜면 가장 최근에 분석한 패를 표시합니다. */
   #renderTracker(hint: HandHint | null) {
-    if (this.#trackerVisible) {
+    if (this.#isTrackerVisible) {
       this.#trackerSlot.replaceChildren(renderDeckTracker(hint, this.#labels));
       assignTermFocusKeys(this.#trackerSlot, "tracker");
     } else {

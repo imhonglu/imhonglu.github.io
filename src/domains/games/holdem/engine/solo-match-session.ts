@@ -71,10 +71,10 @@ export class SoloMatchSession {
   #state: GameState;
   #seatCount: SoloSeatCount;
   #speed: HoldemSpeed;
-  #pendingStreetBeat = false;
+  #hasPendingStreetBeat = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
-  #paused = false;
-  #disposed = false;
+  #isPaused = false;
+  #isDisposed = false;
   readonly #config: Partial<MatchConfig> | undefined;
   readonly #botDelayMs: number | undefined;
   readonly #rng: () => number;
@@ -116,13 +116,13 @@ export class SoloMatchSession {
       speed: this.#speed,
       view: projectTableView(this.#state, SOLO_PLAYER_ID),
       legalActions: getLegalActions(this.#state, SOLO_PLAYER_ID),
-      isPaused: this.#paused,
+      isPaused: this.#isPaused,
     };
   }
 
   /** 엔진이 플레이어의 행동을 받아들였는지 반환합니다. */
   submitAction(action: PlayerAction): boolean {
-    if (this.#disposed || this.#paused || this.#state.actingSeatId === null) {
+    if (this.#isDisposed || this.#isPaused || this.#state.actingSeatId === null) {
       return false;
     }
 
@@ -132,8 +132,8 @@ export class SoloMatchSession {
   /** 핸드 정산이 끝나고 대전 승자가 아직 정해지지 않았을 때만 다음 핸드를 시작합니다. */
   nextHand(): boolean {
     if (
-      this.#disposed ||
-      this.#paused ||
+      this.#isDisposed ||
+      this.#isPaused ||
       this.#state.result === null ||
       this.#state.matchWinnerId !== null
     ) {
@@ -141,14 +141,14 @@ export class SoloMatchSession {
     }
 
     this.#state = startNextHand(this.#state, this.#rng);
-    this.#pendingStreetBeat = false;
+    this.#hasPendingStreetBeat = false;
     this.#publishHand();
     return true;
   }
 
   /** 일시 정지 상태와 세션 설정을 유지한 채 새 대전을 시작합니다. */
   newMatch(seatCount: SoloSeatCount = this.#seatCount): boolean {
-    if (this.#disposed) {
+    if (this.#isDisposed) {
       return false;
     }
 
@@ -162,7 +162,7 @@ export class SoloMatchSession {
 
   /** 테이블 상태를 다시 전달하지 않고 새 속도에 맞춰 봇의 대기 시간을 처음부터 다시 잽니다. */
   setSpeed(speed: HoldemSpeed): void {
-    if (this.#disposed || this.#speed === speed) {
+    if (this.#isDisposed || this.#speed === speed) {
       return;
     }
 
@@ -174,13 +174,13 @@ export class SoloMatchSession {
   }
 
   /** 게임을 일시 정지하거나 재개하며, 재개 시 대기 중이던 봇은 대기 시간 전체를 다시 기다립니다. */
-  setPaused(paused: boolean): void {
-    if (this.#disposed || this.#paused === paused) {
+  setPaused(isPaused: boolean): void {
+    if (this.#isDisposed || this.#isPaused === isPaused) {
       return;
     }
 
-    this.#paused = paused;
-    if (paused) {
+    this.#isPaused = isPaused;
+    if (isPaused) {
       this.#cancelTimer();
     }
     this.#update();
@@ -188,12 +188,12 @@ export class SoloMatchSession {
 
   /** 예약한 행동을 취소하고 세션 종료를 한 번만 알립니다. */
   dispose(): void {
-    if (this.#disposed) {
+    if (this.#isDisposed) {
       return;
     }
 
     this.#cancelTimer();
-    this.#disposed = true;
+    this.#isDisposed = true;
     this.#onLifecycleEvent?.({ type: "session-closed", scope: "solo", timestamp: this.#now() });
   }
 
@@ -208,7 +208,7 @@ export class SoloMatchSession {
 
   /** 이전 보드를 확인하기 위한 대기 시간을 초기화하고 새 핸드의 시작을 알립니다. */
   #publishMatchStart() {
-    this.#pendingStreetBeat = false;
+    this.#hasPendingStreetBeat = false;
     this.#onLifecycleEvent?.({
       type: "match-started",
       scope: "solo",
@@ -241,7 +241,7 @@ export class SoloMatchSession {
       return false;
     }
 
-    this.#pendingStreetBeat =
+    this.#hasPendingStreetBeat =
       this.#state.street !== previousStreet && this.#state.street !== "preflop";
     this.#publishHand();
     return true;
@@ -288,8 +288,8 @@ export class SoloMatchSession {
     const state = this.#state;
     const { actingSeatId } = state;
     if (
-      this.#disposed ||
-      this.#paused ||
+      this.#isDisposed ||
+      this.#isPaused ||
       this.#timer !== undefined ||
       actingSeatId === null ||
       actingSeatId === SOLO_PLAYER_ID
@@ -302,7 +302,7 @@ export class SoloMatchSession {
       state,
       legalActions,
       speed: this.#speed,
-      isNewStreet: this.#pendingStreetBeat,
+      isNewStreet: this.#hasPendingStreetBeat,
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
     });

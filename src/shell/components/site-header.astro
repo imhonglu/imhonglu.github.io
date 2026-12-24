@@ -9,13 +9,14 @@ import LanguageSelect from "./language-select.astro";
 import SocialLinks from "./social-links.astro";
 import ThemeSelect from "./theme-select.astro";
 
+/** 사이트 헤더의 언어 선택기와 내비게이션 활성 상태를 설정합니다. */
 interface Props {
-  showLanguageSelect?: boolean;
+  isLanguageSelectVisible?: boolean;
   isNotFound?: boolean;
   alternateLocales?: readonly Locale[];
 }
 
-const { showLanguageSelect = true, isNotFound = false, alternateLocales } = Astro.props;
+const { isLanguageSelectVisible = true, isNotFound = false, alternateLocales } = Astro.props;
 const linkClasses =
   "inline-flex h-full items-center px-4 focus-visible:-outline-offset-3 max-md:min-h-[44px] max-md:px-3";
 const t = useTranslations(Astro.currentLocale);
@@ -42,7 +43,7 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
     </div>
     <div class="controls flex h-full flex-1 items-center justify-end gap-x-2 max-md:hidden">
       <ThemeSelect />
-      {showLanguageSelect && <LanguageSelect alternateLocales={alternateLocales} />}
+      {isLanguageSelectVisible && <LanguageSelect alternateLocales={alternateLocales} />}
       <SocialLinks />
     </div>
   </nav>

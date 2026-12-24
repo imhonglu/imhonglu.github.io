@@ -6,7 +6,7 @@ export interface HoldemSoundPlayer {
   /** 음소거 여부를 반환합니다. */
   isMuted(): boolean;
   /** 음소거를 켜면 재생 대기 중인 효과음도 들리지 않게 합니다. */
-  setMuted(muted: boolean): void;
+  setMuted(isMuted: boolean): void;
   /** 음소거 설정을 유지하면서 오디오 시계에 이미 예약한 효과음이 들리지 않게 합니다. */
   cancelPending(): void;
   /** 사용자가 조작할 때 소리를 내지 않고 오디오 재생을 준비합니다. */
@@ -38,7 +38,7 @@ export interface HoldemSoundEngineOptions {
    *
    * @defaultValue `false`
    */
-  readonly initialMuted?: boolean;
+  readonly isInitiallyMuted?: boolean;
   /**
    * 잡음을 합성하고 카드 섞는 소리에 변화를 주기 위해 0 이상 1 미만의 난수를 제공합니다.
    *
@@ -65,14 +65,14 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
   #context: AudioContext | null = null;
   #noiseBuffer: AudioBuffer | null = null;
   #output: GainNode | null = null;
-  #muted: boolean;
-  #disposed = false;
+  #isMuted: boolean;
+  #isDisposed = false;
   readonly #rng: () => number;
   readonly #createAudioContext: () => AudioContext | null;
 
   /** 브라우저 오디오 API를 호출하지 않고 재생 설정을 저장합니다. */
   constructor(options: HoldemSoundEngineOptions = {}) {
-    this.#muted = options.initialMuted ?? false;
+    this.#isMuted = options.isInitiallyMuted ?? false;
     this.#rng = options.rng ?? Math.random;
     this.#createAudioContext =
       options.createAudioContext ??
@@ -81,13 +81,13 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
 
   /** {@inheritDoc HoldemSoundPlayer.isMuted} */
   isMuted(): boolean {
-    return this.#muted;
+    return this.#isMuted;
   }
 
   /** {@inheritDoc HoldemSoundPlayer.setMuted} */
-  setMuted(muted: boolean): void {
-    this.#muted = muted;
-    if (muted) {
+  setMuted(isMuted: boolean): void {
+    this.#isMuted = isMuted;
+    if (isMuted) {
       this.#silenceOutput();
     }
   }
@@ -216,10 +216,10 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
 
   /** {@inheritDoc HoldemSoundPlayer.dispose} */
   dispose(): void {
-    if (this.#disposed) {
+    if (this.#isDisposed) {
       return;
     }
-    this.#disposed = true;
+    this.#isDisposed = true;
     const context = this.#context;
     this.#context = null;
     this.#noiseBuffer = null;
@@ -247,7 +247,7 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
 
   /** 브라우저가 처음에 오디오 재생을 차단하면 사용자가 다음에 조작할 때 다시 시도합니다. */
   #getContext(): AudioContext | null {
-    if (this.#muted || this.#disposed) {
+    if (this.#isMuted || this.#isDisposed) {
       return null;
     }
     try {

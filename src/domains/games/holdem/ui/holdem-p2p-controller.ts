@@ -409,9 +409,9 @@ export class HoldemP2pController {
     }
 
     const alert = error ? warning(labels, error.code) : "";
-    const wasOverlayOpen = this.#room.isOverlayOpen();
+    const isOverlayPreviouslyOpen = this.#room.isOverlayOpen();
     if (view === null || legalActions === null) {
-      if (!wasOverlayOpen) {
+      if (!isOverlayPreviouslyOpen) {
         this.#table.cancelPendingAudio();
       }
       this.#renderLobby(snapshot, isHost, alert);
@@ -437,8 +437,8 @@ export class HoldemP2pController {
     const canRematch = isHost && (snapshot.lobby?.seats.length ?? 0) >= MIN_SEATS;
     this.#room.showLiveBar({ roomCode, isHost, notice: liveNotice });
     this.#table.render(view, legalActions, {
-      showSoloControls: false,
-      forceNewHand: wasOverlayOpen,
+      isSoloControlsVisible: false,
+      isNewHandForced: isOverlayPreviouslyOpen,
       canAdvanceHand: isHost,
       canStartNewMatch: false,
       canRematch,

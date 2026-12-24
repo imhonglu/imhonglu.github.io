@@ -3,23 +3,23 @@ import { useTranslations } from "../../i18n/utils/use-translations";
 import Select from "./select.astro";
 
 interface Props {
-  compactMobile?: boolean;
+  isCompactOnMobile?: boolean;
 }
 
-const { compactMobile } = Astro.props;
+const { isCompactOnMobile = false } = Astro.props;
 const t = useTranslations(Astro.currentLocale);
 ---
 
 <theme-select>
   <Select
-    compactMobile={compactMobile}
+    isCompactOnMobile={isCompactOnMobile}
     icon="laptop"
     label={t("themeSelect.accessibleLabel")}
     width="6.5rem"
     options={[
-      { label: t("themeSelect.dark"), selected: false, value: "dark" },
-      { label: t("themeSelect.light"), selected: false, value: "light" },
-      { label: t("themeSelect.auto"), selected: true, value: "auto" },
+      { label: t("themeSelect.dark"), isSelected: false, value: "dark" },
+      { label: t("themeSelect.light"), isSelected: false, value: "light" },
+      { label: t("themeSelect.auto"), isSelected: true, value: "auto" },
     ]}
   />
 </theme-select>
@@ -32,7 +32,7 @@ const t = useTranslations(Astro.currentLocale);
   declare global {
     interface Window {
       __themePreference?: Theme;
-      __themeStorageWritable?: boolean;
+      __isThemeStorageWritable?: boolean;
     }
   }
 
@@ -46,7 +46,7 @@ const t = useTranslations(Astro.currentLocale);
   }
 
   function loadTheme() {
-    if (window.__themeStorageWritable === false) {
+    if (window.__isThemeStorageWritable === false) {
       return currentTheme;
     }
 
@@ -65,9 +65,9 @@ const t = useTranslations(Astro.currentLocale);
     window.__themePreference = theme;
     try {
       localStorage.setItem(storageKey, theme === "auto" ? "" : theme);
-      window.__themeStorageWritable = true;
+      window.__isThemeStorageWritable = true;
     } catch {
-      window.__themeStorageWritable = false;
+      window.__isThemeStorageWritable = false;
     }
   }
 

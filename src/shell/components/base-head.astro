@@ -7,15 +7,16 @@ import { DEFAULT_LOCALE, OG_LOCALES } from "../../i18n/consts";
 import { isValidLocale } from "../../i18n/utils/is-valid-locale";
 import { useTranslations } from "../../i18n/utils/use-translations";
 
+/** 페이지 메타데이터와 검색 색인, RSS 링크, 화면 전환 설정을 지정합니다. */
 interface Props {
   title: string;
   description: string;
   image?: string;
   type?: "website" | "article";
-  enableTransitions?: boolean;
-  includeRss?: boolean;
-  noIndex?: boolean;
-  omitCanonical?: boolean;
+  isTransitionEnabled?: boolean;
+  hasRssLink?: boolean;
+  isIndexable?: boolean;
+  hasCanonical?: boolean;
   canonicalPath?: string;
   alternateLocales?: readonly Locale[];
 }
@@ -25,10 +26,10 @@ const {
   description,
   image = "/og-default.png",
   type = "website",
-  enableTransitions = true,
-  includeRss = true,
-  noIndex = false,
-  omitCanonical = false,
+  isTransitionEnabled = true,
+  hasRssLink = true,
+  isIndexable = true,
+  hasCanonical = true,
   canonicalPath,
   alternateLocales,
 } = Astro.props;
@@ -41,7 +42,7 @@ const imageURL = new URL(image, Astro.site);
 const localizedPath = Astro.url.pathname.match(/^\/(?:ko|en)(\/.*)$/)?.[1];
 const availableLocales = alternateLocales ?? (["ko", "en"] as const);
 const defaultLocale = availableLocales.includes("en") ? "en" : availableLocales[0];
-const shouldNoIndex = noIndex || Astro.url.pathname === "/";
+const isPageIndexable = isIndexable && Astro.url.pathname !== "/";
 ---
 
 <meta charset="utf-8" />
@@ -64,9 +65,9 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
     }
 
     applyTheme();
-    if (!window.__themeAfterSwapBound) {
+    if (!window.__hasThemeAfterSwapListener) {
       document.addEventListener("astro:after-swap", applyTheme);
-      window.__themeAfterSwapBound = true;
+      window.__hasThemeAfterSwapListener = true;
     }
   })();
 </script>
@@ -76,7 +77,7 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 <link rel="apple-touch-icon" href="/favicon-180.png" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="sitemap" href="/sitemap-index.xml" />
-{includeRss && (
+{hasRssLink && (
   <link
     rel="alternate"
     type="application/rss+xml"
@@ -86,7 +87,7 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 )}
 <meta name="generator" content={Astro.generator} />
 
-{!omitCanonical && <link rel="canonical" href={canonicalURL} />}
+{hasCanonical && <link rel="canonical" href={canonicalURL} />}
 {localizedPath &&
   availableLocales.map((altLocale) => (
     <link
@@ -106,18 +107,18 @@ const shouldNoIndex = noIndex || Astro.url.pathname === "/";
 <title>{title}</title>
 <meta name="title" content={title} />
 <meta name="description" content={description} />
-{shouldNoIndex && <meta name="robots" content="noindex" />}
+{!isPageIndexable && <meta name="robots" content="noindex" />}
 
 <meta property="og:type" content={type} />
 <meta property="og:locale" content={ogLocale} />
-{!omitCanonical && <meta property="og:url" content={canonicalURL} />}
+{hasCanonical && <meta property="og:url" content={canonicalURL} />}
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={imageURL} />
 
 <meta property="twitter:card" content="summary_large_image" />
-{!omitCanonical && <meta property="twitter:url" content={canonicalURL} />}
+{hasCanonical && <meta property="twitter:url" content={canonicalURL} />}
 <meta property="twitter:title" content={title} />
 <meta property="twitter:description" content={description} />
 <meta property="twitter:image" content={imageURL} />
-{enableTransitions && <ClientRouter />}
+{isTransitionEnabled && <ClientRouter />}

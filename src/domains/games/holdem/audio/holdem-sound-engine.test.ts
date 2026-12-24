@@ -38,7 +38,7 @@ function recordNodes<T>(create: () => T) {
 }
 
 /** Web Audio 그래프와 0이 아닌 시각에서 시작하는 오디오 시계에 예약한 이벤트를 기록합니다. */
-function createPlayer(initialMuted = false) {
+function createPlayer(isInitiallyMuted = false) {
   const oscillators = recordNodes(() => ({ ...source(), type: "sine", frequency: parameter() }));
   const noise = recordNodes(source);
   const filters = recordNodes(() => ({
@@ -76,7 +76,7 @@ function createPlayer(initialMuted = false) {
     vi.unstubAllGlobals();
   });
   const createAudioContext = vi.fn<() => AudioContext>(() => new AudioContext());
-  const player = new HoldemSoundEngine({ initialMuted, createAudioContext, rng: () => 0.25 });
+  const player = new HoldemSoundEngine({ isInitiallyMuted, createAudioContext, rng: () => 0.25 });
   onTestFinished(() => player.dispose());
 
   return {

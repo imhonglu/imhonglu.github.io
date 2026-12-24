@@ -6,21 +6,21 @@ interface Props {
   label: string;
   icon: IconName;
   width?: string;
-  compactMobile?: boolean;
+  isCompactOnMobile?: boolean;
   options: Array<{
     label: string;
     value: string;
-    selected: boolean;
+    isSelected: boolean;
   }>;
 }
 
-const { compactMobile = false, width, label, icon, options } = Astro.props;
+const { isCompactOnMobile = false, width, label, icon, options } = Astro.props;
 ---
 
 <label
   class:list={[
     "relative flex items-center text-ink-muted hover:text-ink",
-    compactMobile &&
+    isCompactOnMobile &&
       "max-md:focus-within:outline-2 max-md:focus-within:-outline-offset-2 max-md:focus-within:outline-ink",
   ]}
   style={`--select-width: ${width}`}
@@ -30,25 +30,25 @@ const { compactMobile = false, width, label, icon, options } = Astro.props;
     name={icon}
     class:list={[
       "pointer-events-none absolute start-1.5 top-1/2 -translate-y-1/2 text-sm",
-      compactMobile && "max-md:start-1/2 max-md:-translate-x-1/2",
+      isCompactOnMobile && "max-md:start-1/2 max-md:-translate-x-1/2",
     ]}
   />
   <select
     class:list={[
       "box-border min-w-(--select-width) cursor-pointer appearance-none truncate border-0 bg-transparent bg-none py-2.5 ps-7 pe-7 text-sm leading-[inherit] whitespace-nowrap text-inherit max-md:min-h-[44px] [&::picker-icon]:hidden",
-      compactMobile && "max-md:size-11 max-md:min-w-0 max-md:p-0 max-md:opacity-0",
+      isCompactOnMobile && "max-md:size-11 max-md:min-w-0 max-md:p-0 max-md:opacity-0",
     ]}
     autocomplete="off"
   >
-    {options.map(({ value, selected, label }) => (
-      <option class="bg-panel text-ink" value={value} selected={selected} set:html={label} />
+    {options.map(({ value, isSelected, label }) => (
+      <option class="bg-panel text-ink" value={value} selected={isSelected} set:html={label} />
     ))}
   </select>
   <Icon
     name="down-caret"
     class:list={[
       "pointer-events-none absolute end-1 top-1/2 -translate-y-1/2 text-xl",
-      compactMobile && "max-md:hidden",
+      isCompactOnMobile && "max-md:hidden",
     ]}
   />
 </label>

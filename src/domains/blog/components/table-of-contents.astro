@@ -104,15 +104,19 @@ const { headings, class: className, ...props } = Astro.props;
       this.#observer = undefined;
     }
 
-    #toggleDetails(condition?: boolean) {
-      if (condition === undefined) {
+    /** 목차를 열거나 닫습니다.
+     *
+     * @param isOpen - 참이면 열고 거짓이면 닫습니다. 생략하면 현재 상태를 반전합니다.
+     */
+    #toggleDetails(isOpen?: boolean) {
+      if (isOpen === undefined) {
         this.#el.details.open = !this.#el.details.open;
         return;
       }
-      if (condition === this.#el.details.open) {
+      if (isOpen === this.#el.details.open) {
         return;
       }
-      this.#el.details.open = condition;
+      this.#el.details.open = isOpen;
     }
 
     readonly #handleKeyDown = (event: KeyboardEvent) => {

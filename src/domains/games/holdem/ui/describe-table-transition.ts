@@ -35,7 +35,7 @@ export interface TableTransition {
   /** 같은 핸드에 추가된 마지막 행동입니다. 새 행동이 없으면 `null`입니다. */
   readonly latestAction: ActionLogEntry | null;
   /** 팟 금액이 바뀌었는지 나타냅니다. */
-  readonly potChanged: boolean;
+  readonly hasPotChanged: boolean;
   /** 두 화면에 모두 있는 좌석 중 스택이 바뀐 좌석의 ID를 현재 순서대로 담습니다. */
   readonly changedStackSeatIds: readonly SeatId[];
   /** 내 차례가 막 시작됐는지 나타냅니다. */
@@ -54,8 +54,8 @@ function isViewerTurn(view: SeatTableView): boolean {
 
 /** 테이블 전환 시 이전 상태를 비교할지, 모션을 줄일지 지정합니다. */
 export interface DescribeTableTransitionOptions {
-  /** 핸드 번호가 같아도 이전 매치의 기록과 잔액을 비교하지 않습니다. */
-  readonly forceNewHand?: boolean;
+  /** `true`일 때만 핸드 번호와 관계없이 이전 화면을 무시하고 새 핸드로 처리합니다. */
+  readonly isNewHandForced?: boolean;
   /** 공개할 카드를 즉시 표시하고 승리 강조와 정산음도 지연 없이 시작합니다. */
   readonly isReducedMotion?: boolean;
 }
@@ -67,7 +67,7 @@ export function describeTableTransition(
   profile: HoldemPacingProfile,
   options?: DescribeTableTransitionOptions,
 ): TableTransition {
-  const previous = options?.forceNewHand === true ? null : previousView;
+  const previous = options?.isNewHandForced === true ? null : previousView;
   const isReducedMotion = options?.isReducedMotion === true;
   const boardCount = current.communityCards.length;
   const isSameHand =
@@ -153,7 +153,7 @@ export function describeTableTransition(
     settlementDelayMs,
     latestAction:
       isSameHand && current.log.length > previous.log.length ? (current.log.at(-1) ?? null) : null,
-    potChanged: previous !== null && previous.pot !== current.pot,
+    hasPotChanged: previous !== null && previous.pot !== current.pot,
     changedStackSeatIds,
     isViewerTurnStart:
       isViewerTurn(current) && (isSameHand === false || isViewerTurn(previous) === false),

@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { createSoundPlayer } from "./create-sound-player.ts";
 
 describe("createSoundPlayer", () => {
-  it("starts unmuted unless initialMuted is set", () => {
+  it("starts unmuted unless isInitiallyMuted is set", () => {
     expect(createSoundPlayer().isMuted()).toBe(false);
-    expect(createSoundPlayer({ initialMuted: true }).isMuted()).toBe(true);
+    expect(createSoundPlayer({ isInitiallyMuted: true }).isMuted()).toBe(true);
   });
 
   it("tracks mute changes independently for each player", () => {

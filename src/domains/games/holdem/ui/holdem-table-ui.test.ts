@@ -139,9 +139,9 @@ function mountTable(
   const onNewMatch = vi.fn<() => void>();
   const onSeatCountChange = vi.fn<(count: 2 | 4 | 6) => void>();
   const onSpeedChange = vi.fn<(speed: HoldemSpeed) => void>();
-  const onMuteChange = vi.fn<(muted: boolean) => void>();
-  const onHintChange = vi.fn<(enabled: boolean) => void>();
-  const onTrackerChange = vi.fn<(visible: boolean) => void>();
+  const onMuteChange = vi.fn<(isMuted: boolean) => void>();
+  const onHintChange = vi.fn<(isHintEnabled: boolean) => void>();
+  const onTrackerChange = vi.fn<(isTrackerVisible: boolean) => void>();
   const ui = new HoldemTableUi(container, {
     locale,
     initialSeatCount: 4,
@@ -688,7 +688,7 @@ describe("HoldemTableUi", () => {
   it("toggles only the viewer's made cards and badge without replaying the deal", () => {
     const sound = createSoundPlayer();
     const { ui, container, button, onHintChange } = mountTable(sound);
-    ui.render(paired, betting, { forceNewHand: true });
+    ui.render(paired, betting, { isNewHandForced: true });
     const toggle = button("hint-toggle");
     const hinted = () =>
       Array.from(container.querySelectorAll(".holdem-card--hinted"), (card) =>
@@ -729,7 +729,7 @@ describe("HoldemTableUi", () => {
   it("toggles the tracker independently and restores the latest hand without touching the table", () => {
     const sound = createSoundPlayer();
     const { ui, container, button, onTrackerChange } = mountTable(sound);
-    ui.render(paired, betting, { suppressTransition: true });
+    ui.render(paired, betting, { isTransitionEnabled: false });
     const toggle = button("tracker-toggle");
     const slot = container.querySelector(".holdem-tracker-slot");
     const card = container.querySelector(".holdem-player .holdem-card--hinted");
@@ -928,27 +928,30 @@ describe("HoldemTableUi", () => {
   });
 
   it.each([
-    { handNumber: 2, forceNewHand: false },
-    { handNumber: 1, forceNewHand: true },
-  ])("cancels pending cues before shuffling hand #$handNumber", ({ handNumber, forceNewHand }) => {
-    const sound = createSoundPlayer();
-    const { ui } = mountTable(sound);
-    ui.render(opening, betting);
-    sound.cancelPending.mockClear();
-    ui.render(facingBet, raising);
-    expect(sound.cancelPending).not.toHaveBeenCalled();
+    { handNumber: 2, isNewHandForced: false },
+    { handNumber: 1, isNewHandForced: true },
+  ])(
+    "cancels pending cues before shuffling hand #$handNumber",
+    ({ handNumber, isNewHandForced }) => {
+      const sound = createSoundPlayer();
+      const { ui } = mountTable(sound);
+      ui.render(opening, betting);
+      sound.cancelPending.mockClear();
+      ui.render(facingBet, raising);
+      expect(sound.cancelPending).not.toHaveBeenCalled();
 
-    ui.render({ ...facingBet, handNumber }, raising, { forceNewHand });
-    expect(sound.cancelPending).toHaveBeenCalledBefore(sound.playShuffle);
-    expect(sound.playDeal).toHaveBeenCalled();
-  });
+      ui.render({ ...facingBet, handNumber }, raising, { isNewHandForced });
+      expect(sound.cancelPending).toHaveBeenCalledBefore(sound.playShuffle);
+      expect(sound.playDeal).toHaveBeenCalled();
+    },
+  );
 
   it("uses a suppressed view as the baseline for subsequent turns", () => {
     const sound = createSoundPlayer();
     const { ui, container } = mountTable(sound);
     ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
     sound.cancelPending.mockClear();
-    ui.render(opening, betting, { suppressTransition: true, forceNewHand: true });
+    ui.render(opening, betting, { isTransitionEnabled: false, isNewHandForced: true });
     expect(sound.cancelPending).toHaveBeenCalledOnce();
     expect(container.querySelectorAll(".holdem-board .holdem-card")).toHaveLength(3);
     expect(container.querySelector(".holdem-card--dealt, .holdem-street--changed")).toBeNull();
@@ -1009,9 +1012,9 @@ describe("HoldemTableUi", () => {
   });
 
   it.each([
-    { viewerId: "A", won: false },
-    { viewerId: "B", won: true },
-  ])("synchronizes the runout and payout for viewer $viewerId", ({ viewerId, won }) => {
+    { viewerId: "A", hasViewerWon: false },
+    { viewerId: "B", hasViewerWon: true },
+  ])("synchronizes the runout and payout for viewer $viewerId", ({ viewerId, hasViewerWon }) => {
     const sound = createSoundPlayer();
     const { ui, container, button, onNewMatch } = mountTable(sound);
     const { initial, shoved, showdown } = createAllInViews(viewerId);
@@ -1051,7 +1054,7 @@ describe("HoldemTableUi", () => {
       [1, 0, 690],
       [1, 0, 1050],
     ]);
-    expect(sound.playShowdown.mock.calls).toEqual([[won, 1330]]);
+    expect(sound.playShowdown.mock.calls).toEqual([[hasViewerWon, 1330]]);
 
     const flip = container.querySelector(".holdem-opponents .holdem-card--reveal");
     const player = container.querySelector(".holdem-player .holdem-seat");
@@ -1128,7 +1131,7 @@ describe("HoldemTableUi", () => {
 
     ui.render({ ...showdown }, raising, {
       canAdvanceHand: false,
-      showSoloControls: false,
+      isSoloControlsVisible: false,
       waitingMessage: "Waiting for host",
       statusMessage: "Connected",
     });
@@ -1403,7 +1406,7 @@ describe("HoldemTableUi", () => {
 
   it("overlays the main column and hides the action dock and rail in the lobby", () => {
     const { ui, container } = mountTable();
-    ui.render(paired, betting, { showSoloControls: false });
+    ui.render(paired, betting, { isSoloControlsVisible: false });
     const stage = container.querySelector(".holdem-stage");
     const overlay = ui.getStageOverlaySlot();
     overlay.append(document.createElement("div"));
@@ -1506,11 +1509,11 @@ describe("HoldemTableUi", () => {
     expect(press("Enter")).toBe(true);
     expect(onNewMatch).toHaveBeenCalledTimes(3);
 
-    ui.render(view, raising, { suppressTransition: true, showSoloControls: false });
+    ui.render(view, raising, { isTransitionEnabled: false, isSoloControlsVisible: false });
     expect(button("rematch").textContent).toBe("Rematch");
     ui.render(view, raising, {
-      suppressTransition: true,
-      showSoloControls: false,
+      isTransitionEnabled: false,
+      isSoloControlsVisible: false,
       canStartNewMatch: false,
     });
     expect(container.querySelector(".holdem-controls button")).toBeNull();
@@ -1525,7 +1528,11 @@ describe("HoldemTableUi", () => {
       onReturnToLobby,
     });
     const view = { ...finished, matchWinnerId: "B" };
-    const options = { showSoloControls: false, canStartNewMatch: false, suppressTransition: true };
+    const options = {
+      isSoloControlsVisible: false,
+      canStartNewMatch: false,
+      isTransitionEnabled: false,
+    };
     ui.render(view, raising, { ...options, canRematch: true, canReturnToLobby: true });
     const rematch = button("rematch");
     const lobby = button("match-lobby");
@@ -1607,7 +1614,7 @@ describe("HoldemTableUi", () => {
     expect(press("n")).toBe(false);
     expect(press("Enter")).toBe(false);
 
-    ui.render(watching, betting, { showSoloControls: false });
+    ui.render(watching, betting, { isSoloControlsVisible: false });
     expect(container.querySelector(".holdem-rematch")).toBeNull();
     expect(container.querySelector(".holdem-dock-status")?.textContent).toBe(
       "You are out of chips. (Spectating - Bob)",
@@ -1698,7 +1705,7 @@ describe("HoldemTableUi", () => {
         ],
       },
       betting,
-      { showSoloControls: false },
+      { isSoloControlsVisible: false },
     );
 
     const pots = container.querySelector(".holdem-pots");
@@ -1757,6 +1764,19 @@ describe("HoldemTableUi", () => {
     expect(emptyPots?.classList).not.toContain("empty:hidden");
   });
 
+  it("distinguishes omitted and explicit solo visibility when reusing settled controls", () => {
+    const { ui, button } = mountTable();
+    ui.render(finished, raising);
+    const original = button("next-hand");
+    ui.render(finished, raising, { isSoloControlsVisible: true });
+    const updated = button("next-hand");
+    expect(updated).not.toBe(original);
+    expect(button("new-match").hidden).toBe(false);
+
+    ui.render(finished, raising, { isSoloControlsVisible: true });
+    expect(button("next-hand")).toBe(updated);
+  });
+
   it("withdraws the next hand button and shortcuts when advancement is blocked", () => {
     const { ui, container, button, onNextHand } = mountTable();
     ui.render(finished, raising);
@@ -1769,14 +1789,14 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector(".holdem-pot")?.classList).toContain("before:text-caution");
     expect(container.querySelector(".holdem-pot")?.textContent).toBe("Pot 160");
 
-    const guest = { canAdvanceHand: false, showSoloControls: false };
+    const guest = { canAdvanceHand: false, isSoloControlsVisible: false };
     ui.render(finished, raising, guest);
     expect(container.querySelector(".holdem-settled-dock .holdem-dock-status")?.textContent).toBe(
       "Waiting for host to deal next hand...",
     );
     ui.render(finished, raising, {
       ...guest,
-      suppressTransition: true,
+      isTransitionEnabled: false,
       waitingMessage: "Dealing...",
     });
     expect(container.querySelector(".holdem-dock-status")?.textContent).toBe("Dealing...");

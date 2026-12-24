@@ -48,15 +48,15 @@ function handStrength(view: SeatTableView) {
       ({ hasFolded, isSittingOut }) => hasFolded === false && isSittingOut === false,
     ).length;
     const highCards = Number(first.rank >= 11) + Number(second.rank >= 11);
-    const suited = first.suit === second.suit;
-    const connected = Math.abs(first.rank - second.rank) === 1;
+    const isSuited = first.suit === second.suit;
+    const isConnected = Math.abs(first.rank - second.rank) === 1;
     const score =
       first.rank === second.rank
         ? 0.48 + first.rank * 0.035
         : (first.rank + second.rank) / 60 +
           highCards * 0.1 +
-          (suited ? 0.08 : 0) +
-          (connected ? 0.06 : 0);
+          (isSuited ? 0.08 : 0) +
+          (isConnected ? 0.06 : 0);
 
     return Math.max(0, score - Math.max(0, active - 2) * 0.03);
   }
@@ -69,10 +69,12 @@ function handStrength(view: SeatTableView) {
     return strength;
   }
 
-  const flushDraw = SUITS.some((suit) => cards.filter((card) => card.suit === suit).length === 4);
-  const straightDraw = strength < categoryStrength.straight && hasOpenEndedDraw(cards);
+  const hasFlushDraw = SUITS.some(
+    (suit) => cards.filter((card) => card.suit === suit).length === 4,
+  );
+  const hasStraightDraw = strength < categoryStrength.straight && hasOpenEndedDraw(cards);
 
-  return Math.min(1, strength + (flushDraw ? 0.19 : 0) + (straightDraw ? 0.17 : 0));
+  return Math.min(1, strength + (hasFlushDraw ? 0.19 : 0) + (hasStraightDraw ? 0.17 : 0));
 }
 
 /**
@@ -98,18 +100,18 @@ export function decideBotAction(
     return { type: "fold" };
   }
 
-  const valueBet = strength >= 0.6 && edge >= 0.12;
-  const bluff = canCheck && roll < 0.04;
-  const mustBet = canCheck === false && callAmount === 0 && canFold === false;
+  const isValueBet = strength >= 0.6 && edge >= 0.12;
+  const isBluff = canCheck && roll < 0.04;
+  const isForcedBet = canCheck === false && callAmount === 0 && canFold === false;
 
-  if (valueBet || bluff || mustBet) {
+  if (isValueBet || isBluff || isForcedBet) {
     const increment = Math.max(
       view.config.bigBlind,
-      (view.pot + callAmount) * (valueBet ? 0.7 : 0.3),
+      (view.pot + callAmount) * (isValueBet ? 0.7 : 0.3),
     );
     const target = Math.round(view.currentBet + increment);
 
-    if (canAllIn && valueBet && (canSizeBet === false || target >= maximum)) {
+    if (canAllIn && isValueBet && (canSizeBet === false || target >= maximum)) {
       return { type: "all-in" };
     }
 
