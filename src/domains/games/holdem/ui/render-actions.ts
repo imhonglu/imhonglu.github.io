@@ -1,4 +1,4 @@
-// cspell:words allin
+// cspell:words allin keycap valuetext
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
 import { createElement } from "./create-element.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
@@ -34,20 +34,40 @@ export function renderActions(
     return control;
   }
 
+  /** Keeps the visual shortcut separate from the button's text and accessible name. */
+  function addAction(
+    key: keyof RenderedActions["shortcuts"],
+    name: string,
+    label: string,
+    classes: string,
+    onClick: () => void,
+  ) {
+    const control = button(name, "", classes, onClick);
+    const caption = createElement("span", "holdem-action-label", label);
+    const keycap = createElement(
+      "kbd",
+      "holdem-keycap ms-1.5 inline-flex items-center rounded-xs border border-current/30 px-1 py-0.5 font-mono text-xs leading-none opacity-75 max-sm:hidden sm:after:content-[attr(data-shortcut)]",
+    );
+    keycap.dataset.shortcut = key.toUpperCase();
+    // Keep the translucent keycap legible on the muted fold button.
+    keycap.classList.toggle("text-ink", key === "f");
+    keycap.setAttribute("aria-hidden", "true");
+    control.append(caption, keycap);
+    shortcuts[key] = control;
+    row.append(control);
+    return caption;
+  }
+
   if (canFold) {
-    shortcuts.f = button("action-fold", labels.actions.fold, holdemButtons.ghost, () =>
+    addAction("f", "action-fold", labels.actions.fold, holdemButtons.ghost, () =>
       onAction({ type: "fold" }),
     );
-    row.append(shortcuts.f);
   }
 
   if (canCheck || callAmount > 0) {
     const type = canCheck ? "check" : "call";
     const label = canCheck ? labels.actions.check : `${labels.actions.call} ${callAmount}`;
-    shortcuts.c = button(`action-${type}`, label, holdemButtons.checkOrCall, () =>
-      onAction({ type }),
-    );
-    row.append(shortcuts.c);
+    addAction("c", `action-${type}`, label, holdemButtons.checkOrCall, () => onAction({ type }));
   }
 
   if (canBet || canRaise) {
@@ -63,14 +83,29 @@ export function renderActions(
     slider.value = slider.min;
     slider.setAttribute("aria-label", title);
 
-    const submit = button(
+    const streetBet = view.seats.find(({ id }) => id === view.viewerSeatId)?.streetBet ?? 0;
+    const delta =
+      canRaise && streetBet > 0
+        ? createElement(
+            "span",
+            "holdem-sizing-delta shrink-0 text-xs text-ink-muted tabular-nums max-sm:hidden",
+          )
+        : null;
+    const submitLabel = addAction(
+      "r",
       "action-bet",
       "",
       `${holdemButtons.action} border border-ink bg-ink font-semibold text-canvas`,
       () => onAction({ type, amount: slider.valueAsNumber }),
     );
     const update = () => {
-      submit.textContent = `${title} ${slider.value}`;
+      const total = slider.valueAsNumber;
+      submitLabel.textContent = `${title} ${total}`;
+      if (delta) {
+        delta.textContent = `${labels.addChipsPrefix}${total - streetBet}${labels.addChipsSuffix}`;
+        slider.title = `${submitLabel.textContent} (${delta.textContent})`;
+        slider.setAttribute("aria-valuetext", slider.title);
+      }
     };
     slider.addEventListener("input", update, { signal });
     update();
@@ -80,6 +115,9 @@ export function renderActions(
       "holdem-sizing flex flex-nowrap items-center gap-2 max-sm:gap-1.5",
     );
     sizing.append(slider);
+    if (delta) {
+      sizing.append(delta);
+    }
     const potAfterCall = view.pot + callAmount;
     const presets: readonly [string, string, number][] = [
       ["half", labels.halfPot, view.currentBet + Math.round(potAfterCall / 2)],
@@ -101,8 +139,6 @@ export function renderActions(
       );
     }
     element.append(sizing);
-    shortcuts.r = submit;
-    row.append(submit);
   }
 
   if (canAllIn) {

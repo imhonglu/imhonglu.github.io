@@ -70,18 +70,52 @@ describe("renderDeckTracker", () => {
     expect(suits.reduce((sum, cell) => sum + Number(cell?.slice(2)), 0)).toBe(47);
   });
 
-  it.each([12, 15])("caps a preview of %i outs without reducing the count", (count) => {
+  /** Combines flop outs into one draw to exercise the preview limit. */
+  function renderPreview(count: number, labels = en) {
     const hint = analyzeHandHint(hole, flop);
     expect.assert(hint);
     const outs = hint.draws.flatMap((draw) => draw.outs).slice(0, count);
-    const tracker = renderDeckTracker(
+    return renderDeckTracker(
       { ...hint, draws: [{ category: "one-pair", outs, probability: 0.25 }] },
-      en,
+      labels,
     );
+  }
+
+  it.each([12, 15])("caps a preview of %i outs without reducing the count", (count) => {
+    const tracker = renderPreview(count);
     expect(tracker.querySelectorAll(".holdem-out-chip")).toHaveLength(12);
     expect(texts(tracker, ".holdem-out-more:last-child")).toEqual(count === 12 ? [] : ["+3"]);
     expect(texts(tracker, ".holdem-tracker-odds")).toEqual([`${count} outs · 25.0%`]);
     expect(tracker.querySelector(".holdem-tracker-bar > .bg-caution")).not.toBeNull();
+  });
+
+  it.each([
+    ["en", "Show all outs", "Show fewer outs"],
+    ["ko", "전체 아웃 보기", "접기"],
+  ])("expands and collapses 15 outs in the same draw in %s", (locale, showAll, showLess) => {
+    const tracker = renderPreview(15, getHoldemLabels(locale));
+    const preview = tracker.querySelector(".holdem-tracker-outs");
+    expect.assert(preview);
+    const toggle = preview.querySelector(".holdem-out-more");
+    expect.assert(toggle instanceof HTMLButtonElement);
+    expect(toggle.type).toBe("button");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe(showAll);
+    const initial = texts(tracker, ".holdem-out-chip");
+    expect(initial).toHaveLength(12);
+
+    toggle.click();
+    expect(preview.querySelectorAll(".holdem-out-chip")).toHaveLength(15);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-label")).toBe(showLess);
+    expect(toggle.textContent).toBe(showLess);
+    expect(toggle.closest(".holdem-tracker-draws.h-44.overflow-y-auto")).not.toBeNull();
+
+    toggle.click();
+    expect(texts(tracker, ".holdem-out-chip")).toEqual(initial);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.getAttribute("aria-label")).toBe(showAll);
+    expect(toggle.textContent).toBe("+3");
   });
 
   it.each([
