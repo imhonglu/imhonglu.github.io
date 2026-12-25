@@ -699,11 +699,20 @@ export class HoldemTableUi {
     window.addEventListener("keydown", (event) => this.#handleShortcut(event), { signal });
   }
 
-  /** 현재 핸드와 사용자 설정을 유지하면서 테이블과 열린 도움말의 언어를 바꿉니다. */
-  setLocale(locale: string): void {
+  /**
+   * 현재 핸드와 베팅 입력을 유지하면서 테이블과 열린 도움말의 언어를 바꿉니다.
+   *
+   * @param overrides - 새 언어로 표시할 대기 안내를 지정합니다. 생략하면 기존 안내를 유지합니다.
+   */
+  setLocale(locale: string, overrides?: Pick<HoldemTableRenderOptions, "waitingMessage">): void {
     const nextLabels = getHoldemLabels(locale);
 
-    if (this.#lifetime.signal.aborted || nextLabels.locale === this.#labels.locale) {
+    if (
+      this.#lifetime.signal.aborted ||
+      (nextLabels.locale === this.#labels.locale &&
+        (overrides === undefined ||
+          overrides.waitingMessage === this.#lastRender?.options.waitingMessage))
+    ) {
       return;
     }
 
@@ -719,7 +728,7 @@ export class HoldemTableUi {
       (control) => control === document.activeElement,
     );
 
-    this.#renderSnapshot();
+    this.#renderSnapshot(overrides);
 
     const slider = this.#controls.querySelector("input");
 
@@ -808,11 +817,12 @@ export class HoldemTableUi {
   }
 
   /** 표시 설정이 바뀌면 마지막 핸드를 연출 없이 다시 그립니다. */
-  #renderSnapshot() {
+  #renderSnapshot(overrides?: Pick<HoldemTableRenderOptions, "waitingMessage">) {
     if (this.#lastRender) {
       const { view, legalActions, options } = this.#lastRender;
       this.render(view, legalActions, {
         ...options,
+        ...overrides,
         isNewHandForced: false,
         isTransitionEnabled: false,
       });

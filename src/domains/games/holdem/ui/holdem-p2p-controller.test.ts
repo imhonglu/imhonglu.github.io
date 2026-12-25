@@ -338,6 +338,65 @@ describe("HoldemP2pController", () => {
     expect(peer.connectTransport).not.toHaveBeenCalled();
   });
 
+  it("초대 URL이 바뀌면 복사 성공 표시를 즉시 지운다", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const host = mountPeer(new MockP2pHub(), "host");
+    await host.enter();
+    host.click("lobby-copy");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.find("lobby-copy")?.textContent).toBe(labels.p2p.copied);
+
+    host.getLocationUrl.mockReturnValue("https://example.com/ko/holdem");
+    host.controller.setLocale("ko");
+
+    expect(host.input("invite-url").value).toBe("https://example.com/ko/holdem?room=PLAY23");
+    expect(host.find("lobby-copy")?.textContent).toBe(ko.copyInvite);
+    expect(host.find("copy-invite")?.textContent).toBe(ko.copyInvite);
+  });
+
+  it("이전 초대 URL의 복사가 늦게 완료되어도 새 URL에 성공을 표시하지 않는다", async () => {
+    const host = mountPeer(new MockP2pHub(), "host");
+    await host.enter();
+    const pending = Promise.withResolvers<void>();
+    host.copyText.mockReturnValueOnce(pending.promise);
+    try {
+      host.click("lobby-copy");
+      host.getLocationUrl.mockReturnValue("https://example.com/ko/holdem");
+      host.controller.setLocale("ko");
+    } finally {
+      pending.resolve();
+      await pending.promise;
+    }
+
+    expect(host.copyText).toHaveBeenCalledWith(invitation);
+    expect(host.input("invite-url").value).toBe("https://example.com/ko/holdem?room=PLAY23");
+    expect(host.find("lobby-copy")?.textContent).toBe(ko.copyInvite);
+    expect(host.find("copy-invite")?.textContent).toBe(ko.copyInvite);
+  });
+
+  it("초대 URL이 원래대로 돌아와도 이전 복사 실패는 진단만 남기고 입력을 선택하지 않는다", async () => {
+    const host = mountPeer(new MockP2pHub(), "host");
+    await host.enter();
+    const pending = Promise.withResolvers<void>();
+    host.copyText.mockReturnValueOnce(pending.promise);
+    try {
+      host.click("lobby-copy");
+      host.getLocationUrl.mockReturnValueOnce("https://example.com/ko/holdem");
+      host.controller.setLocale("ko");
+      host.controller.setLocale("en");
+    } finally {
+      pending.reject(new Error("Permission denied"));
+      await expect(pending.promise).rejects.toThrow("Permission denied");
+    }
+
+    expect(host.input("invite-url").value).toBe(invitation);
+    expect(document.activeElement).not.toBe(host.input("invite-url"));
+    expect(host.diagnostics.getRecent().at(-1)).toMatchObject({ code: "clipboard-fallback" });
+  });
+
   it("copies the invite for 1500 ms and selects the link on clipboard failure", async () => {
     vi.useFakeTimers();
     onTestFinished(() => {

@@ -63,7 +63,7 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 
       if (!this.dispatchEvent(localeChangeEvent)) {
         for (const option of this.#select.options) {
-          option.toggleAttribute("selected", option.value === newLocale);
+          option.toggleAttribute("selected", option.value === this.#select.value);
         }
         return;
       }

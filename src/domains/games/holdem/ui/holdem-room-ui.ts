@@ -64,7 +64,7 @@ const badge = "rounded-pill bg-panel px-2.5 font-bold text-ink";
 const seatTag = `holdem-p2p-tag ${badge} border border-line-strong py-1 text-xs/[1.4]`;
 const primaryButton = `holdem-p2p-primary ${holdemButtons.primary}`;
 
-/** 입력 요소를 교체하지 않고 라벨만 번역할 수 있도록 텍스트 노드를 분리합니다. */
+/** 언어를 바꿔도 입력값과 포커스를 유지할 수 있는 레이블을 만듭니다. */
 function field(title: Text, input: HTMLInputElement) {
   const label = createElement(
     "label",

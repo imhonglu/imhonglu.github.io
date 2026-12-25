@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// cspell:words allin
+// cspell:words allin describedby
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HOLDEM_STORAGE_KEYS } from "../constants/pacing.ts";
@@ -275,6 +275,39 @@ describe("mountHoldem", () => {
     expect(events.filter(({ type }) => type === "match-started")).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(botDelayMs);
     expect(events.at(-1)?.type).toBe("bot-acted");
+  });
+
+  it("P2P 경기 중 언어를 바꿔도 고정한 용어 설명과 포커스, 베팅 금액을 유지한다", async () => {
+    const hub = new MockP2pHub();
+    const { container, click, startHostMatch, changeLocale } = mountLocalizedTable({
+      generateCode: () => hub.roomCode,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+      isTrackerInitiallyVisible: true,
+    });
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+    click(".holdem-mode-p2p");
+    await startHostMatch();
+    click(".holdem-quick-max");
+    const term = () => container.querySelector<HTMLButtonElement>(".holdem-tracker-unseen");
+    const tooltip = container.querySelector<HTMLElement>('[role="tooltip"]');
+    expect.assert(tooltip);
+    term()?.focus();
+    click(".holdem-tracker-unseen");
+    expect(term()?.getAttribute("aria-expanded")).toBe("true");
+    expect(tooltip.querySelector("strong")?.textContent).toBe("Unseen cards");
+
+    const render = vi.spyOn(HoldemTableUi.prototype, "render");
+    onTestFinished(() => render.mockRestore());
+    changeLocale("ko");
+
+    expect(term()?.getAttribute("aria-expanded")).toBe("true");
+    expect(term()?.getAttribute("aria-describedby")).toBe(tooltip.id);
+    expect(tooltip.hidden).toBe(false);
+    expect(tooltip.querySelector("strong")?.textContent).toBe("미공개 카드");
+    expect(document.activeElement).toBe(term());
+    expect(container.querySelector<HTMLInputElement>(".holdem-slider")?.value).toBe("1000");
+    expect(render).toHaveBeenCalledOnce();
   });
 
   it("방을 유지하며 변경된 주소로 초대 링크를 갱신한다", async () => {

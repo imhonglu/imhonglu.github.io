@@ -23,8 +23,10 @@ export interface HoldemMountOptions extends Pick<
   /** @defaultValue `"en"` */
   readonly locale?: string;
   /**
-   * 페이지 리로드 없이 언어가 바뀔 때 알림을 받을 구독 함수를 등록합니다.
-   * 반환한 해제 함수는 테이블 정리 시 호출합니다.
+   * 페이지를 새로 고치지 않고 언어 변경 알림을 구독합니다.
+   *
+   * @remarks
+   * `mountHoldem`은 테이블을 정리할 때 이 구독 함수가 반환한 해제 함수를 호출합니다.
    */
   readonly subscribeLocale?: (onChange: (locale: string) => void) => () => void;
   /** @defaultValue `2` */
@@ -235,8 +237,8 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     });
     unsubscribeLocale = options.subscribeLocale?.((nextLocale) => {
       if (!isDisposed) {
-        ui.setLocale(nextLocale);
         p2p?.setLocale(nextLocale);
+        ui.setLocale(nextLocale);
       }
     });
   } catch (error) {
