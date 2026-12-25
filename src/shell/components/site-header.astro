@@ -23,9 +23,9 @@ const t = useTranslations(Astro.currentLocale);
 const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathname);
 ---
 
-<header class="relative z-1 box-border h-nav border-b border-line max-md:h-auto max-md:min-h-nav max-md:content-center">
+<header class="relative z-1 box-border h-14 border-b border-line max-md:h-auto max-md:min-h-14 max-md:content-center">
   <nav class="flex h-full items-center justify-between max-md:flex-wrap max-md:gap-y-1">
-    <h2 class="flex h-full flex-1 items-center text-h5 font-bold tracking-[-0.02em] max-md:flex-none">
+    <h2 class="flex h-full flex-1 items-center text-base/(--leading-body) font-bold tracking-[-0.02em] max-md:flex-none">
       <InternalLink class={linkClasses} href="/">
         {t("title")}
       </InternalLink>

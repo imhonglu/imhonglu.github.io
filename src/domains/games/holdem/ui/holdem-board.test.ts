@@ -132,6 +132,8 @@ describe("HoldemBoard", () => {
     const pot = board.element.querySelector('button[data-testid="holdem-pot"]');
     expect(pot?.getAttribute("data-term")).toBe("table:pot");
     expect(pot?.classList).toContain("holdem-pot--pulse");
+    expect(pot?.classList).toContain("text-2xl/tight");
+    expect(pot?.classList).toContain("max-sm:text-xl/tight");
     expect(pot?.textContent).toBe("Pot 240");
     const shares = board.element.querySelectorAll<HTMLButtonElement>(".holdem-pot-share");
     expect(

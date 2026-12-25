@@ -37,7 +37,10 @@ describe("renderRulesGuide", () => {
       ),
     ).toBe(true);
     expect(dialog.getAttribute("aria-labelledby")).toBe("holdem-rules-title");
-    expect(dialog.querySelector("h2#holdem-rules-title")?.textContent).toBe(labels.rules.title);
+    const title = dialog.querySelector("h2#holdem-rules-title");
+    expect(title?.textContent).toBe(labels.rules.title);
+    expect(title?.classList).toContain("text-xl");
+    expect(title?.classList).toContain("leading-[1.32]");
     const close = button("close");
     expect(close.type).toBe("button");
     expect(close.textContent).toBe(labels.rules.close);

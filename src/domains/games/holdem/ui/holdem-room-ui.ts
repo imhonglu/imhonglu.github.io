@@ -44,7 +44,7 @@ const roomCard = [
   "max-sm:gap-2.5 max-sm:p-3.5",
 ].join(" ");
 const roomTitle =
-  "holdem-p2p-title text-h3 leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep";
+  "holdem-p2p-title text-xl leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep";
 const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
 const roomInput =
   "holdem-p2p-input min-h-[44px] w-full rounded-lg border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";

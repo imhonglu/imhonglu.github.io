@@ -39,22 +39,22 @@ typography:
   sans: '"Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif'
   scale:
     xs: "0.75rem"
-    sm: "0.875rem"
-    base: "1rem"
-    h4: "1.0625rem"
-    h3: "1.25rem"
-    h2: "1.5rem"
-    h1: "clamp(1.75rem, 3.2vw, 2.25rem)"
+    sm: "0.875rem" # text-sm (h6)
+    base: "1rem" # text-base (h5)
+    h4: "1.0625rem" # --text-h4
+    xl: "1.25rem" # text-xl (h3)
+    2xl: "1.5rem" # text-2xl (h2)
+    h1: "clamp(1.75rem, 3.2vw, 2.25rem)" # --text-h1
   leading:
     tight: 1.25
     body: 1.7
     code: 1.65
 layout:
-  nav-height: "3.5rem"
-  app-bar-height: "3rem"
-  content-width: "45rem"
-  aside-width: "16rem"
-  app-width: "88rem"
+  nav-height: "3.5rem" # h-14 (CSS 변수 없음)
+  app-bar-height: "3rem" # :root --app-bar-height
+  content-width: "45rem" # :root --content-width
+  aside-width: "16rem" # w-64 (CSS 변수 없음)
+  app-width: "88rem" # max-w-352 (CSS 변수 없음)
   breakpoints:
     sm: "40rem"
     md: "48rem"
@@ -90,7 +90,7 @@ motion:
 
 `tokens.css`의 `:root`에서 색상마다 CSS 변수 하나에 완전한 `hsl()` 값을 지정합니다. `:root[data-theme="dark"]`에서는 같은 변수의 값만 바꿉니다. 커스텀 CSS에서는 `var(--panel)`처럼 색상을 직접 참조합니다.
 
-`@theme static`은 `--font-sans`, 제목 글자 크기, 이징 변수를 유틸리티 사용 여부와 관계없이 출력합니다. `@theme inline`은 색상, 그림자, 레이아웃 변수를 유틸리티에 연결합니다. 모서리 반경과 고정폭 글꼴은 Tailwind CSS v4 기본 테마를 따릅니다.
+`@theme static`은 `--font-sans`, 두 제목 크기 `--text-h1`과 `--text-h4`, `--ease-out`을 유틸리티 사용 여부와 관계없이 출력합니다. `@theme inline`은 색상과 그림자 변수만 유틸리티에 연결합니다. 레이아웃에는 별칭 없이 Tailwind 기본 크기 유틸리티(`h-14`, `w-64`, `max-w-352`)나 `:root` 변수를 직접 사용합니다. 모서리 반경과 고정폭 글꼴은 Tailwind CSS v4 기본 테마를 따릅니다.
 
 - 배경에는 `bg-canvas`, `bg-panel`, `bg-elevated`를 사용합니다.
 - 글자에는 `text-ink`, `text-ink-muted`, `text-ink-subtle`을 사용합니다.
@@ -151,17 +151,17 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - 코드 블록, 인라인 코드, 방 코드, 진단 로그에는 `font-mono`로 Tailwind CSS v4의 기본 고정폭 글꼴 스택을 적용합니다.
 - **타이포그래피 스케일**:
 
-| 역할                  | 토큰          | 크기                             | 굵기      | 행간   | 자간                                 | 비고                                         |
-| --------------------- | ------------- | -------------------------------- | --------- | ------ | ------------------------------------ | -------------------------------------------- |
-| 페이지·글 제목 (`h1`) | `--text-h1`   | `clamp(1.75rem, 3.2vw, 2.25rem)` | `700`     | `1.22` | `-0.03em`                            | `text-wrap: balance`, `word-break: keep-all` |
-| 대제목 (`h2`)         | `--text-h2`   | `1.5rem`                         | `600`     | `1.28` | `-0.025em`                           | 본문 `h2` 하단 1px 구분선                    |
-| 중제목 (`h3`)         | `--text-h3`   | `1.25rem`                        | `600`     | `1.32` | `-0.02em`                            | 허브 항목, 글 하위 절                        |
-| 소제목 (`h4`)         | `--text-h4`   | `1.0625rem`                      | `600`     | `1.35` | `-0.015em`                           | 홈 섹션 헤더, 카드 제목                      |
-| 하위 제목 (`h5`)      | `--text-h5`   | `1rem`                           | `600/700` | `1.25` | `-0.02em`                            |                                              |
-| 하위 제목 (`h6`)      | `--text-h6`   | `0.875rem`                       | `600`     | `1.25` | `-0.02em`                            |                                              |
-| 본문 (`body`)         | `--text-base` | `1rem` (모바일 `0.9375rem`)      | `400`     | `1.7`  | `-0.01em`                            | `text-wrap: pretty`, 최대 독서 폭 `45rem`    |
-| 보조 UI·메타          | `--text-sm`   | `0.875rem`                       | `400/500` | `1.5`  | `0`                                  | 날짜, 요약, TOC, 액션 기록                   |
-| 마이크로 라벨         | `--text-xs`   | `0.75rem`                        | `500/600` | `1.4`  | `0.02em` (`uppercase` 영문 `0.08em`) | 배지, 단축키, 스트리트 라벨                  |
+| 역할                  | 유틸리티    | 크기                             | 굵기      | 행간   | 자간                                 | 비고                                         |
+| --------------------- | ----------- | -------------------------------- | --------- | ------ | ------------------------------------ | -------------------------------------------- |
+| 페이지·글 제목 (`h1`) | `text-h1`   | `clamp(1.75rem, 3.2vw, 2.25rem)` | `700`     | `1.22` | `-0.03em`                            | `text-wrap: balance`, `word-break: keep-all` |
+| 대제목 (`h2`)         | `text-2xl`  | `1.5rem`                         | `600`     | `1.28` | `-0.025em`                           | 본문 `h2` 하단 1px 구분선                    |
+| 중제목 (`h3`)         | `text-xl`   | `1.25rem`                        | `600`     | `1.32` | `-0.02em`                            | 허브 항목, 글 하위 절                        |
+| 소제목 (`h4`)         | `text-h4`   | `1.0625rem`                      | `600`     | `1.35` | `-0.015em`                           | 홈 섹션 헤더, 카드 제목                      |
+| 하위 제목 (`h5`)      | `text-base` | `1rem`                           | `600`     | `1.25` | `-0.02em`                            |                                              |
+| 하위 제목 (`h6`)      | `text-sm`   | `0.875rem`                       | `600`     | `1.25` | `-0.02em`                            |                                              |
+| 본문 (`body`)         | `text-base` | `1rem` (모바일 `0.9375rem`)      | `400`     | `1.7`  | `-0.01em`                            | `text-wrap: pretty`, 최대 독서 폭 `45rem`    |
+| 보조 UI·메타          | `text-sm`   | `0.875rem`                       | `400/500` | `1.5`  | `0`                                  | 날짜, 요약, TOC, 액션 기록                   |
+| 마이크로 라벨         | `text-xs`   | `0.75rem`                        | `500/600` | `1.4`  | `0.02em` (`uppercase` 영문 `0.08em`) | 배지, 단축키, 스트리트 라벨                  |
 
 - **숫자 및 한글 규칙**:
   - 날짜, 핸드 번호, 블라인드, 칩 스택, 팟 금액에는 반드시 `font-variant-numeric: tabular-nums`를 적용합니다.
@@ -172,19 +172,20 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 - 앱 본문과 UI 텍스트에는 `text-base`(16px), `text-sm`(14px), `text-xs`(12px)만 씁니다. **최소 글자 크기는 12px(`text-xs`)입니다.**
 - `0.8125rem`, `0.72rem`, `0.7rem`, `0.6875rem`, `0.625rem` 같은 임의 크기와 `font-[750]` 같은 임의 굵기는 쓰지 않습니다.
-- 패널 제목에는 `text-sm font-bold leading-snug`, 팟과 모달 제목에는 `text-h2` 또는 `text-h3`를 씁니다.
+- 패널 제목에는 `text-sm font-bold leading-snug`, 팟에는 `text-2xl`(모바일 `text-xl`), 모달·P2P 카드 제목에는 `text-xl`을 씁니다.
 - 방 코드는 `font-mono text-h1 tracking-widest`로 표시합니다.
 - 트럼프 카드 면에만 카드 크기에 따라 글자 크기를 조절할 수 있습니다. 굵기와 행간은 `font-bold leading-[1.1]`로 고정합니다.
 
 ## 4. Layout Principles & Spacing Scale
 
 - **여백의 기본 단위**는 `0.25rem`(루트 글꼴 크기 `16px` 기준 `4px`)입니다. 여백은 이 단위의 배수로 맞추되, 버튼 패딩을 다듬거나 테두리 두께를 보정할 때는 더 작은 단위로 조절할 수 있습니다.
+- 레이아웃 치수 중 `calc()`에 쓰는 `--app-bar-height`와 `--content-width`만 `:root`에 정의합니다.
 - **문서 레이아웃 (`ArticleShell`)**:
-  - 본문 최대 폭 `--content-width: 45rem` (한영 혼용 약 65ch), 목차 사이드바 `--aside-width: 16rem`.
+  - 본문 최대 폭은 `--content-width: 45rem`(한영 혼용 약 65ch)입니다. 목차 사이드바는 `w-64 flex-none`(80rem 미만 `max-xl:w-full`)으로 폭을 `16rem`에 맞춥니다.
   - 홈·블로그 목록·글 본문·플레이 허브 모두 **좌측 정렬 에디토리얼 축**을 유지합니다(글 제목만 따로 가운데 정렬하지 않음).
 - **앱 레이아웃 (`AppShell`)**:
-  - 전용 상단 바의 높이는 `--app-bar-height: 3rem`(48px)입니다. 앱 제목은 상단 바에 페이지의 유일한 `h1`으로 표시합니다.
-  - 앱 스테이지의 최소 높이는 `calc(100dvh - var(--app-bar-height))`입니다. 스테이지 안의 앱 콘텐츠는 최대 폭을 `--app-width: 88rem`으로 제한합니다.
+  - 전용 상단 바에는 `h-(--app-bar-height)`를 적용해 높이를 `3rem`(48px)으로 맞춥니다. 앱 제목은 상단 바에 페이지의 유일한 `h1`으로 표시합니다.
+  - 앱 스테이지의 최소 높이는 `calc(100dvh - var(--app-bar-height))`입니다. 스테이지 안에서는 `max-w-352`로 앱 콘텐츠의 최대 폭을 `88rem`으로 제한합니다.
   - 데스크톱 게임 워크스페이스는 왼쪽에 게임 테이블을, 오른쪽에 사이드 레일을 배치하는 2컬럼 구조를 사용합니다.
 
 ## 5. Depth, Elevation & Borders
@@ -211,8 +212,9 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 ## 7. Component Stylings
 
 - **에디토리얼 전용 헤더 (`SiteHeader`)**
-  - `ArticleShell`에서 사용하며 기본 높이는 `--nav-height: 3.5rem`입니다. 하단에 `border-b border-line`으로 구분선을 둡니다.
-  - 모바일에서는 테마·언어 전환 컨트롤과 소셜 링크를 숨기고 내비게이션을 오른쪽에 정렬합니다. 헤더는 기본 높이를 최소 높이로 유지하고 내비게이션이 여러 줄이면 함께 늘어납니다.
+  - `ArticleShell`에서 사용하며 `h-14`로 기본 높이를 `3.5rem`으로 정합니다. 하단에 `border-b border-line`으로 구분선을 둡니다.
+  - 사이트 제목(`h2`)은 `text-base/(--leading-body) font-bold tracking-[-0.02em]`로 본문 행간 `1.7`을 유지합니다.
+  - 모바일에서는 테마·언어 전환 컨트롤과 소셜 링크를 숨기고 내비게이션을 오른쪽에 정렬합니다. 헤더에 `max-md:h-auto max-md:min-h-14`를 적용해 `3.5rem`을 최소 높이로 둡니다. 내비게이션이 여러 줄이면 헤더도 함께 늘어납니다.
   - 내비게이션 링크(`HeaderLink`)는 비활성 상태에 `text-ink-muted`, 호버·활성 상태에 `text-ink`를 적용합니다. 글자 굵기는 유지하고 하단에 `2px` 밑줄을 표시합니다.
 - **목록 행의 구분선과 호버 효과**
   - 홈에서는 `divide-y divide-line`으로 행을 나누고 호버 시 `hover:bg-panel`로 행의 배경색을 바꿉니다.

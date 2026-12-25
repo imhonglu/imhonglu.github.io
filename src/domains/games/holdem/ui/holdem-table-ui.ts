@@ -116,7 +116,7 @@ export class HoldemTableUi {
   readonly #root = createElement(
     "div",
     [
-      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-app min-w-0 flex-col gap-2",
+      "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-352 min-w-0 flex-col gap-2",
       "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-2",
       "text-sm leading-snug wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
       "max-sm:p-2.5",

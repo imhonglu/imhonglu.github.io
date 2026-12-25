@@ -13,11 +13,7 @@
     "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
 
   --text-h1: clamp(1.75rem, 3.2vw, 2.25rem);
-  --text-h2: 1.5rem;
-  --text-h3: 1.25rem;
   --text-h4: 1.0625rem;
-  --text-h5: 1rem;
-  --text-h6: 0.875rem;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -44,11 +40,6 @@
 
   --shadow-card: var(--card-shadow);
   --shadow-modal: var(--modal-shadow);
-
-  --spacing-nav: var(--nav-height);
-  --spacing-app-bar: var(--app-bar-height);
-  --spacing-aside: var(--aside-width);
-  --spacing-app: var(--app-width);
 }
 
 :root {
@@ -83,11 +74,8 @@
   --duration-slow: 260ms;
 
   /* 레이아웃 */
-  --nav-height: 3.5rem;
   --app-bar-height: 3rem;
   --content-width: 45rem;
-  --aside-width: 16rem;
-  --app-width: 88rem;
 }
 
 :root[data-theme="dark"] {

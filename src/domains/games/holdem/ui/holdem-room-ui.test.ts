@@ -142,7 +142,10 @@ describe("HoldemRoomUi", () => {
     expect(button("mode-solo").textContent).toBe(ko.soloMode);
     expect(button("mode-p2p").textContent).toBe(ko.p2pMode);
     expect(button("mode-p2p").getAttribute("aria-pressed")).toBe("true");
-    expect(setup?.querySelector("h2")?.textContent).toBe(ko.title);
+    const title = setup?.querySelector("h2");
+    expect(title?.textContent).toBe(ko.title);
+    expect(title?.classList).toContain("text-xl");
+    expect(title?.classList).toContain("leading-[1.32]");
     expect(setup?.querySelector(".holdem-p2p-subtitle")?.textContent).toBe(ko.subtitle);
     expect(setup?.querySelector(".holdem-p2p-notice")?.textContent).toBe(ko.trustNotice);
     expect(input("p2p-nickname").value).toBe(" 지민 ");

@@ -23,6 +23,7 @@
 
 ## Astro 예외
 
+- 마크다운 HAST 플러그인(`create-markdown-utilities-plugin.ts`)의 유틸리티 클래스를 바꾼 뒤 로컬에서 `pnpm build`와 `pnpm check`가 이전 Content Layer 캐시(`node_modules/.astro/data-store.json`)를 재사용하지 않도록 `package.json`의 `build` 스크립트에 `astro build --force`를 지정합니다. Astro의 설정 다이제스트가 `visit` 콜백이 참조하는 클래스 문자열 변경을 감지하지 못해 이전 클래스가 HTML에 남을 수 있기 때문입니다. [Astro CLI 공식 문서](https://docs.astro.build/en/reference/cli-reference/#astro-build)
 - `@astrojs/check`가 다음 TypeScript 주 버전을 지원할 때까지 `typescript`는 `package.json`의 버전 범위를 유지합니다. `pnpm check`에서 `astro sync`로 타입을 생성한 뒤 `oxlint --type-check`로 `.ts`와 설정 파일을, `astro check`로 `.astro` 템플릿을 검사합니다.
 - `.oxfmtrc.jsonc`의 `"astro": true`로 `.astro` 파일을 포맷하려면 `@astrojs/compiler-rs`가 필요합니다.
 - Tailwind CSS v4는 `@tailwindcss/vite`로 빌드합니다. `src/shell/styles/tokens.css`에 `@theme`과 `@custom-variant`를 정의하고, `oxfmt`의 `sortTailwindcss`도 이 파일을 기준으로 클래스를 정렬합니다.

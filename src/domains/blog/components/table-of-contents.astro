@@ -18,7 +18,7 @@ const { headings, class: className, ...props } = Astro.props;
 
 <div
   class:list={[
-    "sticky top-0 order-2 box-border h-full max-h-dvh w-aside flex-[0_0_var(--aside-width)] overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-none max-xl:w-full max-xl:flex-none max-xl:overflow-visible max-xl:border-b max-xl:border-line max-xl:p-0",
+    "sticky top-0 order-2 box-border h-full max-h-dvh w-64 flex-none overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-none max-xl:w-full max-xl:overflow-visible max-xl:border-b max-xl:border-line max-xl:p-0",
     className,
   ]}
   {...props}
@@ -31,8 +31,7 @@ const { headings, class: className, ...props } = Astro.props;
             {t("blog.tableOfContents")}
             <Icon
               name="right-caret"
-              size="var(--text-h3)"
-              class="hidden max-xl:pointer-events-none max-xl:absolute max-xl:top-1/2 max-xl:right-1 max-xl:block max-xl:-translate-y-1/2 max-xl:text-h3 max-xl:transition-transform max-xl:duration-(--duration-normal) max-xl:ease-out max-xl:group-open:rotate-90 motion-reduce:max-xl:transition-none"
+              class="hidden max-xl:pointer-events-none max-xl:absolute max-xl:top-1/2 max-xl:right-1 max-xl:block max-xl:-translate-y-1/2 max-xl:text-xl max-xl:transition-transform max-xl:duration-(--duration-normal) max-xl:ease-out max-xl:group-open:rotate-90 motion-reduce:max-xl:transition-none"
             />
           </h2>
           <span class="mobile-label hidden max-xl:inline max-xl:ps-2">{t("blog.overview")}</span>

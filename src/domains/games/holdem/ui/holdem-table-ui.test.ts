@@ -1751,6 +1751,7 @@ describe("HoldemTableUi", () => {
     const { ui, container } = mountTable();
     ui.render(opening, betting);
 
+    expect(container.querySelector(".holdem-app")?.classList).toContain("max-w-352");
     const stage = container.querySelector(".holdem-app > .holdem-stage");
     expect(stage?.classList).toContain("grid");
     expect(stage?.classList).toContain("grid-cols-[minmax(0,1fr)_18rem]");
