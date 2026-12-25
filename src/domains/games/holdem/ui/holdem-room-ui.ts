@@ -157,7 +157,11 @@ export class HoldemRoomUi {
   readonly #backToSetup: HTMLButtonElement;
   readonly #backToSolo: HTMLButtonElement;
 
-  /** 솔로 모드에서 모드 전환 버튼을 배치하고 재사용할 방 컨트롤을 준비합니다. */
+  /**
+   * 솔로 모드에서 모드 전환 버튼을 배치하고 재사용할 방 컨트롤을 준비합니다.
+   *
+   * @throws 슬롯 초기화에 실패하면 리스너와 추가한 노드를 제거한 뒤 원래 오류를 동기적으로 던집니다.
+   */
   constructor(
     slots: HoldemRoomUiSlots,
     { labels, callbacks, defaultNickname, initialRoomCode }: HoldemRoomUiOptions,
@@ -241,9 +245,14 @@ export class HoldemRoomUi {
     this.#backToSolo = this.#button("back-solo", () => callbacks.onSwitchMode("solo"));
     this.#ended.append(this.#endedTitle, this.#backToSetup, this.#backToSolo);
 
-    this.#applyLabels();
-    slots.toolbarExtra.replaceChildren(this.#modes);
-    this.setMode("solo");
+    try {
+      this.#applyLabels();
+      slots.toolbarExtra.append(this.#modes);
+      this.setMode("solo");
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
   }
 
   /** 방 문구를 바꾸고 사용자가 편집하지 않은 닉네임만 새 기본값으로 갱신합니다. */
@@ -398,14 +407,17 @@ export class HoldemRoomUi {
     this.setCopied(false);
   }
 
-  /** 모든 이벤트 리스너를 제거하고 두 슬롯을 다시 쓸 수 있도록 비웁니다. */
+  /** 모든 이벤트 리스너를 해제하고 두 슬롯에서 방 UI가 추가한 노드를 제거합니다. */
   dispose(): void {
     if (this.#lifetime.signal.aborted) {
       return;
     }
     this.#lifetime.abort();
-    this.#slots.toolbarExtra.replaceChildren();
-    this.#slots.stageOverlay.replaceChildren();
+    this.#modes.remove();
+    this.#bar.remove();
+    this.#setup.remove();
+    this.#room.remove();
+    this.#ended.remove();
   }
 
   /** 처음 표시할 때와 언어를 변경할 때 같은 컨트롤에 현재 상태에 맞는 문구를 적용합니다. */

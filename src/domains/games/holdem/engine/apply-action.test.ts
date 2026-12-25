@@ -47,6 +47,80 @@ function withPocketPairs(state: GameState): GameState {
 }
 
 describe("applyAction", () => {
+  it("rejects inherited action types and raise amounts", () => {
+    const first = createMatch([player("A"), player("B")]);
+    const fold: PlayerAction = Object.create({ type: "fold" });
+    const raise: PlayerAction = { type: "raise", amount: 40 };
+    Reflect.deleteProperty(raise, "amount");
+    Object.setPrototypeOf(raise, { amount: 40 });
+
+    expect(() => applyAction(first, fold)).toThrow(RangeError);
+    expect(() => applyAction(first, raise)).toThrow(RangeError);
+    expect(first.log).toEqual([]);
+  });
+
+  it.for(["type", "amount"])("rejects %s from Object.prototype without reading it", (key) => {
+    const first = createMatch([player("A"), player("B")]);
+    const action: PlayerAction = { type: "raise", amount: 40 };
+    Reflect.deleteProperty(action, key);
+    const original = Object.getOwnPropertyDescriptor(Object.prototype, key);
+    let reads = 0;
+    let caught: unknown;
+    try {
+      Object.defineProperty(Object.prototype, key, {
+        configurable: true,
+        get() {
+          reads++;
+          return key === "type" ? "raise" : 40;
+        },
+      });
+      applyAction(first, action);
+    } catch (error) {
+      caught = error;
+    } finally {
+      if (original) {
+        Object.defineProperty(Object.prototype, key, original);
+      } else {
+        Reflect.deleteProperty(Object.prototype, key);
+      }
+    }
+
+    expect(caught).toBeInstanceOf(RangeError);
+    expect(reads).toBe(0);
+  });
+
+  it("applies and logs the first values of changing action getters", () => {
+    const first = createMatch([player("A"), player("B")]);
+    let typeReads = 0;
+    let amountReads = 0;
+    const raised = applyAction(first, {
+      get type(): "raise" | "bet" {
+        return ++typeReads === 1 ? "raise" : "bet";
+      },
+      get amount() {
+        return ++amountReads === 1 ? 40 : -1;
+      },
+    });
+
+    expect(raised.currentBet).toBe(40);
+    expect(raised.log[0]?.action).toStrictEqual({ type: "raise", amount: 40 });
+    expect([typeReads, amountReads]).toEqual([1, 1]);
+  });
+
+  it("records only the fields allowed for each action", () => {
+    const first = createMatch([player("A"), player("B")]);
+    const raise = { type: "raise", amount: 40, privateCards: first.deck } as const;
+    const call = { type: "call", amount: 40, privateCards: first.deck } as const;
+
+    const raised = applyAction(first, raise);
+    const called = applyAction(raised, call);
+
+    expect(called.log.map(({ action }) => action)).toStrictEqual([
+      { type: "raise", amount: 40 },
+      { type: "call" },
+    ]);
+  });
+
   it("rejects out-of-turn decisions and illegal actions without changing the state", () => {
     const first = createMatch([player("A"), player("B")]);
     const original = structuredClone(first);

@@ -1,3 +1,4 @@
+// cspell:words preflop
 import { describe, expect, it } from "vitest";
 
 import { applyAction } from "../engine/apply-action.ts";
@@ -25,6 +26,30 @@ describe("host lobby and notices", () => {
     expect(parseHostToClientMessage(raw)).toEqual({ type: "lobby", lobby });
     const incoming = { type: "lobby", lobby: { ...lobby, roomCode: " play23 " } };
     expect(parseHostToClientMessage(incoming)).toEqual({ type: "lobby", lobby });
+  });
+
+  it("rejects inherited fields without invoking their getters", () => {
+    let reads = 0;
+    const prototype = {
+      get type() {
+        reads++;
+        return "lobby";
+      },
+    };
+    expect(parseHostToClientMessage({ __proto__: prototype, lobby })).toBeNull();
+    expect(reads).toBe(0);
+    const seats = [{ __proto__: lobby.seats[0] }];
+    expect(parseHostToClientMessage({ type: "lobby", lobby: { ...lobby, seats } })).toBeNull();
+  });
+
+  it("rejects holes even when the prototype supplies a valid seat", () => {
+    const seats: unknown[] = [];
+    seats.length = 1;
+    const incoming = { type: "lobby", lobby: { ...lobby, seats } };
+    expect(parseHostToClientMessage(incoming)).toBeNull();
+
+    Object.setPrototypeOf(seats, lobby.seats);
+    expect(parseHostToClientMessage(incoming)).toBeNull();
   });
 
   it("rejects invalid lobby settings and seat fields", () => {
@@ -68,6 +93,7 @@ describe("host table state", () => {
   const state = createMatch(lobby.seats, undefined, () => 0.5);
   const view = projectTableView(state, "A");
   const legalActions = getLegalActions(state, "A");
+  const entry = { street: "preflop", actorId: "A", actorName: "Alice", chipsDelta: 30 };
   const table = {
     type: "table-state",
     actionSeq: 0,
@@ -84,6 +110,44 @@ describe("host table state", () => {
     expect(parsed).not.toHaveProperty("view.deck");
   });
 
+  it.each([
+    { key: "actionSeq", value: table.actionSeq, message: { ...table, actionSeq: undefined } },
+    {
+      key: "canFold",
+      value: legalActions.canFold,
+      message: { ...table, legalActions: { ...legalActions, canFold: undefined } },
+    },
+    {
+      key: "amount",
+      value: 40,
+      message: {
+        ...table,
+        view: { ...view, log: [{ ...entry, action: { type: "raise" } }] },
+      },
+    },
+  ])("JSON에서 빠진 $key를 상속 getter로 읽지 않고 거부한다", ({ key, value, message }) => {
+    const raw = JSON.stringify(message);
+    let reads = 0;
+    expect(Object.hasOwn(Object.prototype, key)).toBe(false);
+    Object.defineProperty(Object.prototype, key, {
+      configurable: true,
+      get() {
+        reads++;
+        return value;
+      },
+    });
+
+    let result: unknown;
+    try {
+      result = parseHostToClientMessage(raw);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, key);
+    }
+
+    expect(result).toBeNull();
+    expect(reads).toBe(0);
+  });
+
   it("requires a nonnegative safe integer actionSeq", () => {
     expect(
       parseHostToClientMessage({
@@ -96,6 +160,24 @@ describe("host table state", () => {
     for (const actionSeq of [-1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) {
       expect(parseHostToClientMessage({ ...table, actionSeq })).toBeNull();
     }
+  });
+
+  it("requires own log action fields and reads a changing amount once", () => {
+    const parse = (action: unknown) =>
+      parseHostToClientMessage({ ...table, view: { ...view, log: [{ ...entry, action }] } });
+
+    expect(parse({ __proto__: { type: "call" } })).toBeNull();
+    expect(parse({ type: "raise", __proto__: { amount: 40 } })).toBeNull();
+
+    let reads = 0;
+    const parsed = parse({
+      type: "raise",
+      get amount() {
+        return ++reads === 1 ? 40 : -1;
+      },
+    });
+    expect(parsed).toMatchObject({ view: { log: [{ action: { type: "raise", amount: 40 } }] } });
+    expect(reads).toBe(1);
   });
 
   it("reads nested fields once without accessing extra fields", () => {

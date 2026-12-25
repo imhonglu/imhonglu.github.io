@@ -7,7 +7,7 @@ import { createMatch } from "../engine/create-match.ts";
 import { getLegalActions } from "../engine/get-legal-actions.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
-import type { HoldemEvent } from "../types/observability.ts";
+import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type {
   HostToClientMessage,
   LobbySnapshot,
@@ -215,11 +215,11 @@ describe("GuestMatchSession", () => {
     });
     expect(session.submitAction({ type: "call" })).toBe(true);
 
-    send({ ...table, view: { ...table.view, actingSeatId: "host" } });
+    send({ ...table, actionSeq: 24, view: { ...table.view, actingSeatId: "host" } });
     expect(session.submitAction({ type: "call" })).toBe(false);
     // 정산 여부를 확인하는 조건만 검증하도록 게스트를 활성 상태로 유지합니다.
     const { result } = applyAction(state, { type: "fold" });
-    send({ ...table, view: { ...table.view, result } });
+    send({ ...table, actionSeq: 25, view: { ...table.view, result } });
     expect(session.getSnapshot().view?.result?.reason).toBe("fold");
     expect(session.submitAction({ type: "call" })).toBe(false);
 
@@ -255,6 +255,97 @@ describe("GuestMatchSession", () => {
     ]);
   });
 
+  it("rejects an invalid raise without sending, reporting or locking the turn", () => {
+    const { hub, session, events, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    const count = hub.packets.length;
+
+    expect(session.submitAction({ type: "raise", amount: Number.NaN })).toBe(false);
+    expect(hub.packets).toHaveLength(count);
+    expect(events).toEqual([discovered]);
+    expect(session.submitAction({ type: "check" })).toBe(true);
+  });
+
+  it("reads the action once and sends only its validated fields", () => {
+    const { hub, session, events, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    let reads = 0;
+    const action = {
+      get type(): "check" {
+        if (++reads > 1) {
+          throw new Error("Action read twice");
+        }
+        return "check";
+      },
+      privateCards: ["Ac", "Ad"],
+    };
+
+    expect(session.submitAction(action)).toBe(true);
+    expect(reads).toBe(1);
+    expect(hub.packets.at(-1)?.payload).toBe(
+      serializeP2pMessage({
+        type: "action",
+        handNumber: 7,
+        actionSeq: 23,
+        action: { type: "check" },
+      }),
+    );
+    expect(events.at(-1)).toEqual({
+      ...context,
+      type: "action-submitted",
+      handNumber: 7,
+      seatId: "guest",
+      actionType: "check",
+    });
+  });
+
+  it("ignores delayed tables from the previous game while waiting in the lobby", () => {
+    const { session, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    send({ type: "lobby", lobby: { ...lobby, status: "waiting" } });
+    const waiting = session.getSnapshot();
+    expect(waiting.view).toBeNull();
+
+    for (const actionSeq of [22, 23]) {
+      send({ ...table, actionSeq });
+      expect(session.getSnapshot()).toBe(waiting);
+      expect(session.submitAction({ type: "call" })).toBe(false);
+    }
+    send({ ...table, actionSeq: 24 });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+  });
+
+  it("ignores older tables without rolling back the view or unlocking an action", () => {
+    const { session, updates, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    const before = session.getSnapshot();
+    const count = updates.length;
+
+    send({ ...table, actionSeq: 22, statusMessage: "Old turn" });
+    expect(session.getSnapshot()).toBe(before);
+    expect(updates).toHaveLength(count);
+    expect(session.submitAction({ type: "fold" })).toBe(false);
+  });
+
+  it("refreshes the same turn without unlocking its pending action", () => {
+    const { session, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+
+    send({ ...table, statusMessage: "Updated" });
+    expect(session.getSnapshot().statusMessage).toBe("Updated");
+    expect(session.submitAction({ type: "fold" })).toBe(false);
+    send({ type: "notice", code: "illegal-action", message: "Try again." });
+    expect(session.submitAction({ type: "fold" })).toBe(true);
+  });
+
   it("allows another submission after each rejection or a new table", () => {
     const { session, send } = openGuest();
     send({ type: "lobby", lobby });
@@ -279,6 +370,31 @@ describe("GuestMatchSession", () => {
     expect(session.submitAction({ type: "call" })).toBe(false);
     hub.fail("guest", { ...failure, peerId: "host" });
     expect(session.submitAction({ type: "call" })).toBe(true);
+  });
+
+  it("unlocks only the action identified by the failed payload", () => {
+    const { hub, session, send } = openGuest();
+    send({ type: "lobby", lobby });
+    send(table);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    send({ ...table, actionSeq: 24 });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+
+    const failure = { code: "send-failed", peerId: "host", message: "Delivery failed." };
+    const payloads = hub.packets
+      .filter(({ from }) => from === "guest")
+      .map(({ payload }) => payload);
+    expect(payloads.map(parseClientToHostMessage)).toMatchObject([
+      { type: "hello" },
+      { type: "action", actionSeq: 23 },
+      { type: "action", actionSeq: 24 },
+    ]);
+    for (const payload of [...payloads.slice(0, 2), "{"]) {
+      hub.fail("guest", { ...failure, payload });
+      expect(session.submitAction({ type: "fold" })).toBe(false);
+    }
+    hub.fail("guest", { ...failure, payload: payloads[2] });
+    expect(session.submitAction({ type: "fold" })).toBe(true);
   });
 
   it("handles rejected hello and action sends locally and unlocks the failed action", async () => {
@@ -422,6 +538,73 @@ describe("GuestMatchSession", () => {
     ]);
   });
 
+  it("ignores a late hello failure after peer replay aborts construction", async () => {
+    const hub = new MockP2pHub();
+    const transport = hub.connect("guest");
+    onTestFinished(transport.leave);
+    const hello = Promise.withResolvers<void>();
+    onTestFinished(() => hello.resolve());
+    const sendTo = vi.fn<typeof transport.sendTo>(() => hello.promise);
+    const onUpdate = vi.fn<GuestSessionOptions["onUpdate"]>();
+    const onEvent = vi.fn<HoldemObserver>();
+    const failure = new Error("Replay failed");
+    const create = () =>
+      new GuestMatchSession({
+        transport: {
+          ...transport,
+          sendTo,
+          onPeerJoin: (handler) => {
+            handler("host");
+            throw failure;
+          },
+        },
+        playerName: "Guest",
+        onUpdate,
+        onEvent,
+      });
+
+    expect(create).toThrow(failure);
+    expect(sendTo).toHaveBeenCalledTimes(1);
+    hello.reject(new Error("Greeting failed"));
+    await setImmediate();
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(hub.departures).toEqual([]);
+  });
+
+  it("isolates observer exceptions when reporting a rejected send", async () => {
+    const hub = new MockP2pHub();
+    const failure = new Error("Greeting failed");
+    const onEvent = vi.fn<HoldemObserver>((event) => {
+      if (event.type === "transport-error") {
+        throw new Error("Observer unavailable");
+      }
+    });
+    const session = new GuestMatchSession({
+      transport: {
+        ...hub.connect("guest"),
+        sendTo: async () => {
+          throw failure;
+        },
+      },
+      playerName: "Guest",
+      onUpdate: () => undefined,
+      onEvent,
+    });
+    onTestFinished(() => session.close());
+    const unhandled = vi.fn<() => void>();
+    process.on("unhandledRejection", unhandled);
+    onTestFinished(() => {
+      process.off("unhandledRejection", unhandled);
+    });
+
+    connectHost(hub);
+    await setImmediate();
+    expect(session.getSnapshot().error?.cause).toBe(failure);
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: "transport-error" }));
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
   it("preserves unsubscribe, leave and observer failures in cleanup order", async () => {
     const hub = new MockP2pHub();
     const transport = hub.connect("guest");
@@ -463,6 +646,64 @@ describe("GuestMatchSession", () => {
     expect(session.close()).toBe(closing);
     hub.fail("guest");
     expect(session.getSnapshot().error).toBeNull();
+  });
+
+  it("shares the same promise when transport.leave calls close synchronously", async () => {
+    const { session, transport, events } = openGuest();
+    const { leave } = transport;
+    let reentered: Promise<void> | undefined;
+    const leaving = vi.spyOn(transport, "leave").mockImplementationOnce(() => {
+      reentered = session.close();
+      return leave();
+    });
+    onTestFinished(() => {
+      leaving.mockRestore();
+    });
+
+    const closing = session.close();
+    await closing;
+    expect(reentered).toBe(closing);
+    expect(leaving).toHaveBeenCalledTimes(1);
+    expect(events).toEqual([{ ...context, type: "session-closed" }]);
+  });
+
+  it("waits for hello and action sends without publishing a late failure", async () => {
+    const { hub, session, transport, events, updates, send } = openGuest();
+    const hello = Promise.withResolvers<void>();
+    const action = Promise.withResolvers<void>();
+    const sending = vi
+      .spyOn(transport, "sendTo")
+      .mockReturnValueOnce(hello.promise)
+      .mockReturnValueOnce(action.promise);
+    onTestFinished(() => {
+      sending.mockRestore();
+    });
+    send({ type: "lobby", lobby });
+    send(table);
+    const isSubmitted = session.submitAction({ type: "call" });
+    const before = session.getSnapshot();
+    const count = updates.length;
+    const closing = session.close();
+    try {
+      expect(isSubmitted).toBe(true);
+      expect(session.submitAction({ type: "fold" })).toBe(false);
+      expect(sending).toHaveBeenCalledTimes(2);
+      action.reject(new Error("Action failed"));
+      await setImmediate();
+      expect(hub.departures).toEqual([]);
+    } finally {
+      hello.resolve();
+      action.resolve();
+      await closing;
+    }
+    expect(hub.departures).toEqual(["guest"]);
+    expect(session.getSnapshot()).toBe(before);
+    expect(updates).toHaveLength(count);
+    expect(events.map(({ type }) => type)).toEqual([
+      "host-discovered",
+      "action-submitted",
+      "session-closed",
+    ]);
   });
 
   it("unsubscribes immediately and reports closure once after leaving", async () => {

@@ -39,6 +39,16 @@ const preflop: GameState = {
 };
 
 describe("recordAction", () => {
+  it("logs only the action type and the amount for bets and raises", () => {
+    const fields = { amount: 50, extra: true };
+
+    const raised = recordAction(preflop, bigBlind, { type: "raise", ...fields }, 30);
+    const shoved = recordAction(preflop, bigBlind, { type: "all-in", ...fields }, bigBlind.stack);
+
+    expect(raised.log[0]?.action).toStrictEqual({ type: "raise", amount: 50 });
+    expect(shoved.log[0]?.action).toStrictEqual({ type: "all-in" });
+  });
+
   it("logs the added chips and resets only seats that can respond to a full raise", () => {
     const folded = { ...caller, id: "C", hasFolded: true };
     const state = { ...preflop, pot: 60, seats: [caller, bigBlind, folded] };

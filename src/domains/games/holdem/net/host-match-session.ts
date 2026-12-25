@@ -81,6 +81,7 @@ export class HostMatchSession {
   readonly #botDelayMs: number | undefined;
   readonly #rng: () => number;
   readonly #unsubscribes: (() => void)[] = [];
+  readonly #pendingSends = new Set<Promise<unknown>>();
   #seats: readonly LobbySeatInfo[];
   #speed: HoldemSpeed;
   #state: GameState | null = null;
@@ -124,6 +125,7 @@ export class HostMatchSession {
       this.#unsubscribes.push(transport.onPeerJoin((id) => this.#join(id)));
       this.#isInitialized = true;
     } catch (error) {
+      this.#closing = Promise.resolve();
       const errors = this.#unsubscribe(error);
       if (errors.length > 1) {
         throw new AggregateError(errors, "Failed to initialize host match session.");
@@ -295,7 +297,9 @@ export class HostMatchSession {
   }
 
   /**
-   * 입력을 즉시 차단하고 여러 번 호출해도 종료 작업은 한 번만 수행합니다.
+   * 입력을 즉시 차단하고 진행 중인 전송이 모두 끝나면 종료 알림을 보낸 뒤 연결을 종료합니다.
+   *
+   * @returns 모든 호출자가 공유하는 종료 작업의 Promise입니다.
    *
    * @throws 정리 단계 하나만 실패하면 원래 오류로 Promise를 거부합니다.
    * @throws 여러 단계가 실패하면 모든 오류를 발생 순서대로 담은 `AggregateError`로 Promise를 거부합니다.
@@ -465,13 +469,16 @@ export class HostMatchSession {
     this.#state = next;
     this.#actionSeq++;
     this.#statusMessage = null;
-    this.#emit({
-      ...this.#context(),
-      type: source === "bot" ? "bot-acted" : "action-applied",
-      handNumber,
-      seatId,
-      actionType: action.type,
-    });
+    const actionType = next.log.at(-1)?.action.type;
+    if (actionType !== undefined) {
+      this.#emit({
+        ...this.#context(),
+        type: source === "bot" ? "bot-acted" : "action-applied",
+        handNumber,
+        seatId,
+        actionType,
+      });
+    }
     this.#publishTable(next, state);
     return true;
   }
@@ -565,16 +572,32 @@ export class HostMatchSession {
     });
   }
 
+  /** 종료 중에는 마지막 알림만 전송하고 그 알림의 실패만 보고합니다. */
   async #send(peerId: string, message: HostToClientMessage) {
+    const isCloseNotice = message.type === "notice" && message.code === "host-closed";
+    if (this.#closing && !isCloseNotice) {
+      return;
+    }
+
+    let sending: Promise<void> | undefined;
     try {
-      await this.#transport.sendTo(peerId, serializeP2pMessage(message));
+      sending = this.#transport.sendTo(peerId, serializeP2pMessage(message));
+      this.#pendingSends.add(sending);
+      await sending;
     } catch (cause) {
+      if (this.#closing && !isCloseNotice) {
+        return;
+      }
       this.#reportError({
         code: "send-failed",
         message: cause instanceof Error ? cause.message : String(cause),
         peerId,
         cause,
       });
+    } finally {
+      if (sending) {
+        this.#pendingSends.delete(sending);
+      }
     }
   }
 
@@ -598,6 +621,7 @@ export class HostMatchSession {
 
   /** 일부 게스트에게 전송하지 못해도 나머지 게스트 모두에게 마지막 알림을 보냅니다. */
   async #finishClose(errors: unknown[]) {
+    await Promise.allSettled(this.#pendingSends);
     await Promise.allSettled(
       this.#seats.filter(isGuest).map(({ id }) =>
         this.#send(id, {
