@@ -19,10 +19,11 @@ import type {
 } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { HostToClientMessage, LobbySeatInfo, LobbySnapshot } from "../types/p2p-protocol.ts";
+import type { P2pTransport, P2pTransportError } from "../types/p2p-transport.ts";
+import { disposeAll } from "./dispose-all.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
 import { sanitizeDisplayName } from "./sanitize-display-name.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
-import type { P2pTransport, P2pTransportError } from "./trystero-transport.ts";
 
 /** 방 참가자 목록, 호스트 좌석에서 보이는 테이블 정보, 로컬 연결 상태를 담습니다. */
 export interface HostSessionSnapshot {
@@ -126,7 +127,8 @@ export class HostMatchSession {
       this.#isInitialized = true;
     } catch (error) {
       this.#closing = Promise.resolve();
-      const errors = this.#unsubscribe(error);
+      const errors = disposeAll(this.#unsubscribes, [error]);
+      this.#unsubscribes.length = 0;
       if (errors.length > 1) {
         throw new AggregateError(errors, "Failed to initialize host match session.");
       }
@@ -309,7 +311,8 @@ export class HostMatchSession {
       const errors: unknown[] = [];
       this.#closing = Promise.resolve().then(() => this.#finishClose(errors));
       this.#cancelTimer();
-      errors.push(...this.#unsubscribe());
+      disposeAll(this.#unsubscribes, errors);
+      this.#unsubscribes.length = 0;
     }
     return this.#closing;
   }
@@ -604,19 +607,6 @@ export class HostMatchSession {
   #cancelTimer() {
     clearTimeout(this.#timer);
     this.#timer = undefined;
-  }
-
-  /** 설정 오류가 있으면 구독 해제 중 발생한 오류보다 앞에 둡니다. */
-  #unsubscribe(...errors: unknown[]) {
-    for (const unsubscribe of this.#unsubscribes.reverse()) {
-      try {
-        unsubscribe();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    this.#unsubscribes.length = 0;
-    return errors;
   }
 
   /** 일부 게스트에게 전송하지 못해도 나머지 게스트 모두에게 마지막 알림을 보냅니다. */

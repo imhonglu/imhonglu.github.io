@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { P2pTransportError } from "../net/trystero-transport.ts";
+import type { P2pTransportError } from "../types/p2p-transport.ts";
 import { MockP2pHub } from "./mock-p2p-hub.ts";
 import type { MockWirePacket } from "./mock-p2p-hub.ts";
 

@@ -1,0 +1,173 @@
+// cspell:words preflop
+import type { HoldemSpeed } from "../../constants/pacing.ts";
+import type { SoloSeatCount } from "../../constants/solo-seat-counts.ts";
+import type { PlayerAction, Street } from "../../types/game.ts";
+import type { PreflopShape } from "../../types/hand-hint.ts";
+import type { HandCategory } from "../../types/hand-rank.ts";
+import type { HoldemTermKey } from "../../types/holdem-term-key.ts";
+
+/** 홀덤 테이블에서 지원하는 언어입니다. */
+export type HoldemLocale = "ko" | "en";
+
+/** 용어 사전과 테이블 툴팁에 함께 쓰는 용어 설명입니다. */
+interface HoldemTermEntry {
+  readonly title: string;
+  readonly badge: string;
+  readonly summary: string;
+}
+
+/** 게임 모드 선택, 방 설정, 멀티플레이 연결 상태를 안내하는 문구입니다. */
+export interface HoldemP2pLabels {
+  readonly soloMode: string;
+  readonly p2pMode: string;
+  readonly modeSwitch: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly nickname: string;
+  readonly nicknamePlaceholder: string;
+  readonly createRoom: string;
+  readonly joinRoom: string;
+  readonly roomCode: string;
+  readonly roomCodePlaceholder: string;
+  readonly copyInvite: string;
+  readonly copied: string;
+  readonly inviteUrl: string;
+  readonly roleHost: string;
+  readonly roleGuest: string;
+  readonly youBadge: string;
+  readonly botBadge: string;
+  readonly seatsHeading: string;
+  readonly addBot: string;
+  readonly removeBot: string;
+  readonly startMatch: string;
+  readonly needMorePlayers: string;
+  readonly waitingForHost: string;
+  readonly waitingForNextHand: string;
+  readonly waitingForRematch: string;
+  readonly connecting: string;
+  readonly searchingHost: string;
+  readonly leaveRoom: string;
+  readonly returnToLobby: string;
+  readonly backToSetup: string;
+  readonly backToSolo: string;
+  readonly invalidRoomCode: string;
+  readonly connectFailed: string;
+  readonly peerConnectWarning: string;
+  readonly relayWarning: string;
+  readonly sendWarning: string;
+  readonly actionRejectedNotice: string;
+  readonly notYourTurnNotice: string;
+  readonly hostDisconnected: string;
+  readonly roomFull: string;
+  readonly matchInProgress: string;
+  readonly trustNotice: string;
+}
+
+/** 내 패 힌트와 덱트래커에 표시하는 문구입니다. */
+interface HoldemHintLabels {
+  readonly hintToggle: string;
+  readonly trackerToggle: string;
+  readonly trackerTitle: string;
+  readonly trackerEmpty: string;
+  readonly outsLabel: string;
+  readonly noDraws: string;
+  readonly riverLocked: string;
+  readonly unseenPrefix: string;
+  readonly unseenSuffix: string;
+  readonly preflopShapes: Readonly<Record<PreflopShape, string>>;
+}
+
+/** 규칙 가이드에서 용어나 단축키를 설명하는 항목입니다. */
+interface HoldemRuleItem {
+  readonly term: string;
+  readonly summary: string;
+}
+
+/** 초보자용 규칙 가이드의 탭과 본문에 쓰는 문구입니다. */
+interface HoldemRulesLabels {
+  readonly toggle: string;
+  readonly title: string;
+  readonly close: string;
+  readonly tabs: {
+    readonly flow: string;
+    readonly hands: string;
+    readonly actions: string;
+    readonly glossary: string;
+  };
+  readonly glossaryGroups: {
+    readonly streets: string;
+    readonly shapes: string;
+    readonly table: string;
+  };
+  readonly flowItems: readonly HoldemRuleItem[];
+  readonly handDescriptions: Readonly<Record<HandCategory, string>>;
+  readonly actionItems: readonly HoldemRuleItem[];
+  readonly shortcutItems: readonly HoldemRuleItem[];
+}
+
+/** 혼자 하기와 멀티플레이에 공통으로 쓰는 테이블 문구입니다. */
+export interface HoldemLabels {
+  readonly locale: HoldemLocale;
+  readonly hint: HoldemHintLabels;
+  readonly p2p: HoldemP2pLabels;
+  readonly categories: Readonly<Record<HandCategory, string>>;
+  readonly streets: Readonly<Record<Street, string>>;
+  readonly streetProgress: string;
+  readonly terms: Readonly<Record<HoldemTermKey, HoldemTermEntry>>;
+  readonly actions: Readonly<Record<PlayerAction["type"], string>>;
+  readonly seats: Readonly<Record<SoloSeatCount, string>>;
+  readonly dealer: string;
+  readonly smallBlind: string;
+  readonly bigBlind: string;
+  readonly dealerTitle: string;
+  readonly smallBlindTitle: string;
+  readonly bigBlindTitle: string;
+  readonly addChipsPrefix: string;
+  readonly addChipsSuffix: string;
+  readonly showAllOuts: string;
+  readonly showLessOuts: string;
+  readonly rules: HoldemRulesLabels;
+  readonly seatCount: string;
+  /** 진행 속도 선택 메뉴의 제목입니다. */
+  readonly speed: string;
+  /** 진행 속도별 표시 이름입니다. */
+  readonly speeds: Readonly<Record<HoldemSpeed, string>>;
+  /** 소리를 켰을 때 표시하는 문구입니다. */
+  readonly soundOn: string;
+  /** 소리를 껐을 때 표시하는 문구입니다. */
+  readonly soundOff: string;
+  readonly newMatch: string;
+  readonly nextHand: string;
+  readonly playAgain: string;
+  readonly rematch: string;
+  readonly eliminated: string;
+  readonly matchVictory: string;
+  readonly wonMatchSuffix: string;
+  readonly handsPlayedSuffix: string;
+  readonly eliminatedNotice: string;
+  readonly spectating: string;
+  readonly waitingForActor: string;
+  readonly foldedSpectating: string;
+  readonly wonByFold: string;
+  readonly hand: string;
+  readonly blinds: string;
+  readonly stack: string;
+  readonly pot: string;
+  readonly mainPot: string;
+  readonly sidePot: string;
+  readonly halfPot: string;
+  readonly max: string;
+  readonly raiseTo: string;
+  readonly folded: string;
+  readonly sittingOut: string;
+  readonly winner: string;
+  readonly splitPot: string;
+  readonly matchOver: string;
+  readonly yourTurn: string;
+  readonly toAct: string;
+  /** 플레이어가 다음 행동을 고민하는 동안 표시하는 문구입니다. */
+  readonly thinking: string;
+  readonly log: string;
+  readonly emptyLog: string;
+  readonly shortcuts: string;
+}

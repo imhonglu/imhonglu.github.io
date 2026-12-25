@@ -1,12 +1,9 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type { HoldemEvent } from "../types/observability.ts";
+import type { P2pTransportError } from "../types/p2p-transport.ts";
 import { TrysteroTransport } from "./trystero-transport.ts";
-import type {
-  P2pTransportError,
-  TrysteroRoomLike,
-  TrysteroTransportOptions,
-} from "./trystero-transport.ts";
+import type { TrysteroRoomLike, TrysteroTransportOptions } from "./trystero-transport.ts";
 
 function signal<Args extends unknown[]>() {
   const listeners = new Set<(...args: Args) => void>();

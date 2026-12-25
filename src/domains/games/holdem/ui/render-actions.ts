@@ -1,6 +1,7 @@
 // cspell:words allin keycap valuetext
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
 import { createElement } from "./create-element.ts";
+import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
@@ -38,11 +39,13 @@ export function renderActions(
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
 
   function button(name: string, label: string, classes: string, onClick: () => void) {
-    const control = createElement("button", `holdem-${name} ${classes}`, label, name);
-    control.type = "button";
-    control.addEventListener("click", onClick, { signal });
-
-    return control;
+    return createHoldemButton({
+      className: `holdem-${name} ${classes}`,
+      label,
+      testId: name,
+      onClick,
+      signal,
+    });
   }
 
   /** 단축키 표시는 버튼의 접근 가능한 이름에서 제외하고, 갱신할 수 있는 레이블을 반환합니다. */

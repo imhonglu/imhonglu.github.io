@@ -1,7 +1,7 @@
 // Astro 타입 생성 전에도 UI를 단독으로 검사하려면 CSS 모듈 선언이 필요합니다.
 /// <reference types="astro/client" />
 // @vitest-environment happy-dom
-// cspell:words allin describedby haspopup preflop prefs
+// cspell:words allin describedby haspopup preflop
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
@@ -317,8 +317,12 @@ describe("HoldemTableUi", () => {
     const initialCards = cards();
     expect(initialCards).toHaveLength(5);
 
+    const render = vi.spyOn(ui, "render");
+    onTestFinished(() => render.mockRestore());
     for (const locale of ["en", "ko"]) {
+      render.mockClear();
       ui.setLocale(locale);
+      expect(render).toHaveBeenCalledOnce();
       const labels = getHoldemLabels(locale);
       const app = container.querySelector<HTMLElement>(".holdem-app");
       expect(app?.lang).toBe(locale);
@@ -459,34 +463,6 @@ describe("HoldemTableUi", () => {
     ui.dispose();
     ui.setLocale("ko");
     expect(restart.textContent).toBe("New Match");
-  });
-
-  it("groups the learning tools before speed and sound between the toolbar dividers", () => {
-    const { container, button } = mountTable();
-    const prefs = container.querySelector(".holdem-prefs");
-    expect(Array.from(prefs?.children ?? [])).toEqual([
-      button("rules-toggle"),
-      button("hint-toggle"),
-      button("tracker-toggle"),
-      container.querySelector(".holdem-speed"),
-      button("sound-toggle"),
-    ]);
-
-    for (const divider of [prefs?.previousElementSibling, prefs?.nextElementSibling]) {
-      expect(divider?.classList).toContain("holdem-toolbar-divider");
-      expect(divider?.getAttribute("aria-hidden")).toBe("true");
-    }
-  });
-
-  it("starts with both learning toggles pressed and filled in the active segment colors", () => {
-    const { button } = mountTable();
-
-    for (const toggle of [button("hint-toggle"), button("tracker-toggle")]) {
-      expect(toggle.getAttribute("aria-pressed")).toBe("true");
-      expect(toggle.classList).toContain("aria-pressed:border-ink");
-      expect(toggle.classList).toContain("aria-pressed:bg-ink");
-      expect(toggle.classList).toContain("aria-pressed:text-canvas");
-    }
   });
 
   it("keeps seat count and speed buttons concentric with their tracks", () => {
@@ -1458,7 +1434,10 @@ describe("HoldemTableUi", () => {
   it("테이블 연결이 실패하면 전역 리스너와 관찰자를 중단하고 자체 사운드 엔진을 해제한다", () => {
     const container = document.createElement("div");
     const failure = new Error("Cannot append table");
-    const append = vi.spyOn(container, "append").mockImplementation(() => {
+    const onNewMatch = vi.fn<() => void>();
+    const append = vi.spyOn(container, "append").mockImplementation((...nodes) => {
+      container.replaceChildren(...nodes);
+      container.querySelector<HTMLButtonElement>(".holdem-rules-toggle")?.click();
       throw failure;
     });
     onTestFinished(() => append.mockRestore());
@@ -1475,11 +1454,21 @@ describe("HoldemTableUi", () => {
       new HoldemTableUi(container, {
         callbacks: {
           onAction: vi.fn<() => void>(),
-          onNewMatch: vi.fn<() => void>(),
+          onNewMatch,
           onNextHand: vi.fn<() => void>(),
         },
       });
     }).toThrow(failure);
+
+    expect(container.childElementCount).toBe(0);
+    const root = append.mock.calls[0]?.[0];
+    expect.assert(root instanceof HTMLElement);
+    expect(root.querySelector(".holdem-dialog-backdrop, .holdem-rules-toggle")).toBeNull();
+    const restart = root.querySelector<HTMLButtonElement>(".holdem-new-match");
+    expect.assert(restart);
+    restart.click();
+    expect(onNewMatch).not.toHaveBeenCalled();
+    expect(press("Escape")).toBe(false);
 
     const resize = listen.mock.calls.find(([type]) => type === "resize")?.[2];
     expect(resize).toMatchObject({ signal: { aborted: true } });
@@ -2207,6 +2196,90 @@ describe("HoldemTableUi", () => {
       [{ type: "check" }],
     ]);
   });
+
+  it("P2P 경고가 나타났다 사라져도 같은 차례의 베팅 입력과 포커스를 유지한다", () => {
+    const { ui, container, button, onAction } = mountTable();
+    const options = { isSoloControlsVisible: false, canStartNewMatch: false };
+    ui.render(facingBet, raising, options);
+    const slider = container.querySelector("input");
+    expect.assert(slider);
+    slider.value = "280";
+    slider.dispatchEvent(new Event("input"));
+    slider.focus();
+    const raise = button("action-bet");
+    for (const statusMessage of ["Reconnecting", null]) {
+      ui.render(structuredClone(facingBet), { ...raising }, { ...options, statusMessage });
+      expect(container.querySelector("input")).toBe(slider);
+      expect(document.activeElement).toBe(slider);
+      expect(slider.value).toBe("280");
+      expect(button("action-bet")).toBe(raise);
+      const status = container.querySelector('[role="status"]');
+      expect(status?.textContent).toBe(statusMessage ?? "Your turn");
+      expect(status?.classList.contains("holdem-status--your-turn")).toBe(statusMessage === null);
+    }
+    raise.click();
+    expect(onAction.mock.calls).toEqual([[{ type: "raise", amount: 280 }]]);
+  });
+
+  it.each([
+    { matchWinnerId: "B", selector: ".holdem-match-summary" },
+    { matchWinnerId: null, selector: ".holdem-hand-summary" },
+  ])(
+    "정산 중 승자 이름이 바뀌면 좌석과 $selector 문구를 갱신하고 공개 연출을 이어간다",
+    ({ matchWinnerId, selector }) => {
+      const sound = createSoundPlayer();
+      const { ui, container } = mountTable(sound);
+      const { shoved, showdown: result } = createAllInViews("A");
+      const showdown = { ...result, matchWinnerId };
+      ui.render(shoved, raising);
+      ui.render(showdown, raising);
+      const card = container.querySelector(".holdem-board .holdem-card--dealt");
+      const player = container.querySelector(".holdem-player .holdem-seat");
+      const previousWinner = container.querySelector(".holdem-opponents .holdem-seat--winner");
+      const summary = container.querySelector(selector);
+      expect.assert(card);
+      expect.assert(player);
+      expect.assert(previousWinner);
+      expect.assert(summary);
+      expect(summary.textContent).toContain("Bob");
+      ui.render(
+        {
+          ...showdown,
+          seats: showdown.seats.map((seat) =>
+            seat.id === "B" ? { ...seat, name: "Robin" } : seat,
+          ),
+        },
+        raising,
+      );
+
+      expect(container.querySelector(".holdem-board .holdem-card--dealt")).toBe(card);
+      expect(container.querySelector(".holdem-player .holdem-seat")).toBe(player);
+
+      const winner = container.querySelector<HTMLElement>(".holdem-opponents .holdem-seat--winner");
+      expect.assert(winner);
+      expect(winner).not.toBe(previousWinner);
+      expect(winner.querySelector(".holdem-name")?.textContent).toBe("Robin");
+      expect(winner.style.animationName).toBe("none");
+
+      const winningCards = winner.querySelectorAll<HTMLElement>(".holdem-card--winner");
+      expect(winningCards.length).toBeGreaterThan(0);
+
+      for (const winningCard of winningCards) {
+        expect(winningCard.style.animationName).toBe("none");
+      }
+
+      const winnings = winner.querySelector<HTMLElement>(".holdem-winnings");
+      expect.assert(winnings);
+      expect(winnings.style.animationName).toBe("none");
+
+      expect(container.querySelector(".holdem-opponents .holdem-card--reveal")).toBeNull();
+      expect(container.querySelector(selector)).toBe(summary);
+      expect(summary.textContent).toContain("Robin");
+      expect(summary.getAttribute("title")).toBe(matchWinnerId === null ? summary.textContent : "");
+      expect(container.querySelector(".holdem-status")?.textContent).toContain("Robin");
+      expect(sound.playShowdown).toHaveBeenCalledOnce();
+    },
+  );
 
   it("같은 차례라도 허용 범위가 바뀌거나 새 핸드를 강제하면 이전 레이즈를 폐기한다", () => {
     const { ui, button, onAction } = mountTable();

@@ -143,9 +143,9 @@ describe("renderRulesGuide", () => {
         expect(texts(row, ".border-line.bg-canvas").join(" ")).toBe(kickers);
 
         for (const chip of chips) {
-          const red = chip.textContent.endsWith("♥") || chip.textContent.endsWith("♦");
-          expect(chip.classList.contains("text-danger")).toBe(red);
-          expect(chip.classList.contains("text-ink")).toBe(!red);
+          const isRed = chip.textContent.endsWith("♥") || chip.textContent.endsWith("♦");
+          expect(chip.classList.contains("text-danger")).toBe(isRed);
+          expect(chip.classList.contains("text-ink")).toBe(!isRed);
         }
       }
     },

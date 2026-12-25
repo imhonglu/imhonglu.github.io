@@ -1,0 +1,395 @@
+// cspell:words allin
+import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
+import type { HandResult, PublicSeatView, SeatTableView, Street } from "../types/game.ts";
+import type { HandHint } from "../types/hand-hint.ts";
+import { createCardElement } from "./create-card-element.ts";
+import { createElement } from "./create-element.ts";
+import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
+import { describeHandResult } from "./describe-hand-result.ts";
+import type { TableTransition } from "./describe-table-transition.ts";
+import { formatCardCode } from "./format-card-code.ts";
+import { formatHandSummary } from "./format-hand-summary.ts";
+import { getHandTermKey } from "./get-hand-term-key.ts";
+import type { HoldemLabels } from "./get-holdem-labels.ts";
+import { holdemButtons } from "./holdem-buttons.ts";
+import { renderSeat, type RenderSeatHintOptions } from "./render-seat.ts";
+
+/** 좌석과 보드에 함께 적용할 카드 강조와 상태 안내입니다. */
+export interface HoldemBoardRenderOptions {
+  readonly hint?: HandHint | null;
+  readonly statusMessage?: string | null;
+}
+
+const neutralTransition: TableTransition = {
+  isNewHand: false,
+  isSameHand: true,
+  revealedHoleCards: [],
+  revealDurationMs: 0,
+  dealtBoardCards: [],
+  isAllInRunout: false,
+  settlementDelayMs: 0,
+  latestAction: null,
+  hasPotChanged: false,
+  changedStackSeatIds: [],
+  isViewerTurnStart: false,
+  isSettledNow: false,
+  isViewerWinner: false,
+};
+
+const emptySet: ReadonlySet<string> = new Set();
+const panelFrame = "rounded-2xl border border-line-strong";
+const streetStep = `${HOLDEM_TERM_TARGET} cursor-help rounded-sm py-1 max-sm:px-1`;
+const activeStreet = `holdem-street ${streetStep} bg-ink px-2 font-semibold text-canvas motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
+// 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
+const inactiveStreet = `${streetStep} px-2 font-medium underline decoration-dotted underline-offset-[2px] before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)]`;
+
+/** 같은 효과가 연달아 발생해도 매번 애니메이션을 처음부터 재생합니다. */
+function animate(node: HTMLElement, name: string, isActive: boolean) {
+  if (isActive && node.classList.contains(name)) {
+    node.classList.remove(name);
+    node.getBoundingClientRect();
+  }
+
+  node.classList.toggle(name, isActive);
+}
+
+/** 정산 중 다시 받은 좌석에서 표시할 정보와 공개된 카드가 같은지 확인합니다. */
+function hasSameSeat(previous: PublicSeatView, seat: PublicSeatView) {
+  return (
+    previous.id === seat.id &&
+    previous.name === seat.name &&
+    previous.stack === seat.stack &&
+    previous.hasFolded === seat.hasFolded &&
+    previous.isSittingOut === seat.isSittingOut &&
+    previous.isAllIn === seat.isAllIn &&
+    previous.holeCardCount === seat.holeCardCount &&
+    previous.holeCards?.length === seat.holeCards?.length &&
+    (seat.holeCards === null ||
+      seat.holeCards.every((card, index) => {
+        const prior = previous.holeCards?.[index];
+
+        return prior?.rank === card.rank && prior.suit === card.suit;
+      }))
+  );
+}
+
+/** 승자가 최종 족보에 사용한 카드를 테이블과 각 좌석에 표시합니다. */
+function winningCardCodes(result: HandResult | null) {
+  return new Set(
+    result?.showdowns
+      .filter(({ seatId }) => result.winners.includes(seatId))
+      .flatMap(({ hand }) => hand.bestCards.map(formatCardCode)),
+  );
+}
+
+/** 정산 결과를 복원할 때 새로 삽입한 요소에서 승리 연출이 반복되지 않게 합니다. */
+function suppressSettlementAnimation(container: HTMLElement) {
+  for (const node of container.querySelectorAll<HTMLElement>(
+    ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
+  )) {
+    node.style.animationName = "none";
+  }
+}
+
+/** 차례가 없는 관전 화면에서는 안내 문구를 비웁니다. */
+function tableStatus(view: SeatTableView, labels: HoldemLabels) {
+  if (view.result) {
+    return describeHandResult(view, labels)?.status ?? "";
+  }
+
+  const { seats, actingSeatId } = view;
+  const actor = seats.find(({ id }) => id === actingSeatId);
+
+  if (actor === undefined) {
+    return "";
+  }
+
+  return actor.id === view.viewerSeatId ? labels.yourTurn : `${labels.toAct} - ${actor.name}`;
+}
+
+/** 테이블 중앙의 진행 단계, 팟, 공용 카드와 상태 안내를 관리합니다. */
+export class HoldemBoard {
+  /** 공용 카드와 좌석을 같은 일정으로 표시하는 테이블입니다. */
+  readonly element = createElement(
+    "div",
+    [
+      `holdem-table ${panelFrame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-1.5 bg-panel`,
+      "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
+      "max-sm:gap-2.5 max-sm:px-2 max-sm:py-3",
+      "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
+    ].join(" "),
+  );
+  readonly #opponents = createElement(
+    "div",
+    "holdem-opponents flex flex-wrap justify-center gap-2.5 max-sm:gap-1.5",
+  );
+  readonly #player = createElement(
+    "div",
+    "holdem-player w-full max-w-88 justify-self-center empty:hidden",
+  );
+  readonly #center = createElement(
+    "div",
+    "holdem-center grid w-full grid-cols-1 justify-items-center gap-1 self-center",
+  );
+  readonly #streets = createElement(
+    "div",
+    "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-lg border border-line bg-panel p-[calc(0.25rem-1px)] text-xs leading-none whitespace-nowrap max-sm:gap-2",
+  );
+  readonly #streetSteps;
+  readonly #pot = createTermButton(
+    "table:pot",
+    `holdem-pot ${holdemButtons.chipAmount} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    "",
+    "pot",
+  );
+  readonly #pots = createElement(
+    "div",
+    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center-safe gap-1.5 overflow-x-auto max-sm:gap-2 max-sm:px-1 max-sm:has-[button]:mt-1.5 max-sm:has-[button]:h-11",
+  );
+  readonly #board = createElement(
+    "div",
+    "holdem-board grid w-full max-w-92 grid-cols-5 gap-[clamp(0.375rem,1vw,0.75rem)] max-lg:my-1",
+  );
+  readonly #status = createElement(
+    "div",
+    "holdem-status min-h-9.5 w-full max-w-92 rounded-2xl border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+  );
+
+  /** 진행 단계와 팟 버튼은 차례가 바뀌어도 같은 요소를 유지합니다. */
+  constructor() {
+    const summary = createElement("div", "flex items-center gap-3 max-lg:contents");
+    this.#streets.setAttribute("role", "group");
+    this.#streetSteps = HOLDEM_STREETS.map((street) => {
+      const step = createTermButton(`street:${street}`, inactiveStreet);
+      this.#streets.append(step);
+
+      return { street, step };
+    });
+    summary.append(this.#streets, this.#pot);
+    this.#status.setAttribute("role", "status");
+    this.#center.append(summary, this.#pots, this.#board, this.#status);
+    this.element.append(this.#opponents, this.#center, this.#player);
+  }
+
+  /** 스트리트 버튼의 포커스를 유지하면서 표시 문구와 접근성 이름을 바꿉니다. */
+  setLocale(labels: HoldemLabels): void {
+    this.#streets.setAttribute("aria-label", labels.streetProgress);
+
+    for (const { street, step } of this.#streetSteps) {
+      step.textContent = labels.streets[street];
+      step.setAttribute("aria-label", labels.streets[street]);
+    }
+  }
+
+  /** 좌석과 같은 일정으로 공용 카드를 공개하고 정산 시점에 승리 카드를 강조합니다.
+   *
+   * @param timing - 전환을 생략하고 최종 상태를 복원할 때는 `null`을 전달합니다.
+   */
+  render(
+    view: SeatTableView,
+    previous: SeatTableView | null,
+    timing: TableTransition | null,
+    labels: HoldemLabels,
+    options: HoldemBoardRenderOptions = {},
+  ): void {
+    const { result } = view;
+    const { hint = null } = options;
+    const transition = timing ?? neutralTransition;
+    const isTransitionEnabled = timing !== null;
+    const isHintVisible = result === null && hint !== null;
+    const hintedCards = isHintVisible ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
+    const handBadge = isHintVisible ? formatHandSummary(hint, labels) : null;
+    const handTermKey = isHintVisible ? getHandTermKey(hint) : null;
+    const winningCards = winningCardCodes(result);
+
+    this.#renderSeats(view, labels, winningCards, transition, {
+      hintedCards,
+      handBadge,
+      handTermKey,
+    });
+    this.#renderStreets(
+      view.street,
+      isTransitionEnabled && previous !== null && previous.street !== view.street,
+    );
+    this.#pot.textContent = `${labels.pot} ${result?.potAwarded ?? view.pot}`;
+    animate(this.element, "holdem-table--allin", transition.latestAction?.action.type === "all-in");
+    animate(this.#pot, "holdem-pot--pulse", transition.hasPotChanged);
+    const breakdown = result?.potBreakdown ?? view.sidePots;
+    this.#pots.replaceChildren();
+
+    if (breakdown.length > 1) {
+      for (const [index, { amount }] of breakdown.entries()) {
+        const name = index === 0 ? labels.mainPot : `${labels.sidePot} ${index}`;
+        const share = createTermButton(
+          index === 0 ? "table:main-pot" : "table:side-pot",
+          `holdem-pot-share ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} shrink-0 rounded-full bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted focus-visible:outline-offset-[-2px]`,
+          `${name} ${amount}`,
+        );
+        share.dataset.focusKey = `pot-share:${index}`;
+        this.#pots.append(share);
+      }
+    }
+
+    this.#renderCards(view, transition, winningCards, hintedCards);
+
+    const isViewerTurn =
+      result === null &&
+      options.statusMessage == null &&
+      view.viewerSeatId !== null &&
+      view.viewerSeatId === view.actingSeatId;
+
+    this.#status.classList.toggle("holdem-status--settled", result !== null);
+    this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
+    // 화면을 복원할 때도 승리한 좌석과 카드에 애니메이션이 다시 적용될 수 있습니다.
+    this.#status.style.animationName = isTransitionEnabled ? "" : "none";
+
+    if (!isTransitionEnabled && result !== null) {
+      suppressSettlementAnimation(this.element);
+    }
+
+    if (transition.settlementDelayMs > 0) {
+      this.#status.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
+    } else {
+      this.#status.style.removeProperty("--settle-delay");
+    }
+
+    this.setStatus(options.statusMessage ?? tableStatus(view, labels));
+  }
+
+  /** 플레이어의 패에만 힌트를 표시하고 나머지 좌석에는 공개된 정보만 표시합니다. */
+  #renderSeats(
+    view: SeatTableView,
+    labels: HoldemLabels,
+    winningCards: ReadonlySet<string>,
+    transition: TableTransition,
+    hint: RenderSeatHintOptions,
+  ) {
+    this.#opponents.replaceChildren();
+    this.#player.replaceChildren();
+
+    for (const seat of view.seats) {
+      if (seat.id === view.viewerSeatId) {
+        this.#player.append(renderSeat(seat, view, labels, winningCards, transition, hint));
+      } else {
+        this.#opponents.append(renderSeat(seat, view, labels, winningCards, transition));
+      }
+    }
+  }
+
+  /** 새로 배분한 카드만 공개하고 승리한 카드는 정산 시점에 맞춰 강조합니다. */
+  #renderCards(
+    view: SeatTableView,
+    transition: TableTransition,
+    winningCards: ReadonlySet<string>,
+    hintedCards: ReadonlySet<string>,
+  ) {
+    const dealtByIndex = new Map(
+      transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
+    );
+    this.#board.replaceChildren();
+
+    for (let index = 0; index < 5; index++) {
+      const card = view.communityCards[index];
+
+      if (!card) {
+        this.#board.append(
+          createElement(
+            "span",
+            "holdem-empty-card flex aspect-5/7 w-full rounded-md border border-dashed border-line-strong bg-canvas/40",
+          ),
+        );
+
+        continue;
+      }
+
+      const delayMs = dealtByIndex.get(index);
+      const code = formatCardCode(card);
+      const isWinner = winningCards.has(code);
+      const face = createCardElement(card, {
+        isWinner,
+        presentation:
+          delayMs !== undefined ? "deal" : !isWinner && hintedCards.has(code) ? "hint" : undefined,
+      });
+
+      if (delayMs !== undefined) {
+        face.style.setProperty("--deal-delay", `${delayMs}ms`);
+      }
+
+      if (isWinner && transition.settlementDelayMs > 0) {
+        face.style.setProperty("--settle-delay", `${transition.settlementDelayMs}ms`);
+      }
+
+      this.#board.append(face);
+    }
+  }
+
+  /** 정산 중 좌석 이름이나 경고가 바뀌면 카드 연출을 유지한 채 문구만 교체합니다. */
+  setStatus(statusMessage: string): void {
+    if (this.#status.textContent !== statusMessage) {
+      this.#status.textContent = statusMessage;
+    }
+  }
+
+  /** 같은 정산의 보드와 다른 좌석의 연출을 유지하면서 변경된 좌석만 교체합니다. */
+  refreshSettledSeats(previous: SeatTableView, view: SeatTableView, labels: HoldemLabels): boolean {
+    const winningCards = winningCardCodes(view.result);
+    let hasChanges = false;
+
+    for (const container of [this.#player, this.#opponents]) {
+      const inContainer = (seat: PublicSeatView) =>
+        (seat.id === view.viewerSeatId) === (container === this.#player);
+      const before = previous.seats.filter(inContainer);
+      const after = view.seats.filter(inContainer);
+
+      for (const [index, seat] of after.entries()) {
+        const prior = before[index];
+
+        if (prior && hasSameSeat(prior, seat)) {
+          continue;
+        }
+
+        const node = renderSeat(seat, view, labels, winningCards, neutralTransition);
+        node.style.animationName = "none";
+        suppressSettlementAnimation(node);
+        const current = container.children[index];
+
+        if (current) {
+          current.replaceWith(node);
+        } else {
+          container.append(node);
+        }
+
+        hasChanges = true;
+      }
+
+      while (container.childElementCount > after.length) {
+        container.lastElementChild?.remove();
+        hasChanges = true;
+      }
+    }
+
+    return hasChanges;
+  }
+
+  /** 차례가 바뀌어도 포커스와 고정한 용어 설명을 원래 단계에 유지합니다. */
+  #renderStreets(street: Street, hasChanged: boolean) {
+    const activeIndex = HOLDEM_STREETS.indexOf(street);
+
+    for (const [index, { step }] of this.#streetSteps.entries()) {
+      if (index === activeIndex) {
+        step.className = activeStreet;
+        step.dataset.testid = "holdem-street";
+        step.setAttribute("aria-current", "step");
+        animate(step, "holdem-street--changed", hasChanged);
+      } else {
+        const colors =
+          index < activeIndex
+            ? "text-ink decoration-ink-muted/60"
+            : "text-ink-muted decoration-ink-muted/50";
+        step.className = `${inactiveStreet} ${colors}`;
+        delete step.dataset.testid;
+        step.removeAttribute("aria-current");
+      }
+    }
+  }
+}

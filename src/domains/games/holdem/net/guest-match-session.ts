@@ -1,13 +1,14 @@
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { ClientToHostMessage, LobbySnapshot, P2pNoticeCode } from "../types/p2p-protocol.ts";
+import type { P2pTransport, P2pTransportError } from "../types/p2p-transport.ts";
+import { disposeAll } from "./dispose-all.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
 import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
 import { readAction } from "./read-action.ts";
 import { readObject, readOwn } from "./read-object.ts";
 import { sanitizeDisplayName } from "./sanitize-display-name.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
-import type { P2pTransport, P2pTransportError } from "./trystero-transport.ts";
 
 /** 입장, 액션 또는 연결 종료에 관한 최신 알림을 나타냅니다. */
 interface P2pNotice {
@@ -150,7 +151,8 @@ export class GuestMatchSession {
       );
     } catch (error) {
       this.#closePromise = Promise.resolve();
-      const errors = this.#unsubscribe(error);
+      const errors = disposeAll(this.#unsubscribes, [error]);
+      this.#unsubscribes.length = 0;
       if (errors.length > 1) {
         throw new AggregateError(errors, "Failed to initialize guest match session.");
       }
@@ -222,7 +224,8 @@ export class GuestMatchSession {
     this.#closePromise = Promise.resolve().then(() => this.#finishClose(errors));
     this.#currentActionSeq = null;
     this.#pendingActionSeq = null;
-    errors.push(...this.#unsubscribe());
+    disposeAll(this.#unsubscribes, errors);
+    this.#unsubscribes.length = 0;
     return this.#closePromise;
   }
 
@@ -410,6 +413,7 @@ export class GuestMatchSession {
     }
   }
 
+  /** 현재 차례와 액션 응답 대기 상태를 초기화한 뒤 호스트와의 연결이 끊긴 이유를 알립니다. */
   #disconnect(hostPeerId: string, reason: string) {
     this.#currentActionSeq = null;
     this.#pendingActionSeq = null;
@@ -434,19 +438,6 @@ export class GuestMatchSession {
       message,
       ...(peerId === undefined ? {} : { peerId }),
     });
-  }
-
-  /** 설정 오류가 있으면 먼저 기록하고 구독을 역순으로 해제하면서 발생한 오류를 뒤에 추가합니다. */
-  #unsubscribe(...errors: unknown[]) {
-    for (const unsubscribe of this.#unsubscribes.reverse()) {
-      try {
-        unsubscribe();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    this.#unsubscribes.length = 0;
-    return errors;
   }
 
   /** 인사와 액션 전송이 모두 끝난 뒤 연결을 정리합니다. */

@@ -67,11 +67,18 @@ describe("getHoldemLabels", () => {
     });
   });
 
+  it.each(["ko", "en"])("omits unused table and hint labels in %s", (locale) => {
+    const labels = getHoldemLabels(locale);
+
+    expect(labels).not.toHaveProperty("sound");
+    expect(labels.hint).not.toHaveProperty("currentHand");
+    expect(labels.hint).not.toHaveProperty("totalOuts");
+  });
+
   it("localizes pacing, sound, thinking and shortcuts in both languages", () => {
     expect(getHoldemLabels("en")).toMatchObject({
       speed: "Speed",
       speeds: { slow: "Slow", normal: "Normal", fast: "Fast" },
-      sound: "Sound",
       soundOn: "Sound on",
       soundOff: "Muted",
       thinking: "Thinking",
@@ -81,7 +88,6 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels("ko")).toMatchObject({
       speed: "속도",
       speeds: { slow: "느림", normal: "보통", fast: "빠름" },
-      sound: "소리",
       soundOn: "소리 켬",
       soundOff: "음소거",
       thinking: "고민 중",
