@@ -3,6 +3,7 @@ import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { renderInviteQr } from "./render-invite-qr.ts";
 
 /** 현재 사용자에게 표시할 로비 내용과 사용자 권한을 정의합니다. */
 export interface HoldemRoomLobbyState {
@@ -55,6 +56,19 @@ export class HoldemRoomLobby {
     "lobby-room-code",
   );
   readonly #inviteRow: HTMLDivElement;
+  #inviteUrl = "";
+  #qrSvg: SVGElement | null = null;
+  readonly #qr = createElement(
+    "figure",
+    "holdem-p2p-qr flex flex-col items-center gap-1.5 rounded-lg border border-line bg-panel p-3 text-center",
+    "",
+    "invite-qr",
+  );
+  readonly #qrSlot = createElement("div", "holdem-p2p-qr-code flex items-center justify-center");
+  readonly #qrCaption = createElement(
+    "figcaption",
+    "holdem-p2p-qr-hint text-xs/[1.4] text-ink-muted",
+  );
   readonly #seatsHeading = createElement("strong", "holdem-p2p-heading");
   readonly #seats = createElement("ol", "holdem-p2p-seats mt-2 grid gap-1.5", "", "lobby-seats");
   readonly #add: HTMLButtonElement;
@@ -84,6 +98,8 @@ export class HoldemRoomLobby {
       onClick: () => onCopyInvite(),
     });
     this.#inviteRow.append(this.#copy);
+    this.#qr.hidden = true;
+    this.#qr.append(this.#qrSlot, this.#qrCaption);
 
     this.#add = createHoldemButton({
       ...common,
@@ -119,6 +135,7 @@ export class HoldemRoomLobby {
       this.#roomTitle,
       this.#roomCode,
       this.#inviteRow,
+      this.#qr,
       this.#seatsHeading,
       this.#seats,
       actions,
@@ -137,11 +154,36 @@ export class HoldemRoomLobby {
     this.#copy.textContent = text;
   }
 
-  /** 로비 제목과 조작 버튼, 현재 참가자의 배지를 새 언어로 표시합니다. */
+  /** 같은 초대 링크의 QR 코드를 재사용하고 생성에 실패하면 숨겼다가 다음 요청에 재시도합니다. */
+  setInviteUrl(url: string): void {
+    const trimmed = url.trim();
+
+    if (trimmed === this.#inviteUrl) {
+      return;
+    }
+
+    const svg = renderInviteQr({ url: trimmed, label: this.#labels?.inviteQrLabel ?? "" });
+    this.#inviteUrl = svg === null ? "" : trimmed;
+    this.#qrSvg = svg;
+
+    if (svg === null) {
+      this.#qrSlot.replaceChildren();
+      this.#qr.hidden = true;
+
+      return;
+    }
+
+    this.#qrSlot.replaceChildren(svg);
+    this.#qr.hidden = false;
+  }
+
+  /** 로비 제목과 초대 안내, 조작 버튼, 현재 참가자의 배지를 새 언어로 표시합니다. */
   setLocale(labels: HoldemP2pLabels): void {
     this.#labels = labels;
     this.#roomTitle.textContent = labels.roomCode;
     this.#copy.textContent = labels.copyInvite;
+    this.#qrCaption.textContent = labels.inviteQrHint;
+    this.#qrSvg?.setAttribute("aria-label", labels.inviteQrLabel);
     this.#seatsHeading.textContent = labels.seatsHeading;
     this.#add.textContent = labels.addBot;
     this.#remove.textContent = labels.removeBot;
@@ -153,7 +195,7 @@ export class HoldemRoomLobby {
     }
   }
 
-  /** 방 코드와 참가자별 배지, 호스트 권한에 따른 버튼 상태를 갱신합니다. */
+  /** 방 코드와 초대 QR 코드, 참가자별 배지, 호스트 권한에 따른 버튼 상태를 갱신합니다. */
   render(state: HoldemRoomLobbyState, labels: HoldemP2pLabels): void {
     const { roomCode, seats, selfPeerId, isHost } = state;
     this.#seatTags.clear();
@@ -162,6 +204,7 @@ export class HoldemRoomLobby {
       this.setLocale(labels);
     }
 
+    this.setInviteUrl(state.inviteUrl);
     this.#roomCode.textContent = roomCode;
     this.#seats.replaceChildren();
 

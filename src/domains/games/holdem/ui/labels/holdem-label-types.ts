@@ -32,6 +32,8 @@ export interface HoldemP2pLabels {
   readonly copyInvite: string;
   readonly copied: string;
   readonly inviteUrl: string;
+  readonly inviteQrLabel: string;
+  readonly inviteQrHint: string;
   readonly roleHost: string;
   readonly roleGuest: string;
   readonly youBadge: string;

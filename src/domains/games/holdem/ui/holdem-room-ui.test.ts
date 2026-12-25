@@ -156,6 +156,64 @@ describe("HoldemRoomUi", () => {
     expect(button("join-room").textContent).toBe(ko.joinRoom);
   });
 
+  it("로비의 초대 링크가 바뀌면 입력값과 QR 패턴을 함께 갱신한다", () => {
+    const { ui, find, input } = mountRoom();
+    ui.showRoom(lobby);
+    const qr = find("invite-qr");
+    const svg = find("invite-qr-svg");
+    const path = svg?.querySelector("path")?.getAttribute("d");
+    expect(find("p2p-room")?.contains(qr)).toBe(true);
+    expect(qr?.hasAttribute("hidden")).toBe(false);
+    expect(qr?.querySelector("svg")).toBe(svg);
+    expect(path).toMatch(/\S/u);
+    expect(input("invite-url").value).toBe(lobby.inviteUrl);
+
+    const url = "https://example.com/ko/holdem?room=PLAY23";
+    ui.setInviteUrl(url);
+
+    const updatedPath = find("invite-qr-svg")?.querySelector("path")?.getAttribute("d");
+    expect(input("invite-url").value).toBe(url);
+    expect(updatedPath).toMatch(/\S/u);
+    expect(updatedPath).not.toBe(path);
+  });
+
+  it.each(["경기 중", "연결 중", "연결 실패 후"])(
+    "%s에는 복사할 링크만 바꾸고 로비로 돌아오면 새 방의 QR 코드를 표시한다",
+    (phase) => {
+      const { ui, find, input } = mountRoom();
+      ui.showRoom(lobby);
+      const svg = find("invite-qr-svg");
+      const slot = svg?.parentElement;
+      const path = svg?.querySelector("path")?.getAttribute("d");
+      expect(path).toMatch(/\S/u);
+
+      if (phase === "경기 중") {
+        ui.showLiveBar(lobby);
+      } else if (phase === "연결 중") {
+        ui.showSetup({ isConnecting: true });
+      } else {
+        ui.showSetup({ alert: labels.connectFailed });
+      }
+
+      expect(slot?.isConnected).toBe(false);
+      const previous = slot?.firstElementChild;
+      const count = slot?.childElementCount;
+      const inviteUrl = "https://example.com/holdem?room=ROOM99";
+      ui.setInviteUrl(inviteUrl);
+
+      expect(ui.getInviteUrl()).toBe(inviteUrl);
+      expect(slot?.firstElementChild).toBe(previous);
+      expect(slot?.childElementCount).toBe(count);
+      expect(svg?.querySelector("path")?.getAttribute("d")).toBe(path);
+
+      ui.showRoom({ ...lobby, roomCode: "ROOM99", inviteUrl });
+      const updatedPath = find("invite-qr-svg")?.querySelector("path")?.getAttribute("d");
+      expect(input("invite-url").value).toBe(inviteUrl);
+      expect(updatedPath).toMatch(/\S/u);
+      expect(updatedPath).not.toBe(path);
+    },
+  );
+
   it("translates room, live and recovery controls while retaining copy and badge state", () => {
     const { ui, find, button, input } = mountRoom();
     const ko = getHoldemLabels("ko").p2p;
@@ -166,6 +224,8 @@ describe("HoldemRoomUi", () => {
     expect(find("p2p-room")?.querySelector("h2")?.textContent).toBe(ko.roomCode);
     expect(find("room-badge")?.textContent).toBe("호스트 / PLAY23");
     expect(input("invite-url").closest("label")?.textContent).toBe(ko.inviteUrl);
+    expect(find("invite-qr-svg")?.getAttribute("aria-label")).toBe(ko.inviteQrLabel);
+    expect(find("invite-qr")?.querySelector("figcaption")?.textContent).toBe(ko.inviteQrHint);
     expect(button("copy-invite").textContent).toBe(ko.copied);
     expect(button("lobby-copy").textContent).toBe(ko.copied);
     expect(find("p2p-room")?.querySelector(".holdem-p2p-heading")?.textContent).toBe(
@@ -324,6 +384,30 @@ describe("HoldemRoomUi", () => {
     expect(callbacks.onLeaveRoom).toHaveBeenCalledOnce();
   });
 
+  it("경기와 종료 화면으로 전환하면 로비 QR을 비우고 두 화면에 표시하지 않는다", () => {
+    const { ui, find } = mountRoom();
+    ui.showRoom(lobby);
+    const qr = find("invite-qr");
+    expect(qr?.querySelector("svg")).toBeInstanceOf(SVGElement);
+
+    ui.showLiveBar({ roomCode, isHost: true });
+    ui.selectInviteInput();
+    expect(find("invite-qr")).toBeNull();
+    expect(find("invite-qr-svg")).toBeNull();
+    expect(qr?.hasAttribute("hidden")).toBe(true);
+    expect(qr?.querySelector("svg")).toBeNull();
+
+    ui.showRoom(lobby);
+    expect(qr?.hasAttribute("hidden")).toBe(false);
+    expect(qr?.querySelector("svg")).toBeInstanceOf(SVGElement);
+
+    ui.showEnded(labels.hostDisconnected);
+    expect(find("invite-qr")).toBeNull();
+    expect(find("invite-qr-svg")).toBeNull();
+    expect(qr?.hasAttribute("hidden")).toBe(true);
+    expect(qr?.querySelector("svg")).toBeNull();
+  });
+
   it("shows live notices and offers recovery after the match ends", () => {
     const { ui, callbacks, toolbarExtra, stageOverlay, find, button } = mountRoom();
     ui.showRoom(lobby);
@@ -405,6 +489,8 @@ describe("HoldemRoomUi", () => {
 
     ui.clearSessionUi();
     expect(toolbarExtra.childElementCount).toBe(1);
+    expect(find("invite-qr")?.hasAttribute("hidden")).toBe(true);
+    expect(find("invite-qr-svg")).toBeNull();
     expect(button("lobby-copy").textContent).toBe(labels.copyInvite);
     ui.showRoom(lobby);
     expect(button("copy-invite").textContent).toBe(labels.copyInvite);
