@@ -53,6 +53,15 @@ function chipsToCommit(action: PlayerAction, seat: SeatState, legal: LegalAction
  * @throws `RangeError` 액션이나 해당 스트리트의 총 베팅액이 규칙에 어긋나면 동기적으로 던집니다.
  */
 export function applyAction(state: GameState, action: PlayerAction, actorId?: SeatId): GameState {
+  if (
+    typeof action !== "object" ||
+    action === null ||
+    Array.isArray(action) ||
+    !Object.hasOwn(action, "type")
+  ) {
+    throw new RangeError("Expected an action with its own type.");
+  }
+
   if (state.result || state.actingSeatId === null) {
     throw new Error("No action is pending.");
   }
@@ -64,7 +73,17 @@ export function applyAction(state: GameState, action: PlayerAction, actorId?: Se
     throw new Error("Seat is out of turn.");
   }
 
-  const decision = { ...action };
+  const { type } = action;
+  let decision: PlayerAction;
+  if (type === "bet" || type === "raise") {
+    if (!Object.hasOwn(action, "amount")) {
+      throw new RangeError("Expected a bet or raise with its own amount.");
+    }
+    decision = { type, amount: action.amount };
+  } else {
+    decision = { type };
+  }
+
   const chips = chipsToCommit(decision, actor, getLegalActions(state));
   return recordAction(state, actor, decision, chips);
 }

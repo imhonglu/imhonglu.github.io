@@ -519,6 +519,24 @@ describe("mountHoldem", () => {
     ]);
   });
 
+  it("테이블 연결이 실패하면 원래 오류를 전달하고 주입한 사운드의 예약만 취소한다", () => {
+    const container = document.createElement("div");
+    const failure = new Error("Cannot attach table");
+    const append = vi.spyOn(container, "append").mockImplementation((...nodes) => {
+      container.replaceChildren(...nodes);
+      throw failure;
+    });
+    onTestFinished(() => append.mockRestore());
+    const sound = createSoundPlayer();
+    const onEvent = vi.fn<(event: HoldemEvent) => void>();
+
+    expect(() => mountHoldem(container, { sound, onEvent })).toThrow(failure);
+    expect(container.childElementCount).toBe(0);
+    expect(onEvent).not.toHaveBeenCalled();
+    expect(sound.cancelPending).toHaveBeenCalledOnce();
+    expect(sound.dispose).not.toHaveBeenCalled();
+  });
+
   it("removes the table and propagates session initialization errors", () => {
     const container = document.createElement("div");
     const error = new Error("Cannot start match");

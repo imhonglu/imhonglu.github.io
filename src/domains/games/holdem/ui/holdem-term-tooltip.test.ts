@@ -59,6 +59,28 @@ function escapeFrom(target: Element) {
 }
 
 describe("HoldemTermTooltip", () => {
+  it("resize 등록에 실패하면 먼저 등록한 scroll 리스너를 중단하고 툴팁을 제거한다", () => {
+    const root = document.createElement("div");
+    const failure = new Error("Cannot register resize");
+    const addListener = window.addEventListener.bind(window);
+    const listen = vi.spyOn(window, "addEventListener");
+    onTestFinished(() => listen.mockRestore());
+    listen.mockImplementation((type, listener, options) => {
+      if (type === "resize") {
+        throw failure;
+      }
+      addListener(type, listener, options);
+    });
+
+    expect(() => {
+      new HoldemTermTooltip({ root, resolve: () => null });
+    }).toThrow(failure);
+
+    const scroll = listen.mock.calls.find(([type]) => type === "scroll")?.[2];
+    expect(scroll).toMatchObject({ signal: { aborted: true } });
+    expect(root.childElementCount).toBe(0);
+  });
+
   it.each(["pinned", "hover"])("%s 상태를 유지하면서 새 언어와 위치를 반영한다", (mode) => {
     let content = pair;
     const { term, tooltip, layer } = setup({

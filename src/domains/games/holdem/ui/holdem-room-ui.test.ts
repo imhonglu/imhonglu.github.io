@@ -26,16 +26,8 @@ const lobby: HoldemRoomLobbyState = {
   status: "",
 };
 
-/** 테이블 없이도 포커스와 텍스트 선택이 작동하도록 방 UI용 슬롯 두 개만 DOM에 추가합니다. */
-function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defaultNickname"> = {}) {
-  const container = document.createElement("div");
-  const toolbarExtra = document.createElement("div");
-  const stageOverlay = document.createElement("div");
-  container.append(toolbarExtra, stageOverlay);
-  document.body.append(container);
-  onTestFinished(() => container.remove());
-
-  const callbacks = {
+function createCallbacks() {
+  return {
     onSwitchMode: vi.fn<HoldemRoomUiCallbacks["onSwitchMode"]>(),
     onCreateRoom: vi.fn<() => void>(),
     onJoinRoom: vi.fn<() => void>(),
@@ -46,6 +38,18 @@ function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defau
     onLeaveRoom: vi.fn<() => void>(),
     onCopyInvite: vi.fn<() => void>(),
   };
+}
+
+/** 테이블 없이도 포커스와 텍스트 선택이 작동하도록 방 UI용 슬롯 두 개만 DOM에 추가합니다. */
+function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defaultNickname"> = {}) {
+  const container = document.createElement("div");
+  const toolbarExtra = document.createElement("div");
+  const stageOverlay = document.createElement("div");
+  container.append(toolbarExtra, stageOverlay);
+  document.body.append(container);
+  onTestFinished(() => container.remove());
+
+  const callbacks = createCallbacks();
   const ui = new HoldemRoomUi({ toolbarExtra, stageOverlay }, { labels, callbacks, ...options });
   onTestFinished(() => ui.dispose());
 
@@ -73,6 +77,32 @@ function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defau
 }
 
 describe("HoldemRoomUi", () => {
+  it("오버레이 초기화에 실패하면 모드 버튼과 리스너를 제거하고 기존 슬롯 내용을 보존한다", () => {
+    const toolbarExtra = document.createElement("div");
+    const stageOverlay = document.createElement("div");
+    const existing = document.createElement("span");
+    toolbarExtra.append(existing);
+    const callbacks = createCallbacks();
+    const failure = new Error("Overlay unavailable");
+    const controls: { mode?: HTMLButtonElement | null } = {};
+    const replace = vi.spyOn(stageOverlay, "replaceChildren").mockImplementation(() => {
+      controls.mode = toolbarExtra.querySelector('[data-testid="holdem-mode-p2p"]');
+      throw failure;
+    });
+    onTestFinished(() => replace.mockRestore());
+
+    expect(() => {
+      new HoldemRoomUi({ toolbarExtra, stageOverlay }, { labels, callbacks });
+    }).toThrow(failure);
+
+    expect(controls.mode).toBeInstanceOf(HTMLButtonElement);
+    expect(toolbarExtra.querySelector('[data-testid="holdem-mode-switch"]')).toBeNull();
+    expect(toolbarExtra.firstElementChild).toBe(existing);
+    expect(stageOverlay.childElementCount).toBe(0);
+    controls.mode?.click();
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+  });
+
   it("기본 닉네임만 미리 채우고 직접 편집하기 전까지 언어에 맞춰 갱신한다", () => {
     const { ui, input, find } = mountRoom({ defaultNickname: "BraveLion482" });
     ui.showSetup();

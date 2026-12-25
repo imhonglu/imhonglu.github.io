@@ -18,6 +18,63 @@ function expectChipsConserved(state: GameState, startingTotal: number) {
 }
 
 describe("createMatch", () => {
+  it("rejects a sparse seat array even when its prototype supplies the missing seat", () => {
+    const seats = [player("A")];
+    seats.length = 2;
+    Object.setPrototypeOf(seats, [player("A"), player("B")]);
+
+    expect(() => createMatch(seats)).toThrow(RangeError);
+  });
+
+  it.for(["id", "name", "kind"])("rejects an inherited seat %s without reading it", (key) => {
+    const seat = player("A");
+    Reflect.deleteProperty(seat, key);
+    let reads = 0;
+    Object.setPrototypeOf(seat, {
+      get [key]() {
+        reads++;
+        return key === "kind" ? "human" : "A";
+      },
+    });
+
+    expect(() => createMatch([seat, player("B")])).toThrow(RangeError);
+    expect(reads).toBe(0);
+  });
+
+  it.each([
+    { key: "id", value: 1 },
+    { key: "name", value: null },
+    { key: "kind", value: "admin" },
+  ])("rejects an invalid seat $key", ({ key, value }) => {
+    const seat = player("A");
+    Reflect.set(seat, key, value);
+
+    expect(() => createMatch([seat, player("B")])).toThrow(RangeError);
+  });
+
+  it("copies each seat field once", () => {
+    const reads = { id: 0, name: 0, kind: 0, stack: 0 };
+    const seat: SeatSetup = {
+      get id() {
+        return ++reads.id === 1 ? "A" : "B";
+      },
+      get name() {
+        return ++reads.name === 1 ? "Alice" : "Bob";
+      },
+      get kind(): SeatSetup["kind"] {
+        return ++reads.kind === 1 ? "bot" : "human";
+      },
+      get stack() {
+        return ++reads.stack === 1 ? 100 : 0;
+      },
+    };
+
+    const match = createMatch([seat, player("B")]);
+
+    expect(match.seats[0]).toMatchObject({ id: "A", name: "Alice", kind: "bot", stack: 90 });
+    expect(reads).toEqual({ id: 1, name: 1, kind: 1, stack: 1 });
+  });
+
   it("rejects invalid seat counts and missing or repeated IDs", () => {
     expect(() => createMatch([player("A")])).toThrow(RangeError);
     expect(() => createMatch(Array.from("ABCDEFG", (id) => player(id)))).toThrow(RangeError);
@@ -44,6 +101,13 @@ describe("createMatch", () => {
       expect(() => createMatch([{ ...player("A"), stack }, player("B")])).toThrow(RangeError);
     },
   );
+
+  it("accepts the largest safe chip total and rejects larger totals", () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    expect(() => createMatch([player("A", max - 100), player("B", 100)])).not.toThrow();
+    expect(() => createMatch([player("A", max), player("B", 1)])).toThrow(RangeError);
+    expect(() => createMatch([player("A", max), player("B", max)])).toThrow(RangeError);
+  });
 
   it("reads each setting once and ignores unknown properties", () => {
     const reads = { startingStack: 0, smallBlind: 0, bigBlind: 0 };

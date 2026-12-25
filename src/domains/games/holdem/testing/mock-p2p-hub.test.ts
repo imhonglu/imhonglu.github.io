@@ -5,6 +5,69 @@ import { MockP2pHub } from "./mock-p2p-hub.ts";
 import type { MockWirePacket } from "./mock-p2p-hub.ts";
 
 describe("MockP2pHub", () => {
+  it("removes only the failed join listener when replay throws", () => {
+    const hub = new MockP2pHub();
+    const host = hub.connect("host");
+    onTestFinished(host.leave);
+    const joined = vi.fn<(peerId: string) => void>();
+    host.onPeerJoin(joined);
+    const guest = hub.connect("guest");
+    onTestFinished(guest.leave);
+    const error = new Error("Replay failed");
+    const failed = vi.fn<(peerId: string) => void>().mockImplementationOnce(() => {
+      throw error;
+    });
+
+    expect(() => host.onPeerJoin(failed)).toThrow(error);
+    guest.onPeerJoin(vi.fn());
+
+    expect(failed).toHaveBeenCalledExactlyOnceWith("guest");
+    expect(joined).toHaveBeenCalledExactlyOnceWith("guest");
+  });
+
+  it("keeps the first subscription when replaying the same handler fails", () => {
+    const hub = new MockP2pHub();
+    const host = hub.connect("host");
+    onTestFinished(host.leave);
+    const guest = hub.connect("guest");
+    onTestFinished(guest.leave);
+    const joined = vi.fn<(peerId: string) => void>();
+    host.onPeerJoin(joined);
+    const failure = new Error("Replay failed");
+    joined.mockImplementationOnce(() => {
+      throw failure;
+    });
+
+    expect(() => host.onPeerJoin(joined)).toThrow(failure);
+    const other = hub.connect("other");
+    onTestFinished(other.leave);
+    other.onPeerJoin(vi.fn());
+    expect(joined.mock.calls).toEqual([["guest"], ["guest"], ["other"]]);
+  });
+
+  it("reports the failed direct payload to its sender", async () => {
+    const hub = new MockP2pHub();
+    const host = hub.connect("host");
+    onTestFinished(host.leave);
+    const guest = hub.connect("guest");
+    onTestFinished(guest.leave);
+    const failure = new Error("Delivery failed");
+    host.onMessage(() => {
+      throw failure;
+    });
+    const failed = vi.fn<(error: P2pTransportError) => void>();
+    guest.onError(failed);
+
+    await guest.sendTo("host", "request");
+    expect(failed).toHaveBeenCalledExactlyOnceWith({
+      code: "send-failed",
+      peerId: "host",
+      payload: "request",
+      message: failure.message,
+      cause: failure,
+    });
+  });
+
   it("rejects a duplicate peer ID synchronously", () => {
     const hub = new MockP2pHub();
     const host = hub.connect("host");

@@ -15,6 +15,7 @@ import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import type { LegalActions, PlayerAction, PublicSeatView, SeatTableView } from "../types/game.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemTableUi, type HoldemTableUiCallbacks } from "./holdem-table-ui.ts";
+import { HoldemTermTooltip } from "./holdem-term-tooltip.ts";
 
 const viewer: PublicSeatView = {
   id: "A",
@@ -808,6 +809,22 @@ describe("HoldemTableUi", () => {
     expect(tooltip.querySelectorAll('[lang="en"]')).toHaveLength(5);
   });
 
+  it("규칙 대화상자에서 Tab을 길게 눌러도 양방향으로 포커스가 순환한다", () => {
+    const { container, button } = mountTable();
+    button("rules-toggle").click();
+    const last = container.querySelector<HTMLElement>('[role="dialog"] [role="tabpanel"]');
+    expect.assert(last);
+    last.focus();
+    expect(document.activeElement).toBe(last);
+
+    expect(press("Tab", { repeat: true })).toBe(true);
+    expect(document.activeElement).toBe(button("rules-close"));
+    expect(press("Tab", { repeat: true, shiftKey: true })).toBe(true);
+    expect(document.activeElement).toBe(last);
+    expect(press("Escape", { repeat: true })).toBe(false);
+    expect(document.activeElement).toBe(last);
+  });
+
   it("opens the rules by button or shortcut and restores focus after each dismissal", () => {
     const { container, button } = mountTable();
     const toggle = button("rules-toggle");
@@ -1217,6 +1234,7 @@ describe("HoldemTableUi", () => {
     expect(onMuteChange.mock.calls).toEqual([[true], [false]]);
     expect(press("c")).toBe(true);
     expect(onAction).toHaveBeenCalledWith({ type: "call" });
+    expect(() => ui.dispose()).toThrow("Audio unavailable");
   });
 
   it("deals only newly revealed board cards across ordinary streets", () => {
@@ -1437,6 +1455,104 @@ describe("HoldemTableUi", () => {
     expect(sound.playShowdown.mock.calls).toEqual([[false, 0]]);
   });
 
+  it("테이블 연결이 실패하면 전역 리스너와 관찰자를 중단하고 자체 사운드 엔진을 해제한다", () => {
+    const container = document.createElement("div");
+    const failure = new Error("Cannot append table");
+    const append = vi.spyOn(container, "append").mockImplementation(() => {
+      throw failure;
+    });
+    onTestFinished(() => append.mockRestore());
+    const listen = vi.spyOn(window, "addEventListener");
+    onTestFinished(() => listen.mockRestore());
+    const observe = vi.spyOn(MutationObserver.prototype, "observe");
+    onTestFinished(() => observe.mockRestore());
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    onTestFinished(() => disconnect.mockRestore());
+    const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
+    onTestFinished(() => dispose.mockRestore());
+
+    expect(() => {
+      new HoldemTableUi(container, {
+        callbacks: {
+          onAction: vi.fn<() => void>(),
+          onNewMatch: vi.fn<() => void>(),
+          onNextHand: vi.fn<() => void>(),
+        },
+      });
+    }).toThrow(failure);
+
+    const resize = listen.mock.calls.find(([type]) => type === "resize")?.[2];
+    expect(resize).toMatchObject({ signal: { aborted: true } });
+    expect(observe).toHaveBeenCalledOnce();
+    expect(disconnect.mock.contexts).toContain(observe.mock.contexts[0]);
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("테이블 연결과 툴팁 정리가 모두 실패해도 루트를 제거하고 오류 순서를 보존한다", () => {
+    const container = document.createElement("div");
+    const connectionError = new Error("Cannot attach table");
+    const tooltipError = new Error("Cannot dispose tooltip");
+    const append = container.append.bind(container);
+    const attach = vi.spyOn(container, "append");
+    onTestFinished(() => attach.mockRestore());
+    attach.mockImplementationOnce((...nodes) => {
+      append(...nodes);
+      throw connectionError;
+    });
+    const disposeTooltip = vi.spyOn(HoldemTermTooltip.prototype, "dispose");
+    onTestFinished(() => disposeTooltip.mockRestore());
+    disposeTooltip.mockImplementationOnce(function (this: HoldemTermTooltip) {
+      disposeTooltip.mockRestore();
+      this.dispose();
+      throw tooltipError;
+    });
+    const disposeSound = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
+    onTestFinished(() => disposeSound.mockRestore());
+
+    let failure: unknown;
+    try {
+      new HoldemTableUi(container, {
+        callbacks: {
+          onAction: vi.fn<() => void>(),
+          onNewMatch: vi.fn<() => void>(),
+          onNextHand: vi.fn<() => void>(),
+        },
+      });
+    } catch (error) {
+      failure = error;
+    }
+
+    expect.assert(failure instanceof AggregateError);
+    expect(failure.errors).toHaveLength(2);
+    expect(failure.errors[0]).toBe(connectionError);
+    expect(failure.errors[1]).toBe(tooltipError);
+    expect(container.childElementCount).toBe(0);
+    expect(disposeSound).toHaveBeenCalledOnce();
+  });
+
+  it("사운드 getter를 한 번만 읽어 처음 받은 재생기를 사용하고 소유권을 유지한다", () => {
+    const borrowed = createSoundPlayer();
+    const readSound = vi
+      .fn<() => HoldemSoundPlayer>(() => createSoundPlayer())
+      .mockReturnValueOnce(borrowed);
+    const ui = new HoldemTableUi(document.createElement("div"), {
+      get sound() {
+        return readSound();
+      },
+      callbacks: {
+        onAction: vi.fn<() => void>(),
+        onNewMatch: vi.fn<() => void>(),
+        onNextHand: vi.fn<() => void>(),
+      },
+    });
+    onTestFinished(() => ui.dispose());
+    ui.dispose();
+
+    expect(readSound).toHaveBeenCalledOnce();
+    expect(borrowed.cancelPending).toHaveBeenCalledOnce();
+    expect(borrowed.dispose).not.toHaveBeenCalled();
+  });
+
   it("cancels pending audio once and releases only the internally created player", () => {
     const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
     onTestFinished(() => dispose.mockRestore());
@@ -1459,15 +1575,47 @@ describe("HoldemTableUi", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("예약 취소와 루트 제거가 실패하면 두 오류를 보존하고 테이블만 분리한다", () => {
+    const sound = createSoundPlayer();
+    const { ui, container } = mountTable(sound);
+    const root = container.firstElementChild;
+    expect.assert(root);
+    const sibling = document.createElement("div");
+    container.append(sibling);
+    const audioError = new Error("Cannot cancel audio");
+    const removeError = new Error("Cannot remove table");
+    sound.cancelPending.mockImplementationOnce(() => {
+      throw audioError;
+    });
+    const remove = vi.spyOn(root, "remove");
+    onTestFinished(() => remove.mockRestore());
+    remove.mockImplementationOnce(() => {
+      throw removeError;
+    });
+
+    let failure: unknown;
+    try {
+      ui.dispose();
+    } catch (error) {
+      failure = error;
+    }
+
+    expect.assert(failure instanceof AggregateError);
+    expect(failure.errors).toEqual([audioError, removeError]);
+    expect(Array.from(container.children)).toEqual([sibling]);
+    expect(sound.dispose).not.toHaveBeenCalled();
+  });
+
   it("finishes removing the table even if its own player fails to close", () => {
     const dispose = vi.spyOn(HoldemSoundEngine.prototype, "dispose");
     onTestFinished(() => dispose.mockRestore());
+    const failure = new Error("Audio cleanup failed");
     dispose.mockImplementationOnce(() => {
-      throw new Error("Audio cleanup failed");
+      throw failure;
     });
     const { ui, container } = mountTable();
     ui.render(opening, betting);
-    ui.dispose();
+    expect(() => ui.dispose()).toThrow(failure);
     expect(dispose).toHaveBeenCalledOnce();
     expect(container.childElementCount).toBe(0);
     expect(press("c")).toBe(false);
@@ -2058,6 +2206,22 @@ describe("HoldemTableUi", () => {
       [{ type: "all-in" }],
       [{ type: "check" }],
     ]);
+  });
+
+  it("같은 차례라도 허용 범위가 바뀌거나 새 핸드를 강제하면 이전 레이즈를 폐기한다", () => {
+    const { ui, button, onAction } = mountTable();
+    ui.render(facingBet, raising);
+    button("quick-max").click();
+    const previous = button("action-bet");
+    const limited = { ...raising, maxBetTo: 500 };
+    ui.render(facingBet, limited);
+    previous.click();
+    expect(onAction).not.toHaveBeenCalled();
+    button("quick-max").click();
+    expect(button("action-bet").textContent).toBe("Raise to 500");
+    ui.render(facingBet, limited, { isNewHandForced: true });
+    button("action-bet").click();
+    expect(onAction).toHaveBeenCalledWith({ type: "raise", amount: 80 });
   });
 
   it("submits the selected opening bet and sizes raises after the call", () => {

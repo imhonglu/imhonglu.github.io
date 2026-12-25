@@ -119,7 +119,7 @@ describe("TrysteroTransport.connect", () => {
     expect(send.mock.calls).toEqual([["private", { target: "guest" }], ["public"]]);
   });
 
-  it("preserves the target and cause of a failed send while keeping the cause local", async () => {
+  it("reports the failed payload and cause only to local error subscribers", async () => {
     const { connect, send, events } = roomFixture();
     const transport = await connect();
     const handler = vi.fn<(error: P2pTransportError) => void>();
@@ -132,6 +132,7 @@ describe("TrysteroTransport.connect", () => {
       code: "send-failed",
       message: "Delivery failed",
       peerId: "guest",
+      payload: "private",
       cause,
     });
     expect(handler.mock.calls[0]?.[0].cause).toBe(cause);
@@ -219,6 +220,72 @@ describe("TrysteroTransport.connect", () => {
     expect(late).toHaveBeenCalledExactlyOnceWith("guest");
   });
 
+  it("removes only the new listener when peer replay throws", async () => {
+    const { connect, joins } = roomFixture();
+    const transport = await connect();
+    const existing = vi.fn<(peerId: string) => void>();
+    transport.onPeerJoin(existing);
+    joins.emit({ peerId: "first" });
+    const failure = new Error("Replay failed");
+    const listener = vi.fn<(peerId: string) => void>().mockImplementationOnce(() => {
+      throw failure;
+    });
+
+    expect(() => transport.onPeerJoin(listener)).toThrow(failure);
+    joins.emit({ peerId: "second" });
+    expect(listener).toHaveBeenCalledExactlyOnceWith("first");
+    expect(existing).toHaveBeenLastCalledWith("second");
+  });
+
+  it("keeps the original subscription when replaying to the same handler fails", async () => {
+    const { connect, joins } = roomFixture();
+    const { onPeerJoin } = await connect();
+    const handler = vi.fn<(peerId: string) => void>();
+    onPeerJoin(handler);
+    joins.emit({ peerId: "first" });
+    const failure = new Error("Replay failed");
+    handler.mockImplementationOnce(() => {
+      throw failure;
+    });
+
+    expect(() => onPeerJoin(handler)).toThrow(failure);
+    joins.emit({ peerId: "second" });
+
+    expect(handler.mock.calls).toEqual([["first"], ["first"], ["second"]]);
+  });
+
+  it("unsubscribes duplicate registrations independently", async () => {
+    const { connect, joins } = roomFixture();
+    const { onPeerJoin } = await connect();
+    const handler = vi.fn<(peerId: string) => void>();
+    const stopFirst = onPeerJoin(handler);
+    const stopSecond = onPeerJoin(handler);
+
+    joins.emit({ peerId: "first" });
+    stopFirst();
+    joins.emit({ peerId: "second" });
+    stopSecond();
+    joins.emit({ peerId: "third" });
+
+    expect(handler.mock.calls).toEqual([["first"], ["first"], ["second"]]);
+  });
+
+  it("notifies departure subscribers even when the observer throws", async () => {
+    const { connect, joins, leaves, options } = roomFixture();
+    options.onEvent = (event) => {
+      if (event.type === "peer-left") {
+        throw new Error("Observer failed");
+      }
+    };
+    const { onPeerLeave } = await connect();
+    const departed = vi.fn<(peerId: string) => void>();
+    onPeerLeave(departed);
+    joins.emit({ peerId: "guest" });
+    leaves.emit({ peerId: "guest" });
+
+    expect(departed).toHaveBeenCalledExactlyOnceWith("guest");
+  });
+
   it("forwards only string messages with the sender until unsubscribed", async () => {
     const { connect, messages } = roomFixture();
     const { onMessage } = await connect();
@@ -231,7 +298,7 @@ describe("TrysteroTransport.connect", () => {
     expect(handler).toHaveBeenCalledExactlyOnceWith("hello", "guest");
   });
 
-  it.each(["ready", "getSelf"])("preserves the %s failure even if cleanup fails", async (step) => {
+  it.each(["ready", "getSelf"])("keeps the %s failure ahead of the leave failure", async (step) => {
     const { room, connect, events } = roomFixture();
     const failure = new Error("Cannot connect");
     if (step === "ready") {
@@ -239,9 +306,17 @@ describe("TrysteroTransport.connect", () => {
     } else {
       room.getSelf.mockRejectedValueOnce(failure);
     }
-    room.leave.mockRejectedValueOnce(new Error("Cannot leave"));
+    const leaveError = new Error("Cannot leave");
+    room.leave.mockRejectedValueOnce(leaveError);
 
-    await expect(connect()).rejects.toBe(failure);
+    const caught = await connect().catch((error: unknown) => error);
+    expect(caught).toBeInstanceOf(AggregateError);
+    if (!(caught instanceof AggregateError)) {
+      throw caught;
+    }
+    expect(caught.errors).toHaveLength(2);
+    expect(caught.errors[0]).toBe(failure);
+    expect(caught.errors[1]).toBe(leaveError);
     expect(room.leave).toHaveBeenCalledTimes(1);
     expect(room.getSelf).toHaveBeenCalledTimes(step === "ready" ? 0 : 1);
     expect(room.makeAction).not.toHaveBeenCalled();
@@ -266,6 +341,23 @@ describe("TrysteroTransport.connect", () => {
     };
 
     await expect(TrysteroTransport.connect("PLAY23", options)).rejects.toBe(failure);
+    expect(room.leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates observer failures during the room's initial peer replay", async () => {
+    const { room, options, connect, joins } = roomFixture();
+    const failure = new Error("Cannot report initial peer");
+    room.onPeerJoin.mockImplementationOnce((handler) => {
+      handler({ peerId: "guest" });
+      return joins.subscribe(handler);
+    });
+    options.onEvent = (event) => {
+      if (event.type === "peer-joined") {
+        throw failure;
+      }
+    };
+
+    await expect(connect()).rejects.toBe(failure);
     expect(room.leave).toHaveBeenCalledTimes(1);
   });
 
@@ -350,6 +442,47 @@ describe("TrysteroTransport.connect", () => {
     expect(errors.listeners.size).toBe(0);
     expect(transport.leave()).toBe(closing);
     expect(room.leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares the same promise when room.leave calls leave synchronously", async () => {
+    const { connect, room, events } = roomFixture();
+    const transport = await connect();
+    let reentered: Promise<void> | undefined;
+    room.leave.mockImplementationOnce(async () => {
+      reentered = transport.leave();
+    });
+
+    const closing = transport.leave();
+    await closing;
+    expect(reentered).toBe(closing);
+    expect(room.leave).toHaveBeenCalledTimes(1);
+    expect(events.filter(({ type }) => type === "session-closed")).toHaveLength(1);
+  });
+
+  it("waits for private and broadcast sends and suppresses late failures", async () => {
+    const { connect, room, send, events } = roomFixture();
+    const transport = await connect();
+    const targeted = Promise.withResolvers<void>();
+    const broadcast = Promise.withResolvers<void>();
+    send.mockReturnValueOnce(targeted.promise).mockReturnValueOnce(broadcast.promise);
+    const first = transport.sendTo("guest", "private");
+    const second = transport.broadcast("public");
+    const closing = transport.leave();
+    try {
+      await transport.sendTo("guest", "late");
+      await transport.broadcast("late");
+      expect(send).toHaveBeenCalledTimes(2);
+      targeted.reject(new Error("Lost peer"));
+      await first;
+      expect(room.leave).not.toHaveBeenCalled();
+      expect(events.map(({ type }) => type)).toEqual(["transport-connected"]);
+    } finally {
+      targeted.resolve();
+      broadcast.resolve();
+      await Promise.all([first, second, closing]);
+    }
+    expect(room.leave).toHaveBeenCalledTimes(1);
+    expect(events.map(({ type }) => type)).toEqual(["transport-connected", "session-closed"]);
   });
 
   it("shares detached leave calls, drops subscriptions and ignores later sends", async () => {

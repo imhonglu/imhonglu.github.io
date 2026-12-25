@@ -9,7 +9,7 @@ export interface MockWirePacket {
 
 interface PeerListeners {
   readonly messages: Set<(payload: string, fromPeerId: string) => void>;
-  readonly joins: Set<(peerId: string) => void>;
+  readonly joins: Set<{ readonly handler: (peerId: string) => void }>;
   readonly leaves: Set<(peerId: string) => void>;
   readonly errors: Set<(error: P2pTransportError) => void>;
 }
@@ -62,15 +62,15 @@ export class MockP2pHub {
       };
     }
 
-    let announced = false;
+    let hasAnnounced = false;
     const announce = () => {
-      if (announced || isConnected() === false) {
+      if (hasAnnounced || isConnected() === false) {
         return;
       }
-      announced = true;
+      hasAnnounced = true;
       for (const other of this.#peers.values()) {
         if (other !== peer) {
-          for (const handler of other.joins) {
+          for (const { handler } of other.joins) {
             handler(selfPeerId);
           }
         }
@@ -81,8 +81,19 @@ export class MockP2pHub {
       roomCode: this.roomCode,
       selfPeerId,
       sendTo: async (peerId, payload) => {
-        if (isConnected()) {
+        if (isConnected() === false) {
+          return;
+        }
+        try {
           this.send(selfPeerId, peerId, payload);
+        } catch (cause) {
+          this.fail(selfPeerId, {
+            code: "send-failed",
+            message: cause instanceof Error ? cause.message : String(cause),
+            peerId,
+            payload,
+            cause,
+          });
         }
       },
       broadcast: async (payload) => {
@@ -98,15 +109,23 @@ export class MockP2pHub {
       },
       onMessage: (handler) => subscribe(peer.messages, handler),
       onPeerJoin: (handler) => {
-        const unsubscribe = subscribe(peer.joins, handler);
-        if (isConnected()) {
+        const unsubscribe = subscribe(peer.joins, { handler });
+        if (!isConnected()) {
+          return unsubscribe;
+        }
+
+        try {
           for (const peerId of this.#peers.keys()) {
             if (peerId !== selfPeerId) {
               handler(peerId);
             }
           }
           announce();
+        } catch (error) {
+          unsubscribe();
+          throw error;
         }
+
         return unsubscribe;
       },
       onPeerLeave: (handler) => subscribe(peer.leaves, handler),
@@ -178,7 +197,13 @@ export class MockP2pHub {
   }
 
   /** 방에 참여 중인 피어를 변경하지 않고 로컬 오류를 주입합니다. */
-  fail(peerId: string, error: P2pTransportError = { code: "offline", message: "Offline" }): void {
+  fail(
+    peerId: string,
+    error: P2pTransportError & { readonly payload?: string } = {
+      code: "offline",
+      message: "Offline",
+    },
+  ): void {
     for (const handler of this.#peers.get(peerId)?.errors ?? []) {
       handler(error);
     }

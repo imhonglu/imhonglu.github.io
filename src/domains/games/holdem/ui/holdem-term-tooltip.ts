@@ -127,6 +127,8 @@ export class HoldemTermTooltip {
    * @remarks
    * 이 인스턴스가 테이블, 문서, 창의 이벤트 리스너를 관리합니다.
    * 호출자는 테이블을 제거할 때 `dispose()`를 호출해야 합니다.
+   *
+   * @throws 연결에 실패하면 등록한 리스너와 툴팁을 제거한 뒤 원래 오류를 동기적으로 던집니다.
    */
   constructor(options: HoldemTermTooltipOptions) {
     this.#options = options;
@@ -134,8 +136,19 @@ export class HoldemTermTooltip {
     this.#layer.id = `holdem-term-tooltip-${++nextTooltipId}`;
     this.#layer.setAttribute("role", "tooltip");
     this.#layer.hidden = true;
-    root.append(this.#layer);
 
+    try {
+      root.append(this.#layer);
+      this.#listen(root);
+    } catch (error) {
+      this.#lifetime.abort();
+      this.#layer.remove();
+      throw error;
+    }
+  }
+
+  /** 테이블과 문서, 창의 리스너를 하나의 신호로 함께 해제할 수 있게 등록합니다. */
+  #listen(root: HTMLElement) {
     const { signal } = this.#lifetime;
     const capture = { signal, capture: true };
     const clearPointerTarget = () => {
