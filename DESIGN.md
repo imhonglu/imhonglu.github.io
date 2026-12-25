@@ -80,7 +80,7 @@ motion:
 
 # Design System (`DESIGN.md`)
 
-`imhonglu.github.io`의 블로그, 소개, 허브, 인터랙티브 웹 앱(게임·유틸리티) 전체가 공유하는 단일 디자인 기준점입니다. 실제 CSS 토큰 정본은 `src/shell/styles/tokens.css`에 둡니다.
+`imhonglu.github.io`의 블로그, 허브, 인터랙티브 웹 앱(게임·유틸리티) 전체가 공유하는 단일 디자인 기준점입니다. 실제 CSS 토큰 정본은 `src/shell/styles/tokens.css`에 둡니다.
 
 ## 1. Visual Theme & Atmosphere
 
@@ -188,7 +188,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **4px 기본 단위(0.25rem)**: 여백은 `0.25rem`, `0.5rem`, `0.75rem`, `1rem`, `1.5rem`, `2rem`, `3rem` 배수로 맞춥니다.
 - **문서 레이아웃 (`ArticleShell`)**:
   - 본문 최대 폭 `--content-width: 45rem` (한영 혼용 약 65ch), 목차 사이드바 `--aside-width: 16rem`.
-  - 홈·블로그 목록·글 본문·소개·플레이 허브 모두 **좌측 정렬 에디토리얼 축**을 유지합니다(글 제목만 따로 가운데 정렬하지 않음).
+  - 홈·블로그 목록·글 본문·플레이 허브 모두 **좌측 정렬 에디토리얼 축**을 유지합니다(글 제목만 따로 가운데 정렬하지 않음).
 - **앱 레이아웃 (`AppShell`)**:
   - 전용 상단 바의 높이는 `--app-bar-height: 3rem`(48px)입니다. 앱 제목은 상단 바에 페이지의 유일한 `h1`으로 표시합니다.
   - 앱 스테이지의 최소 높이는 `calc(100dvh - var(--app-bar-height))`입니다. 스테이지 안의 앱 콘텐츠는 최대 폭을 `--app-width: 88rem`으로 제한합니다.

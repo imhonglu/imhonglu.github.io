@@ -24,7 +24,6 @@ export const UI = {
 
     "nav.blog": "Blog",
     "nav.play": "Play",
-    "nav.about": "About",
 
     "home.name": "정범구",
     "home.intro":
@@ -69,7 +68,6 @@ export const UI = {
 
     "nav.blog": "Blog",
     "nav.play": "Play",
-    "nav.about": "About",
 
     "home.name": "Jung Beom-Ku",
     "home.intro":
