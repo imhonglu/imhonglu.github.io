@@ -17,6 +17,7 @@ export function recordAction(
   action: PlayerAction,
   chips: number,
 ): GameState {
+  const { type } = action;
   const betTo = actor.streetBet + chips;
   const currentBet = Math.max(state.currentBet, betTo);
   const raiseDelta = betTo - state.currentBet;
@@ -28,7 +29,7 @@ export function recordAction(
         stack: seat.stack - chips,
         streetBet: betTo,
         totalBet: seat.totalBet + chips,
-        hasFolded: action.type === "fold",
+        hasFolded: type === "fold",
         hasActed: true,
         actedAtBet: currentBet,
         isAllIn: chips === seat.stack,
@@ -42,7 +43,7 @@ export function recordAction(
     street: state.street,
     actorId: actor.id,
     actorName: actor.name,
-    action,
+    action: type === "bet" || type === "raise" ? { type, amount: action.amount } : { type },
     chipsDelta: chips,
   };
   // 자기 차례가 아닌 플레이어가 나가도 현재 플레이어의 차례는 그대로 유지합니다.

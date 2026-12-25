@@ -1,9 +1,11 @@
 // cspell:words holdem preflop
+import { setImmediate } from "node:timers/promises";
+
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { PlayerAction } from "../types/game.ts";
-import type { HoldemEvent } from "../types/observability.ts";
+import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { ClientToHostMessage } from "../types/p2p-protocol.ts";
 import { GuestMatchSession } from "./guest-match-session.ts";
 import { HostMatchSession } from "./host-match-session.ts";
@@ -390,6 +392,34 @@ describe("HostMatchSession", () => {
     expect(session.getSnapshot().view?.actingSeatId).toBe("host");
   });
 
+  it("publishes the applied fold without reading the original action twice", () => {
+    const { session, join, received, updates, events } = openRoom();
+    join("a");
+    expect(session.startMatch()).toBe(true);
+    let reads = 0;
+    const action = {
+      get type(): "fold" {
+        if (++reads > 1) {
+          throw new Error("Action read twice");
+        }
+        return "fold";
+      },
+    };
+
+    expect(session.submitAction(action)).toBe(true);
+    expect(reads).toBe(1);
+    const view = {
+      log: [{ actorId: "host", action: { type: "fold" } }],
+      result: { reason: "fold" },
+    };
+    expect(session.getSnapshot().view).toMatchObject(view);
+    expect(updates.at(-1)?.view).toMatchObject(view);
+    expect(received("a").at(-1)).toMatchObject({ type: "table-state", actionSeq: 2, view });
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "action-applied", seatId: "host", actionType: "fold" }),
+    );
+  });
+
   it("preserves the engine error and the pending decision for illegal raises", () => {
     const { session, join, events, send, received, updates } = openRoom();
     join("a");
@@ -678,6 +708,41 @@ describe("HostMatchSession", () => {
     expect(hub.departures).toEqual(["host"]);
   });
 
+  it("ignores a late lobby send failure after peer replay aborts construction", async () => {
+    const hub = new MockP2pHub();
+    const transport = hub.connect("host");
+    onTestFinished(transport.leave);
+    const lobby = Promise.withResolvers<void>();
+    onTestFinished(() => lobby.resolve());
+    const sendTo = vi.fn<P2pTransport["sendTo"]>(() => lobby.promise);
+    const onUpdate = vi.fn<HostSessionOptions["onUpdate"]>();
+    const onEvent = vi.fn<HoldemObserver>();
+    const failure = new Error("Replay failed");
+    const create = () =>
+      new HostMatchSession({
+        transport: {
+          ...transport,
+          sendTo,
+          onPeerJoin: (handler) => {
+            handler("guest");
+            throw failure;
+          },
+        },
+        hostName: "Host",
+        onUpdate,
+        onEvent,
+      });
+
+    expect(create).toThrow(failure);
+    expect(sendTo).toHaveBeenCalledTimes(1);
+    const count = onUpdate.mock.calls.length;
+    lobby.reject(new Error("Lobby failed"));
+    await setImmediate();
+    expect(onUpdate).toHaveBeenCalledTimes(count);
+    expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual(["peer-joined"]);
+    expect(hub.departures).toEqual([]);
+  });
+
   it("preserves the initial observer error ahead of subscription rollback errors", () => {
     const hub = new MockP2pHub();
     const transport = hub.connect("host");
@@ -752,6 +817,46 @@ describe("HostMatchSession", () => {
     ]);
     expect(session.close()).toBe(closing);
     expect(steps).toEqual(["joins", "messages", "leaves", "errors", "leave", "session-closed"]);
+  });
+
+  it("drains ordinary sends before the final notice and ignores late failures", async () => {
+    const { session, hub, transport, join, events, updates, received } = openRoom();
+    const lobby = Promise.withResolvers<void>();
+    const table = Promise.withResolvers<void>();
+    const sending = vi
+      .spyOn(transport, "sendTo")
+      .mockReturnValueOnce(lobby.promise)
+      .mockImplementationOnce(() => {
+        void session.close();
+        return table.promise;
+      });
+    onTestFinished(() => {
+      sending.mockRestore();
+    });
+    join("a");
+    session.startMatch();
+    const count = updates.length;
+    const closing = session.close();
+    try {
+      expect(session.returnToLobby()).toBe(false);
+      lobby.reject(new Error("Lobby failed"));
+      await setImmediate();
+      expect(sending).toHaveBeenCalledTimes(2);
+      expect(hub.departures).toEqual([]);
+    } finally {
+      lobby.resolve();
+      table.resolve();
+      await closing;
+    }
+    expect(hub.departures).toEqual(["host"]);
+    expect(received("a")).toMatchObject([{ type: "notice", code: "host-closed" }]);
+    expect(session.getSnapshot().error).toBeNull();
+    expect(updates).toHaveLength(count);
+    expect(events.map(({ type }) => type)).toEqual([
+      "peer-joined",
+      "match-started",
+      "session-closed",
+    ]);
   });
 
   it("waits for the remaining guest when one close notice fails", async () => {

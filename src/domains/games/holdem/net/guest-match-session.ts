@@ -1,8 +1,10 @@
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
-import type { HoldemObserver } from "../types/observability.ts";
+import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { ClientToHostMessage, LobbySnapshot, P2pNoticeCode } from "../types/p2p-protocol.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
 import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
+import { readAction } from "./read-action.ts";
+import { readObject, readOwn } from "./read-object.ts";
 import { sanitizeDisplayName } from "./sanitize-display-name.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
 import type { P2pTransport, P2pTransportError } from "./trystero-transport.ts";
@@ -60,6 +62,17 @@ export interface GuestSessionOptions {
   readonly now?: () => number;
 }
 
+/** 전송 원문이 없는 대역과 현재 차례의 액션 전송 실패에만 재시도를 허용합니다. */
+function canRetryAction(error: P2pTransportError, actionSeq: number) {
+  const payload = readOwn(readObject(error), "payload");
+  if (payload === undefined) {
+    return true;
+  }
+
+  const failed = typeof payload === "string" ? parseClientToHostMessage(payload) : null;
+  return failed?.type === "action" && failed.actionSeq === actionSeq;
+}
+
 /** 자신을 호스트로 명시한 로비 정보를 처음 보낸 피어를 호스트로 고정하고 게스트 좌석 하나를 관리합니다. */
 export class GuestMatchSession {
   readonly #transport: P2pTransport;
@@ -69,10 +82,12 @@ export class GuestMatchSession {
   readonly #now: () => number;
   readonly #greetedPeers = new Set<string>();
   readonly #unsubscribes: (() => void)[] = [];
+  readonly #pendingSends = new Set<Promise<unknown>>();
   #snapshot: GuestSessionSnapshot;
+  #lastAcceptedSeq: number | null = null;
   #currentActionSeq: number | null = null;
   #pendingActionSeq: number | null = null;
-  #closing: Promise<void> | undefined;
+  #closePromise: Promise<void> | undefined;
 
   /**
    * 연결 중임을 알리고 기존 피어와 새로 참여하는 피어 중에서 호스트를 찾기 시작합니다.
@@ -103,8 +118,12 @@ export class GuestMatchSession {
     try {
       this.#unsubscribes.push(
         transport.onError((error) => {
-          // Trystero는 전송 실패를 여기서 알리고 순번 없이 `sendTo`의 Promise를 이행합니다.
-          if (error.code === "send-failed" && error.peerId === this.#snapshot.hostPeerId) {
+          if (
+            this.#pendingActionSeq !== null &&
+            error.code === "send-failed" &&
+            error.peerId === this.#snapshot.hostPeerId &&
+            canRetryAction(error, this.#pendingActionSeq)
+          ) {
             this.#pendingActionSeq = null;
           }
           this.#reportError(error);
@@ -130,6 +149,7 @@ export class GuestMatchSession {
         }),
       );
     } catch (error) {
+      this.#closePromise = Promise.resolve();
       const errors = this.#unsubscribe(error);
       if (errors.length > 1) {
         throw new AggregateError(errors, "Failed to initialize guest match session.");
@@ -143,11 +163,11 @@ export class GuestMatchSession {
     return this.#snapshot;
   }
 
-  /** 테이블이 갱신될 때마다 응답을 기다리는 액션을 최대 하나로 제한합니다. */
+  /** 형식이 올바른 액션만 전송하고 같은 순번에서 응답을 기다리는 액션을 하나로 제한합니다. */
   submitAction(action: PlayerAction): boolean {
     const { connectionState, hostPeerId, selfPeerId, view } = this.#snapshot;
     if (
-      this.#closing !== undefined ||
+      this.#closePromise !== undefined ||
       this.#currentActionSeq === null ||
       this.#pendingActionSeq === this.#currentActionSeq ||
       connectionState !== "connected" ||
@@ -159,6 +179,13 @@ export class GuestMatchSession {
       return false;
     }
 
+    let validated: PlayerAction;
+    try {
+      validated = readAction(action);
+    } catch {
+      return false;
+    }
+
     const { handNumber } = view;
     // `sendTo`가 반환되기 전에 동기 응답이 도착해 다음 차례가 열릴 수 있습니다.
     this.#pendingActionSeq = this.#currentActionSeq;
@@ -166,33 +193,50 @@ export class GuestMatchSession {
       type: "action",
       handNumber,
       actionSeq: this.#currentActionSeq,
-      action,
+      action: validated,
     });
-    this.#onEvent?.({
+    this.#emit({
       ...this.#context(),
       type: "action-submitted",
       handNumber,
       seatId: selfPeerId,
-      actionType: action.type,
+      actionType: validated.type,
     });
     return true;
   }
 
   /**
-   * 업데이트 수신을 중단하고 여러 번 호출해도 연결 종료 작업은 한 번만 수행합니다.
+   * 업데이트 수신과 새 전송을 중단하고 진행 중인 전송이 모두 끝나면 연결을 종료합니다.
+   *
+   * @returns 모든 호출자가 공유하는 종료 작업의 Promise입니다.
    *
    * @throws 정리 단계 하나만 실패하면 원래 오류로 Promise를 거부합니다.
    * @throws 여러 단계가 실패하면 모든 오류를 발생 순서대로 담은 `AggregateError`로 Promise를 거부합니다.
    */
   close(): Promise<void> {
+    if (this.#closePromise) {
+      return this.#closePromise;
+    }
+
+    const errors: unknown[] = [];
+    this.#closePromise = Promise.resolve().then(() => this.#finishClose(errors));
     this.#currentActionSeq = null;
     this.#pendingActionSeq = null;
-    this.#closing ??= this.#close();
-    return this.#closing;
+    errors.push(...this.#unsubscribe());
+    return this.#closePromise;
   }
 
   #context(): { scope: "guest"; roomCode: string; timestamp: number } {
     return { scope: "guest", roomCode: this.#snapshot.roomCode, timestamp: this.#now() };
+  }
+
+  /** 진단 관찰자의 예외가 메시지 처리나 전송 실패 보고를 중단하지 않도록 합니다. */
+  #emit(event: HoldemEvent) {
+    try {
+      this.#onEvent?.(event);
+    } catch {
+      // 종료 이벤트의 예외만 정리 오류로 모아 호출자에게 전달합니다.
+    }
   }
 
   #update(changes: Partial<GuestSessionSnapshot>) {
@@ -202,7 +246,7 @@ export class GuestMatchSession {
 
   /** 로비 응답이 동기적으로 와도 인사를 반복하지 않도록 전송 전에 피어를 기록합니다. */
   #greet(peerId: string) {
-    if (this.#greetedPeers.has(peerId) || this.#closing !== undefined) {
+    if (this.#greetedPeers.has(peerId) || this.#closePromise !== undefined) {
       return;
     }
 
@@ -212,9 +256,19 @@ export class GuestMatchSession {
 
   /** 이전 전송의 실패를 뒤늦게 알아도 새 차례의 대기 상태는 해제하지 않습니다. */
   async #send(peerId: string, message: ClientToHostMessage) {
+    if (this.#closePromise) {
+      return;
+    }
+
+    let sending: Promise<void> | undefined;
     try {
-      await this.#transport.sendTo(peerId, serializeP2pMessage(message));
+      sending = this.#transport.sendTo(peerId, serializeP2pMessage(message));
+      this.#pendingSends.add(sending);
+      await sending;
     } catch (cause) {
+      if (this.#closePromise) {
+        return;
+      }
       if (message.type === "action" && this.#pendingActionSeq === message.actionSeq) {
         this.#pendingActionSeq = null;
       }
@@ -224,11 +278,15 @@ export class GuestMatchSession {
         message: cause instanceof Error ? cause.message : String(cause),
         cause,
       });
+    } finally {
+      if (sending) {
+        this.#pendingSends.delete(sending);
+      }
     }
   }
 
   #drop(peerId: string, reason: string) {
-    this.#onEvent?.({ ...this.#context(), type: "message-dropped", peerId, reason });
+    this.#emit({ ...this.#context(), type: "message-dropped", peerId, reason });
   }
 
   /** 정상적인 게스트 메시지를 형식이 잘못된 패킷이나 호스트를 사칭한 갱신 메시지와 구분합니다. */
@@ -266,13 +324,20 @@ export class GuestMatchSession {
           this.#drop(peerId, "Received table state before host discovery.");
           return;
         }
-        const { view, legalActions, statusMessage } = message;
+        const { actionSeq, view, legalActions, statusMessage } = message;
         if (view.viewerSeatId !== null && view.viewerSeatId !== selfPeerId) {
           this.#drop(peerId, "Mismatched viewerSeatId in table state.");
           return;
         }
-        this.#currentActionSeq = message.actionSeq;
-        this.#pendingActionSeq = null;
+        if (actionSeq !== this.#currentActionSeq) {
+          // 로비로 돌아간 뒤에는 직전 차례의 재전송도 이전 경기의 상태입니다.
+          if (this.#lastAcceptedSeq !== null && actionSeq <= this.#lastAcceptedSeq) {
+            return;
+          }
+          this.#lastAcceptedSeq = actionSeq;
+          this.#currentActionSeq = actionSeq;
+          this.#pendingActionSeq = null;
+        }
         this.#update({ view, legalActions, statusMessage, notice: null });
         return;
       }
@@ -301,7 +366,7 @@ export class GuestMatchSession {
         : {}),
     });
     if (hostPeerId === null) {
-      this.#onEvent?.({
+      this.#emit({
         ...this.#context(),
         type: "host-discovered",
         hostPeerId: lobby.hostPeerId,
@@ -317,7 +382,7 @@ export class GuestMatchSession {
       case "room-full":
       case "match-in-progress":
         this.#update({ connectionState: "rejected", notice });
-        this.#onEvent?.({
+        this.#emit({
           ...this.#context(),
           type: "peer-rejected",
           peerId,
@@ -333,7 +398,7 @@ export class GuestMatchSession {
         const { view, selfPeerId } = this.#snapshot;
         this.#pendingActionSeq = null;
         this.#update({ notice });
-        this.#onEvent?.({
+        this.#emit({
           ...this.#context(),
           type: "action-rejected",
           handNumber: view?.handNumber ?? 0,
@@ -352,14 +417,17 @@ export class GuestMatchSession {
       connectionState: "host-disconnected",
       notice: { code: "host-closed", message: reason },
     });
-    this.#onEvent?.({ ...this.#context(), type: "host-disconnected", hostPeerId, reason });
+    this.#emit({ ...this.#context(), type: "host-disconnected", hostPeerId, reason });
   }
 
   /** 오류 원인과 릴레이 설정은 게스트 쪽에만 보관합니다. */
   #reportError(error: P2pTransportError) {
+    if (this.#closePromise) {
+      return;
+    }
     const { code, message, peerId } = error;
     this.#update({ error });
-    this.#onEvent?.({
+    this.#emit({
       ...this.#context(),
       type: "transport-error",
       code,
@@ -381,8 +449,10 @@ export class GuestMatchSession {
     return errors;
   }
 
-  async #close() {
-    const errors = this.#unsubscribe();
+  /** 인사와 액션 전송이 모두 끝난 뒤 연결을 정리합니다. */
+  async #finishClose(errors: unknown[]) {
+    await Promise.allSettled(this.#pendingSends);
+
     try {
       await this.#transport.leave();
     } catch (error) {

@@ -1,5 +1,5 @@
 import { MAX_SEATS } from "../constants/holdem.ts";
-import type { HoldemObserver } from "../types/observability.ts";
+import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import { normalizeRoomCode } from "./normalize-room-code.ts";
 
 /** 시그널링 네트워크에서 이 사이트의 홀덤 방을 식별합니다. */
@@ -10,6 +10,8 @@ export interface P2pTransportError {
   readonly code: string;
   readonly message: string;
   readonly peerId?: string;
+  /** 전송에 실패한 원문으로, 로컬 오류 구독자에게만 전달합니다. */
+  readonly payload?: string;
   readonly turnConfigured?: boolean;
   readonly cause?: unknown;
 }
@@ -106,7 +108,9 @@ export class TrysteroTransport implements P2pTransport {
   readonly #unsubscribes: (() => void)[] = [];
   readonly #onEvent: HoldemObserver | undefined;
   readonly #now: () => number;
-  #leaving: Promise<void> | undefined;
+  readonly #pendingSends = new Set<Promise<unknown>>();
+  #isConnecting = true;
+  #closePromise: Promise<void> | undefined;
 
   private constructor(
     token: typeof internalToken,
@@ -132,9 +136,9 @@ export class TrysteroTransport implements P2pTransport {
    * 방 코드를 검증한 뒤 입장하고 로컬 피어와 채널이 준비되면 연결 객체를 반환합니다.
    *
    * @throws `RangeError` - 방 코드가 유효하지 않으면 입장 전에 이 오류로 Promise가 거부됩니다.
-   * @throws 연결에 실패하면 정리 후 원래 연결 오류로 Promise가 거부됩니다.
-   * @throws `AggregateError` - 구독 설정과 정리가 모두 실패하면 이 오류로 Promise가 거부됩니다.
-   * 설정 오류가 먼저 오고 정리 오류가 발생 순서대로 이어집니다.
+   * @throws 연결에 실패하고 정리가 성공하면 원래 연결 오류로 Promise가 거부됩니다.
+   * @throws `AggregateError` - 방 준비나 구독 설정에 실패하고 정리도 실패하면 이 오류로 Promise가 거부됩니다.
+   * 초기화 오류가 먼저 오고 정리 오류가 발생 순서대로 이어집니다.
    */
   static async connect(
     roomCode: string,
@@ -162,6 +166,7 @@ export class TrysteroTransport implements P2pTransport {
       const self = await room.getSelf();
       transport = new TrysteroTransport(internalToken, room, code, self.peerId, onEvent, now);
       transport.#subscribeRoom();
+      transport.#isConnecting = false;
       return transport;
     } catch (error) {
       try {
@@ -181,8 +186,8 @@ export class TrysteroTransport implements P2pTransport {
       } else {
         try {
           await room?.leave();
-        } catch {
-          // 전송 객체가 방의 소유권을 넘겨받기 전에는 원래 연결 오류를 보존합니다.
+        } catch (leaveError) {
+          throw new AggregateError([error, leaveError], "Failed to initialize Trystero transport.");
         }
       }
       throw error;
@@ -199,11 +204,20 @@ export class TrysteroTransport implements P2pTransport {
   readonly onMessage: P2pTransport["onMessage"] = (handler) =>
     this.#subscribe(this.#messageHandlers, handler);
 
-  /** 이미 연결된 피어를 차례로 알리되 진단 이벤트는 다시 발생시키지 않습니다. */
+  /**
+   * 이미 연결된 피어를 차례로 알리되 진단 이벤트는 다시 발생시키지 않습니다.
+   *
+   * @throws 기존 피어를 알리다가 콜백이 동기 예외를 던지면 이번 구독만 해제하고 원래 예외를 다시 던집니다.
+   */
   readonly onPeerJoin: P2pTransport["onPeerJoin"] = (handler) => {
     const unsubscribe = this.#subscribe(this.#joinHandlers, handler);
-    for (const peerId of this.#peers) {
-      handler(peerId);
+    try {
+      for (const peerId of this.#peers) {
+        handler(peerId);
+      }
+    } catch (error) {
+      unsubscribe();
+      throw error;
     }
     return unsubscribe;
   };
@@ -217,15 +231,14 @@ export class TrysteroTransport implements P2pTransport {
     this.#subscribe(this.#errorHandlers, handler);
 
   /**
-   * 여러 번 호출해도 모든 호출자가 하나의 종료 작업을 공유합니다.
+   * 새 전송을 차단하고 진행 중인 전송이 모두 끝나면 방을 떠납니다.
+   *
+   * @returns 모든 호출자가 공유하는 종료 작업의 Promise입니다.
    *
    * @throws 정리 단계 중 하나만 실패하면 원래 오류로 Promise가 거부됩니다.
    * @throws `AggregateError` - 여러 단계가 실패하면 모든 오류를 발생 순서대로 담은 이 오류로 Promise가 거부됩니다.
    */
-  readonly leave = (): Promise<void> => {
-    this.#leaving ??= this.#close();
-    return this.#leaving;
-  };
+  readonly leave = (): Promise<void> => this.#close();
 
   /** 설정 도중에 실패해도 일반 종료 절차로 정리할 수 있도록 구독할 때마다 해제 함수를 즉시 등록합니다. */
   #subscribeRoom() {
@@ -252,33 +265,57 @@ export class TrysteroTransport implements P2pTransport {
     });
   }
 
-  #subscribe<T>(handlers: Set<T>, handler: T) {
-    if (this.#leaving === undefined) {
-      handlers.add(handler);
+  /** 같은 콜백을 여러 번 등록해도 각 구독을 독립적으로 해제합니다. */
+  #subscribe<Args extends unknown[]>(
+    handlers: Set<(...args: Args) => void>,
+    handler: (...args: Args) => void,
+  ) {
+    const entry = (...args: Args) => handler(...args);
+    if (this.#closePromise === undefined) {
+      handlers.add(entry);
     }
     return () => {
-      handlers.delete(handler);
+      handlers.delete(entry);
     };
   }
 
+  /** 방을 떠나기 전까지 기다릴 전송을 기록하고 종료 중에는 실패를 보고하지 않습니다. */
   async #send(payload: string, peerId?: string) {
-    if (this.#leaving) {
+    if (this.#closePromise) {
       return;
     }
 
+    let sending: Promise<void> | undefined;
     try {
-      if (peerId === undefined) {
-        await this.#channel.send(payload);
-      } else {
-        await this.#channel.send(payload, { target: peerId });
-      }
+      sending =
+        peerId === undefined
+          ? this.#channel.send(payload)
+          : this.#channel.send(payload, { target: peerId });
+      this.#pendingSends.add(sending);
+      await sending;
     } catch (error) {
       this.#reportError({
         code: "send-failed",
         message: errorMessage(error),
+        payload,
         ...(peerId === undefined ? {} : { peerId }),
         cause: error,
       });
+    } finally {
+      if (sending) {
+        this.#pendingSends.delete(sending);
+      }
+    }
+  }
+
+  /** 연결에 성공한 뒤에는 진단 관찰자의 예외가 피어 상태나 전송 오류의 전파를 막지 않게 합니다. */
+  #emitEvent(createEvent: () => HoldemEvent) {
+    try {
+      this.#onEvent?.(createEvent());
+    } catch (error) {
+      if (this.#isConnecting) {
+        throw error;
+      }
     }
   }
 
@@ -287,13 +324,13 @@ export class TrysteroTransport implements P2pTransport {
       return;
     }
     this.#peers.add(peerId);
-    this.#onEvent?.({
+    this.#emitEvent(() => ({
       type: "peer-joined",
       scope: "transport",
       timestamp: this.#now(),
       roomCode: this.roomCode,
       peerId,
-    });
+    }));
     for (const handler of this.#joinHandlers) {
       handler(peerId);
     }
@@ -303,22 +340,25 @@ export class TrysteroTransport implements P2pTransport {
     if (this.#peers.delete(peerId) === false) {
       return;
     }
-    this.#onEvent?.({
+    this.#emitEvent(() => ({
       type: "peer-left",
       scope: "transport",
       timestamp: this.#now(),
       roomCode: this.roomCode,
       peerId,
-    });
+    }));
     for (const handler of this.#leaveHandlers) {
       handler(peerId);
     }
   }
 
-  /** 오류 원인과 릴레이 세부 정보는 로컬 오류 구독자에게만 전달합니다. */
+  /** 전송 원문과 오류 원인, 릴레이 세부 정보는 로컬 오류 구독자에게만 전달합니다. */
   #reportError(error: P2pTransportError) {
+    if (this.#closePromise) {
+      return;
+    }
     const { code, message, peerId } = error;
-    this.#onEvent?.({
+    this.#emitEvent(() => ({
       type: "transport-error",
       scope: "transport",
       timestamp: this.#now(),
@@ -326,14 +366,19 @@ export class TrysteroTransport implements P2pTransport {
       code,
       message,
       ...(peerId === undefined ? {} : { peerId }),
-    });
+    }));
     for (const handler of this.#errorHandlers) {
       handler(error);
     }
   }
 
   /** 설정 오류를 연결 종료 중 발생한 오류보다 먼저 기록합니다. */
-  async #close(...errors: unknown[]) {
+  #close(...errors: unknown[]) {
+    if (this.#closePromise) {
+      return this.#closePromise;
+    }
+
+    this.#closePromise = Promise.resolve().then(() => this.#finishClose(errors));
     this.#peers.clear();
     this.#joinHandlers.clear();
     this.#leaveHandlers.clear();
@@ -347,6 +392,12 @@ export class TrysteroTransport implements P2pTransport {
       }
     }
     this.#unsubscribes.length = 0;
+    return this.#closePromise;
+  }
+
+  /** 전송 중 동기적으로 종료가 요청되면 해당 전송의 Promise가 등록된 뒤에 기다립니다. */
+  async #finishClose(errors: unknown[]) {
+    await Promise.allSettled(this.#pendingSends);
 
     try {
       await this.#room.leave();

@@ -144,6 +144,84 @@ async function startHeadsUpMatch() {
 }
 
 describe("HoldemP2pController", () => {
+  it("초대 모드 전환에 실패하면 공유 테이블을 남기고 방의 두 슬롯과 리스너를 정리한다", () => {
+    const container = document.createElement("div");
+    const ui = new HoldemTableUi(container, {
+      callbacks: {
+        onAction: vi.fn<() => void>(),
+        onNextHand: vi.fn<() => void>(),
+        onNewMatch: vi.fn<() => void>(),
+      },
+    });
+    onTestFinished(() => ui.dispose());
+    const failure = new Error("Cannot pause solo match");
+    const controls: { solo?: HTMLButtonElement | null } = {};
+    const onModeChange = vi.fn<HoldemP2pControllerOptions["onModeChange"]>((mode) => {
+      if (mode === "p2p") {
+        controls.solo = ui.getToolbarExtraSlot().querySelector('[data-testid="holdem-mode-solo"]');
+        throw failure;
+      }
+    });
+
+    expect(() => {
+      new HoldemP2pController({
+        ui,
+        labels,
+        initialRoomCode: "PLAY23",
+        onModeChange,
+      });
+    }).toThrow(failure);
+
+    expect(container.contains(ui.getToolbarExtraSlot())).toBe(true);
+    expect(ui.getToolbarExtraSlot().childElementCount).toBe(0);
+    expect(ui.getStageOverlaySlot().childElementCount).toBe(0);
+    expect(controls.solo).toBeInstanceOf(HTMLButtonElement);
+    controls.solo?.click();
+    expect(onModeChange).toHaveBeenCalledOnce();
+  });
+
+  it("경기 중 릴레이 경고를 받아도 호스트가 선택한 최대 금액으로 레이즈한다", async () => {
+    const { hub, host } = await startHeadsUpMatch();
+    const submit = vi.spyOn(host.controller, "submitAction");
+    onTestFinished(() => submit.mockRestore());
+    host.click("quick-max");
+    const slider = host.container.querySelector<HTMLInputElement>(".holdem-slider");
+    expect(slider?.value).toBe("1000");
+
+    hub.fail("host", { code: "relay-failed", message: "Timeout" });
+
+    expect(host.find("p2p-live-banner")?.textContent).toBe(labels.p2p.relayWarning);
+    expect(host.container.querySelector(".holdem-slider")).toBe(slider);
+    expect(slider?.value).toBe("1000");
+    host.click("action-bet");
+    expect(submit).toHaveBeenCalledWith({ type: "raise", amount: 1000 });
+  });
+
+  it("P2P 기본 안내에서 현재 차례인 플레이어만 강조한다", async () => {
+    const { host, guest } = await startHeadsUpMatch();
+    const turn = ".holdem-status--your-turn";
+    expect(host.container.querySelector(turn)?.textContent).toBe(labels.yourTurn);
+    expect(guest.container.querySelector(turn)).toBeNull();
+    host.click("action-call");
+    expect(host.container.querySelector(turn)).toBeNull();
+    expect(guest.container.querySelector(turn)?.textContent).toBe(labels.yourTurn);
+  });
+
+  it("정산 후 게스트가 나가면 승리 연출을 유지하며 좌석에 퇴장을 바로 표시한다", async () => {
+    const { hub, host, guest } = await startHeadsUpMatch();
+    host.click("action-bet");
+    guest.click("action-fold");
+    const state = ".holdem-opponents .holdem-seat-state";
+    const winner = host.container.querySelector(".holdem-seat--winner");
+    expect(winner).not.toBeNull();
+    expect(host.container.querySelector(state)?.textContent).toBe(labels.folded);
+
+    hub.disconnect("guest");
+
+    expect(host.container.querySelector(state)?.textContent).toBe(labels.sittingOut);
+    expect(host.container.querySelector(".holdem-seat--winner")).toBe(winner);
+  });
+
   it("컨트롤러를 생성할 때 기본 닉네임에 게임 난수를 쓰지 않는다", () => {
     let calls = 0;
     mountPeer(new MockP2pHub(), "host", "", { rng: () => (calls++ % 10) / 10 });
@@ -285,6 +363,80 @@ describe("HoldemP2pController", () => {
     expect(peer.connectTransport).toHaveBeenCalledOnce();
   });
 
+  it("오류의 code와 message를 읽지 못해도 진단을 기록하고 설정 버튼을 복구한다", async () => {
+    const guest = mountPeer(new MockP2pHub(), "guest", "?room=PLAY23");
+    const failure = new Error();
+    for (const key of ["code", "message"]) {
+      Object.defineProperty(failure, key, {
+        get() {
+          throw new Error(`Cannot read ${key}`);
+        },
+      });
+    }
+    guest.connectTransport.mockRejectedValueOnce(failure);
+    guest.click("join-room");
+
+    await vi.waitFor(() =>
+      expect(guest.diagnostics.getRecent()).toMatchObject([
+        { type: "ui-notice", code: "connect-failed", message: "Unknown error" },
+      ]),
+    );
+    expect(guest.container.querySelector('[role="alert"]')?.textContent).toBe(
+      labels.p2p.connectFailed,
+    );
+    for (const id of ["create-room", "join-room"]) {
+      expect(guest.find(id)?.hasAttribute("disabled")).toBe(false);
+    }
+  });
+
+  it("상속한 연결 오류 코드를 조회하지 않고 원래 진단 메시지를 유지한다", async () => {
+    const guest = mountPeer(new MockP2pHub(), "guest", "?room=PLAY23");
+    const code = vi.fn<() => string>(() => "relay-failed");
+    const failure = new Error("Offline");
+    Object.setPrototypeOf(failure, Object.defineProperty(new Error(), "code", { get: code }));
+    guest.connectTransport.mockRejectedValueOnce(failure);
+    guest.click("join-room");
+
+    await vi.waitFor(() => expect(guest.input("room-code-input").disabled).toBe(false));
+    expect(code).not.toHaveBeenCalled();
+    expect(guest.container.querySelector('[role="alert"]')?.textContent).toBe(
+      labels.p2p.connectFailed,
+    );
+    expect(guest.diagnostics.getRecent()).toMatchObject([
+      { code: "connect-failed", message: "Offline" },
+    ]);
+  });
+
+  it("게스트 세션 초기화 실패 뒤 인사 전송이 거부되어도 오류 화면을 유지한다", async () => {
+    const hub = new MockP2pHub();
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    const pending = Promise.withResolvers<void>();
+    guest.connectTransport.mockResolvedValueOnce({
+      ...hub.connect("guest"),
+      onPeerJoin(handler) {
+        handler("host");
+        throw new Error("Subscription failed");
+      },
+      sendTo: () => pending.promise,
+    });
+    try {
+      guest.click("join-room");
+      await vi.waitFor(() =>
+        expect(guest.diagnostics.getRecent().at(-1)).toMatchObject({ code: "connect-failed" }),
+      );
+      expect(hub.departures).toEqual(["guest"]);
+    } finally {
+      pending.reject(new Error("Late send failure"));
+      await expect(pending.promise).rejects.toThrow("Late send failure");
+    }
+
+    expect(guest.diagnostics.getRecent().at(-1)).toMatchObject({ code: "connect-failed" });
+    expect(guest.find("p2p-room")).toBeNull();
+    expect(guest.find("p2p-lobby")?.querySelector('[role="alert"]')?.textContent).toBe(
+      labels.p2p.connectFailed,
+    );
+  });
+
   it("uses the latest URL when a pending connection succeeds and ignores changes after disposal", async () => {
     const host = mountPeer(new MockP2pHub(), "host");
     host.click("mode-p2p");
@@ -408,6 +560,80 @@ describe("HoldemP2pController", () => {
     expect(peer.connectTransport).not.toHaveBeenCalled();
   });
 
+  it("같은 URL의 첫 복사가 뒤늦게 실패해도 두 번째 성공 표시와 포커스를 유지한다", async () => {
+    const host = mountPeer(new MockP2pHub(), "host");
+    await host.enter();
+    const first = Promise.withResolvers<void>();
+    host.copyText.mockReturnValueOnce(first.promise);
+    try {
+      host.click("lobby-copy");
+      host.click("lobby-copy");
+      await vi.waitFor(() => expect(host.find("lobby-copy")?.textContent).toBe(labels.p2p.copied));
+    } finally {
+      first.reject(new Error("Permission denied"));
+      await expect(first.promise).rejects.toThrow("Permission denied");
+    }
+
+    expect(host.copyText.mock.calls).toEqual([[invitation], [invitation]]);
+    expect(host.find("lobby-copy")?.textContent).toBe(labels.p2p.copied);
+    expect(document.activeElement).not.toBe(host.input("invite-url"));
+    expect(host.diagnostics.getRecent().at(-1)).toMatchObject({ code: "clipboard-fallback" });
+  });
+
+  it("같은 링크의 다음 복사가 대기 중이어도 이전 성공 표시는 제때 사라진다", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const host = mountPeer(new MockP2pHub(), "host");
+    await host.enter();
+    host.click("lobby-copy");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.find("lobby-copy")?.textContent).toBe(labels.p2p.copied);
+
+    const second = Promise.withResolvers<void>();
+    host.copyText.mockReturnValueOnce(second.promise);
+    try {
+      host.click("lobby-copy");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(host.find("lobby-copy")?.textContent).toBe(labels.p2p.copyInvite);
+    } finally {
+      second.resolve();
+      await second.promise;
+    }
+    expect(host.find("lobby-copy")?.textContent).toBe(labels.p2p.copied);
+  });
+
+  it("호스트 연결이 끊긴 뒤 완료된 복사는 분리된 버튼과 타이머를 갱신하지 않는다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    await host.enter();
+    await guest.enter();
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const button = guest.find("lobby-copy");
+    guest.click("lobby-copy");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(button?.textContent).toBe(labels.p2p.copied);
+    const pending = Promise.withResolvers<void>();
+    guest.copyText.mockReturnValueOnce(pending.promise);
+    try {
+      guest.click("lobby-copy");
+      hub.disconnect("host");
+      expect(guest.find("p2p-ended")?.textContent).toContain(labels.p2p.hostDisconnected);
+      expect(button?.isConnected).toBe(false);
+    } finally {
+      pending.resolve();
+      await pending.promise;
+    }
+
+    expect(button?.textContent).toBe(labels.p2p.copyInvite);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("초대 URL이 바뀌면 복사 성공 표시를 즉시 지운다", async () => {
     vi.useFakeTimers();
     onTestFinished(() => {
@@ -503,6 +729,42 @@ describe("HoldemP2pController", () => {
     expect(peer.onEvent).toHaveBeenLastCalledWith(peer.diagnostics.getRecent().at(-1));
   });
 
+  it("같은 방에 즉시 재입장하면 이전 전송과 퇴장이 끝난 뒤 연결한다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    await host.enter();
+    const transport = hub.connect("guest");
+    const sending = Promise.withResolvers<void>();
+    const leaving = Promise.withResolvers<void>();
+    const sendTo = vi.fn<P2pTransport["sendTo"]>(() => sending.promise);
+    const leave = vi.fn<P2pTransport["leave"]>(async () => {
+      await leaving.promise;
+      await transport.leave();
+    });
+    guest.connectTransport.mockResolvedValueOnce({ ...transport, sendTo, leave });
+    try {
+      await guest.enter();
+      expect(sendTo).toHaveBeenCalledOnce();
+      guest.click("lobby-leave");
+      guest.click("join-room");
+      expect(guest.connectTransport).toHaveBeenCalledOnce();
+      expect(leave).not.toHaveBeenCalled();
+
+      sending.resolve();
+      await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
+      expect(guest.connectTransport).toHaveBeenCalledOnce();
+    } finally {
+      sending.resolve();
+      leaving.resolve();
+      await Promise.all([sending.promise, leaving.promise]);
+    }
+
+    await vi.waitFor(() => expect(guest.find("lobby-seats")?.children).toHaveLength(2));
+    expect(hub.departures).toEqual(["guest"]);
+    expect(guest.connectTransport.mock.calls.map(([code]) => code)).toEqual(["PLAY23", "PLAY23"]);
+  });
+
   it.each(["mode-solo", "leave-room", "dispose"])(
     "leaves a transport that resolves after %s without creating a session",
     async (cancel) => {
@@ -528,6 +790,52 @@ describe("HoldemP2pController", () => {
       expect(peer.diagnostics.getRecent()).toEqual([]);
     },
   );
+
+  it("실패 알림 관찰자가 예외를 던져도 연결 재시도와 수동 복사, 퇴장을 마친다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    host.onEvent.mockImplementation((event) => {
+      if (event.type === "ui-notice") {
+        throw new Error("Observer failed");
+      }
+    });
+    host.connectTransport.mockRejectedValueOnce(new Error("Offline"));
+    host.click("mode-p2p");
+    host.click("create-room");
+    await vi.waitFor(() =>
+      expect(host.diagnostics.getRecent().at(-1)).toMatchObject({ code: "connect-failed" }),
+    );
+    expect(host.container.querySelector('[role="alert"]')?.textContent).toBe(
+      labels.p2p.connectFailed,
+    );
+    expect(host.input("p2p-nickname").disabled).toBe(false);
+
+    const transport = hub.connect("host");
+    host.connectTransport.mockResolvedValueOnce({
+      ...transport,
+      leave: async () => {
+        await transport.leave();
+        throw new Error("Close failed");
+      },
+    });
+    await host.enter();
+    host.copyText.mockRejectedValueOnce(new Error("Permission denied"));
+    host.click("lobby-copy");
+    await vi.waitFor(() => expect(document.activeElement).toBe(host.input("invite-url")));
+    expect(host.input("invite-url").selectionEnd).toBe(invitation.length);
+
+    host.click("leave-room");
+    await vi.waitFor(() =>
+      expect(host.diagnostics.getRecent().at(-1)).toMatchObject({ code: "close-failed" }),
+    );
+    expect(hub.departures).toEqual(["host"]);
+    expect(host.input("p2p-nickname").disabled).toBe(false);
+    expect(
+      host.onEvent.mock.calls.flatMap(([event]) =>
+        event.type === "ui-notice" ? [event.code] : [],
+      ),
+    ).toEqual(["connect-failed", "clipboard-fallback", "close-failed"]);
+  });
 
   it("reports failed connections and failed cleanup of a cancelled attempt", async () => {
     const hub = new MockP2pHub();

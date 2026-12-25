@@ -96,6 +96,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     mutePreference === true || mutePreference === "1" || mutePreference === "true";
   const diagnostics = options.diagnostics ?? new HoldemDiagnostics();
   const initialRoomCode = parseRoomCodeFromSearch(options.locationSearch ?? window.location.search);
+  let ui: HoldemTableUi | undefined;
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
   let unsubscribeLocale: (() => void) | undefined;
@@ -117,46 +118,6 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       }
     }
   }
-
-  const ui = new HoldemTableUi(container, {
-    locale,
-    initialSeatCount,
-    initialSpeed,
-    isInitiallyMuted,
-    isHintInitiallyEnabled:
-      options.isHintInitiallyEnabled ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.hint),
-    isTrackerInitiallyVisible:
-      options.isTrackerInitiallyVisible ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.tracker),
-    sound: options.sound,
-    callbacks: {
-      onAction: (action) => activeSession()?.submitAction(action),
-      onNextHand: () => activeSession()?.nextHand(),
-      onNewMatch: newSoloMatch,
-      onRematch: () => {
-        if (p2p?.getMode() === "p2p") {
-          p2p.rematch();
-        } else {
-          newSoloMatch();
-        }
-      },
-      onReturnToLobby: () => {
-        if (p2p?.getMode() === "p2p") {
-          p2p.returnToLobby();
-        }
-      },
-      onSeatCountChange: newSoloMatch,
-      onSpeedChange: (speed) => {
-        solo?.setSpeed(speed);
-        p2p?.setSpeed(speed);
-        savePreference(HOLDEM_STORAGE_KEYS.speed, speed);
-      },
-      onMuteChange: (isMuted) => savePreference(HOLDEM_STORAGE_KEYS.muted, isMuted ? "1" : "0"),
-      onHintChange: (isHintEnabled) =>
-        savePreference(HOLDEM_STORAGE_KEYS.hint, isHintEnabled ? "1" : "0"),
-      onTrackerChange: (isTrackerVisible) =>
-        savePreference(HOLDEM_STORAGE_KEYS.tracker, isTrackerVisible ? "1" : "0"),
-    },
-  });
 
   /** 초기화 오류를 맨 앞에 두고 자원을 역순으로 해제하면서 발생한 오류를 뒤에 추가합니다. */
   function disposeResources(...errors: unknown[]) {
@@ -180,7 +141,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     }
 
     try {
-      ui.dispose();
+      ui?.dispose();
     } catch (error) {
       errors.push(error);
     }
@@ -194,6 +155,46 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   }
 
   try {
+    ui = new HoldemTableUi(container, {
+      locale,
+      initialSeatCount,
+      initialSpeed,
+      isInitiallyMuted,
+      isHintInitiallyEnabled:
+        options.isHintInitiallyEnabled ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.hint),
+      isTrackerInitiallyVisible:
+        options.isTrackerInitiallyVisible ?? readEnabledPreference(HOLDEM_STORAGE_KEYS.tracker),
+      sound: options.sound,
+      callbacks: {
+        onAction: (action) => activeSession()?.submitAction(action),
+        onNextHand: () => activeSession()?.nextHand(),
+        onNewMatch: newSoloMatch,
+        onRematch: () => {
+          if (p2p?.getMode() === "p2p") {
+            p2p.rematch();
+          } else {
+            newSoloMatch();
+          }
+        },
+        onReturnToLobby: () => {
+          if (p2p?.getMode() === "p2p") {
+            p2p.returnToLobby();
+          }
+        },
+        onSeatCountChange: newSoloMatch,
+        onSpeedChange: (speed) => {
+          solo?.setSpeed(speed);
+          p2p?.setSpeed(speed);
+          savePreference(HOLDEM_STORAGE_KEYS.speed, speed);
+        },
+        onMuteChange: (isMuted) => savePreference(HOLDEM_STORAGE_KEYS.muted, isMuted ? "1" : "0"),
+        onHintChange: (isHintEnabled) =>
+          savePreference(HOLDEM_STORAGE_KEYS.hint, isHintEnabled ? "1" : "0"),
+        onTrackerChange: (isTrackerVisible) =>
+          savePreference(HOLDEM_STORAGE_KEYS.tracker, isTrackerVisible ? "1" : "0"),
+      },
+    });
+
     solo = new SoloMatchSession({
       initialSeatCount,
       initialSpeed,
@@ -212,7 +213,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         }
         const hasModeChanged = isPaused !== isPausedBeforeUpdate;
         isPausedBeforeUpdate = isPaused;
-        ui.render(view, legalActions, {
+        ui?.render(view, legalActions, {
           isSoloControlsVisible: isPaused === false,
           isNewHandForced,
           isTransitionEnabled: !hasModeChanged,
@@ -239,7 +240,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     unsubscribeLocale = options.subscribeLocale?.((nextLocale) => {
       if (!isDisposed) {
         p2p?.setLocale(nextLocale);
-        ui.setLocale(nextLocale);
+        ui?.setLocale(nextLocale);
       }
     });
   } catch (error) {

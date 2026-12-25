@@ -5,6 +5,89 @@ import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
 
 describe("parseClientToHostMessage", () => {
+  it.each([
+    { key: "type", value: "hello", message: { name: "Alice" } },
+    { key: "name", value: "Alice", message: { type: "hello" } },
+    {
+      key: "handNumber",
+      value: 1,
+      message: { type: "action", actionSeq: 0, action: { type: "call" } },
+    },
+    {
+      key: "actionSeq",
+      value: 0,
+      message: { type: "action", handNumber: 1, action: { type: "call" } },
+    },
+    {
+      key: "action",
+      value: { type: "call" },
+      message: { type: "action", handNumber: 1, actionSeq: 0 },
+    },
+    {
+      key: "type",
+      value: "call",
+      message: { type: "action", handNumber: 1, actionSeq: 0, action: {} },
+    },
+    {
+      key: "amount",
+      value: 40,
+      message: { type: "action", handNumber: 1, actionSeq: 0, action: { type: "raise" } },
+    },
+  ])("상속된 $key($value)를 읽지 않고 거부한다", ({ key, value, message }) => {
+    let reads = 0;
+    expect(Object.hasOwn(Object.prototype, key)).toBe(false);
+    Object.defineProperty(Object.prototype, key, {
+      configurable: true,
+      get() {
+        reads++;
+        return value;
+      },
+    });
+
+    let result: unknown;
+    try {
+      result = parseClientToHostMessage(message);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, key);
+    }
+
+    expect(result).toBeNull();
+    expect(reads).toBe(0);
+  });
+
+  it.for(["type", "name"])("rejects inherited %s without reading it", (key) => {
+    let reads = 0;
+    const prototype = {
+      get [key]() {
+        reads++;
+        return key === "type" ? "hello" : "Alice";
+      },
+    };
+    const message = Object.setPrototypeOf(
+      key === "type" ? { name: "Alice" } : { type: "hello" },
+      prototype,
+    );
+
+    expect(parseClientToHostMessage(message)).toBeNull();
+    expect(reads).toBe(0);
+  });
+
+  it("reads a changing name once and ignores unrelated fields", () => {
+    let reads = 0;
+    const message = {
+      type: "hello",
+      get name() {
+        return ++reads === 1 ? " Alice " : "Bob";
+      },
+      get action() {
+        throw new Error("Unexpected action access");
+      },
+    };
+
+    expect(parseClientToHostMessage(message)).toStrictEqual({ type: "hello", name: "Alice" });
+    expect(reads).toBe(1);
+  });
+
   it("normalizes hello names and requires a string", () => {
     const raw = serializeP2pMessage({ type: "hello", name: " Alice   Smith " });
     expect(parseClientToHostMessage(raw)).toEqual({ type: "hello", name: "Alice Smith" });
