@@ -351,7 +351,7 @@ export class HoldemTableUi {
   #turn = new AbortController();
   #dialogAbort?: AbortController;
   readonly #turnShortcuts = new Map<string, HTMLButtonElement>();
-  readonly #labels: HoldemLabels;
+  #labels: HoldemLabels;
   readonly #callbacks: HoldemTableUiCallbacks;
   readonly #sound: HoldemSoundPlayer;
   readonly #isSoundOwner: boolean;
@@ -360,6 +360,7 @@ export class HoldemTableUi {
   #isTrackerVisible: boolean;
   #lastHint: HandHint | null = null;
   #lastRender: {
+    readonly locale: HoldemLabels["locale"];
     readonly view: SeatTableView;
     readonly legalActions: LegalActions;
     readonly options: HoldemTableRenderOptions;
@@ -395,6 +396,7 @@ export class HoldemTableUi {
   );
   readonly #speedChoices;
   readonly #soundToggle: HTMLButtonElement;
+  readonly #soundLabel = createElement("span", "holdem-sound-label");
   readonly #hintToggle: HTMLButtonElement;
   readonly #trackerToggle: HTMLButtonElement;
   readonly #preferenceShortcuts: ReadonlyMap<string, HTMLButtonElement>;
@@ -423,6 +425,10 @@ export class HoldemTableUi {
   readonly #opponents = createElement(
     "div",
     "holdem-opponents flex flex-wrap justify-center gap-2.5 max-sm:gap-1.5",
+  );
+  readonly #streets = createElement(
+    "div",
+    "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-pill border border-line bg-panel px-1 py-0.5 text-xs leading-none whitespace-nowrap max-sm:gap-2",
   );
   readonly #streetSteps;
   readonly #pot = termButton(
@@ -457,6 +463,11 @@ export class HoldemTableUi {
     "",
     "tracker-slot",
   );
+  readonly #logTitle = createElement("strong", "holdem-log-title block text-sm leading-snug");
+  readonly #shortcuts = createElement(
+    "p",
+    `holdem-shortcuts ${hideInLobby} text-center text-xs/[1.4] text-ink-muted`,
+  );
   readonly #history = createElement(
     "ol",
     "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-y-auto pr-0.5 text-xs/[1.4]",
@@ -485,10 +496,8 @@ export class HoldemTableUi {
     this.#isHintEnabled = options.isHintInitiallyEnabled ?? true;
     this.#isTrackerVisible = options.isTrackerInitiallyVisible ?? true;
     this.#labels = getHoldemLabels(options.locale);
-    const labels = this.#labels;
     const { signal } = this.#lifetime;
 
-    this.#root.lang = labels.locale;
     const unlock = () => this.#trySound(() => this.#sound.unlock());
     this.#root.addEventListener("pointerdown", unlock, { signal, passive: true });
     this.#root.addEventListener("keydown", unlock, { signal, passive: true });
@@ -497,11 +506,10 @@ export class HoldemTableUi {
       `holdem-toolbar ${compactRow} border-b border-line pb-2 max-sm:justify-between`,
     );
     this.#picker.setAttribute("role", "group");
-    this.#picker.setAttribute("aria-label", labels.seatCount);
     this.#choices = seatCounts.map((count) => {
       const choice = button(
         `seat-count-${count}`,
-        labels.seats[count],
+        "",
         () => {
           this.#playClick();
           callbacks.onSeatCountChange?.(count);
@@ -517,7 +525,7 @@ export class HoldemTableUi {
     });
     this.#restart = button(
       "new-match",
-      labels.newMatch,
+      "",
       () => {
         this.#playClick();
         callbacks.onNewMatch();
@@ -526,11 +534,10 @@ export class HoldemTableUi {
       holdemButtons.secondary,
     );
     this.#speedPicker.setAttribute("role", "group");
-    this.#speedPicker.setAttribute("aria-label", labels.speed);
     this.#speedChoices = HOLDEM_SPEEDS.map((speed) => {
       const choice = button(
         `speed-${speed}`,
-        labels.speeds[speed],
+        "",
         () => {
           this.#playClick();
           this.setSpeed(speed);
@@ -566,7 +573,7 @@ export class HoldemTableUi {
     this.setMuted(isInitiallyMuted);
     this.#rulesToggle = button(
       "rules-toggle",
-      `? ${labels.rules.toggle}`,
+      "",
       () => this.#toggleRulesGuide(),
       signal,
       preferenceToggle,
@@ -584,7 +591,7 @@ export class HoldemTableUi {
     );
     this.#hintToggle = button(
       "hint-toggle",
-      labels.hint.hintToggle,
+      "",
       () => {
         this.setHintEnabled(!this.#isHintEnabled);
         callbacks.onHintChange?.(this.#isHintEnabled);
@@ -595,7 +602,7 @@ export class HoldemTableUi {
     this.#hintToggle.setAttribute("aria-pressed", String(this.#isHintEnabled));
     this.#trackerToggle = button(
       "tracker-toggle",
-      labels.hint.trackerToggle,
+      "",
       () => {
         this.setTrackerVisible(!this.#isTrackerVisible);
         callbacks.onTrackerChange?.(this.#isTrackerVisible);
@@ -647,20 +654,14 @@ export class HoldemTableUi {
       "holdem-center grid w-full grid-cols-1 justify-items-center gap-1 self-center",
     );
     const summary = createElement("div", "flex items-center gap-3 max-lg:contents");
-    const streets = createElement(
-      "div",
-      "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-pill border border-line bg-panel px-1 py-0.5 text-xs leading-none whitespace-nowrap max-sm:gap-2",
-    );
-    streets.setAttribute("role", "group");
-    streets.setAttribute("aria-label", labels.streetProgress);
+    this.#streets.setAttribute("role", "group");
     this.#streetSteps = HOLDEM_STREETS.map((street) => {
-      const step = termButton(`street:${street}`, inactiveStreet, labels.streets[street]);
-      step.setAttribute("aria-label", labels.streets[street]);
-      streets.append(step);
+      const step = termButton(`street:${street}`, inactiveStreet);
+      this.#streets.append(step);
 
-      return step;
+      return { street, step };
     });
-    summary.append(streets, this.#pot);
+    summary.append(this.#streets, this.#pot);
     this.#status.setAttribute("role", "status");
     center.append(summary, this.#pots, this.#board, this.#status);
     this.#table.append(this.#opponents, center, this.#player);
@@ -679,22 +680,11 @@ export class HoldemTableUi {
     );
     this.#rail = rail;
     const log = createElement("div", `holdem-log ${panelFrame} bg-elevated p-3 max-sm:p-2.5`);
-    log.append(
-      createElement("strong", "holdem-log-title block text-sm leading-snug", labels.log),
-      this.#history,
-    );
+    log.append(this.#logTitle, this.#history);
     rail.append(this.#trackerSlot, log);
     stage.append(main, rail, this.#overlay);
-    this.#root.append(
-      toolbar,
-      stage,
-      createElement(
-        "p",
-        `holdem-shortcuts ${hideInLobby} text-center text-xs/[1.4] text-ink-muted`,
-        labels.shortcuts,
-      ),
-      this.#dialog,
-    );
+    this.#root.append(toolbar, stage, this.#shortcuts, this.#dialog);
+    this.#applyStaticLabels();
 
     this.#termTooltip = new HoldemTermTooltip({
       root: this.#root,
@@ -707,6 +697,85 @@ export class HoldemTableUi {
     container.append(this.#root);
     this.#syncOverlayVisibility();
     window.addEventListener("keydown", (event) => this.#handleShortcut(event), { signal });
+  }
+
+  /**
+   * 현재 핸드와 베팅 입력을 유지하면서 테이블과 열린 도움말의 언어를 바꿉니다.
+   *
+   * @param overrides - 새 언어로 표시할 대기 안내를 지정합니다. 생략하면 기존 안내를 유지합니다.
+   */
+  setLocale(locale: string, overrides?: Pick<HoldemTableRenderOptions, "waitingMessage">): void {
+    const nextLabels = getHoldemLabels(locale);
+
+    if (
+      this.#lifetime.signal.aborted ||
+      (nextLabels.locale === this.#labels.locale &&
+        (overrides === undefined ||
+          overrides.waitingMessage === this.#lastRender?.options.waitingMessage))
+    ) {
+      return;
+    }
+
+    this.#labels = nextLabels;
+    this.#applyStaticLabels();
+
+    if (this.#dialog.childElementCount > 0) {
+      this.#toggleRulesGuide(true);
+    }
+
+    const amount = this.#controls.querySelector("input")?.value;
+    const focusedControl = Array.from(this.#controls.querySelectorAll("button, input")).findIndex(
+      (control) => control === document.activeElement,
+    );
+
+    this.#renderSnapshot(overrides);
+
+    const slider = this.#controls.querySelector("input");
+
+    if (slider && amount !== undefined) {
+      slider.value = amount;
+      slider.dispatchEvent(new Event("input"));
+    }
+
+    if (focusedControl >= 0) {
+      this.#controls
+        .querySelectorAll<HTMLElement>("button, input")
+        [focusedControl]?.focus({ preventScroll: true });
+    }
+
+    this.#termTooltip.refresh();
+  }
+
+  /** 핸드가 시작되기 전에도 보이는 문구와 접근성 이름을 현재 언어로 맞춥니다. */
+  #applyStaticLabels() {
+    const labels = this.#labels;
+    this.#root.lang = labels.locale;
+    this.#picker.setAttribute("aria-label", labels.seatCount);
+
+    for (const { count, choice } of this.#choices) {
+      choice.textContent = labels.seats[count];
+    }
+
+    this.#restart.textContent = labels.newMatch;
+    this.#speedPicker.setAttribute("aria-label", labels.speed);
+
+    for (const { speed, choice } of this.#speedChoices) {
+      choice.textContent = labels.speeds[speed];
+    }
+
+    this.#applySoundLabel();
+    this.#rulesToggle.textContent = `? ${labels.rules.toggle}`;
+    this.#hintToggle.textContent = labels.hint.hintToggle;
+    this.#trackerToggle.textContent = labels.hint.trackerToggle;
+    this.#streets.setAttribute("aria-label", labels.streetProgress);
+
+    for (const { street, step } of this.#streetSteps) {
+      step.textContent = labels.streets[street];
+      step.setAttribute("aria-label", labels.streets[street]);
+    }
+
+    this.#logTitle.textContent = labels.log;
+    this.#shortcuts.textContent = labels.shortcuts;
   }
 
   /** 컨트롤러에 변경을 알리지 않고 다음 전환부터 적용할 속도를 설정합니다. */
@@ -726,12 +795,14 @@ export class HoldemTableUi {
     }
 
     this.#trySound(() => this.#sound.setMuted(isMuted));
-    const label = isMuted ? this.#labels.soundOff : this.#labels.soundOn;
     this.#soundToggle.setAttribute("aria-pressed", String(!isMuted));
-    this.#soundToggle.replaceChildren(
-      soundIcon(isMuted),
-      createElement("span", "holdem-sound-label", label),
-    );
+    this.#soundToggle.replaceChildren(soundIcon(isMuted), this.#soundLabel);
+    this.#applySoundLabel();
+  }
+
+  #applySoundLabel() {
+    const isMuted = this.#soundToggle.getAttribute("aria-pressed") === "false";
+    this.#soundLabel.textContent = isMuted ? this.#labels.soundOff : this.#labels.soundOn;
   }
 
   /** 핸드 연출을 반복하지 않고 내 카드 강조 표시와 족보 배지를 켜거나 끕니다. */
@@ -742,11 +813,16 @@ export class HoldemTableUi {
 
     this.#isHintEnabled = isHintEnabled;
     this.#hintToggle.setAttribute("aria-pressed", String(isHintEnabled));
+    this.#renderSnapshot();
+  }
 
+  /** 표시 설정이 바뀌면 마지막 핸드를 연출 없이 다시 그립니다. */
+  #renderSnapshot(overrides?: Pick<HoldemTableRenderOptions, "waitingMessage">) {
     if (this.#lastRender) {
       const { view, legalActions, options } = this.#lastRender;
       this.render(view, legalActions, {
         ...options,
+        ...overrides,
         isNewHandForced: false,
         isTransitionEnabled: false,
       });
@@ -827,7 +903,8 @@ export class HoldemTableUi {
       this.cancelPendingAudio();
     }
 
-    this.#lastRender = { view, legalActions, options };
+    const isLocaleRefresh = lastRender !== null && lastRender.locale !== labels.locale;
+    this.#lastRender = { view, legalActions, options, locale: labels.locale };
 
     this.#picker.hidden = isSoloControlsVisible === false;
     this.#restart.hidden = isSoloControlsVisible === false;
@@ -868,6 +945,7 @@ export class HoldemTableUi {
       lastRender?.view === view &&
       lastRender.legalActions === legalActions;
     const canPreserveControls =
+      !isLocaleRefresh &&
       (canPreserveBet || isEquivalentSettledRender) &&
       lastRender !== null &&
       lastRender.view.matchWinnerId === view.matchWinnerId &&
@@ -889,13 +967,16 @@ export class HoldemTableUi {
       );
     }
 
+    // 언어만 바꿀 때는 기존 용어를 닫지 않고 setLocale에서 새 요소에 설명을 연결합니다.
+    if (!isLocaleRefresh) {
+      this.#termTooltip.sync();
+    }
+
     if (activeFocusKey && !this.#root.contains(document.activeElement)) {
       this.#root
         .querySelector<HTMLElement>(`[data-focus-key="${activeFocusKey}"]`)
         ?.focus({ preventScroll: true });
     }
-
-    this.#termTooltip.sync();
 
     if (previous !== null && isTransitionEnabled && !isEquivalentSettledRender) {
       this.#trySound(() => playTransition(this.#sound, transition, profile.cardStaggerMs));
@@ -1096,7 +1177,7 @@ export class HoldemTableUi {
   #renderStreets(street: Street, hasChanged: boolean) {
     const activeIndex = HOLDEM_STREETS.indexOf(street);
 
-    for (const [index, step] of this.#streetSteps.entries()) {
+    for (const [index, { step }] of this.#streetSteps.entries()) {
       if (index === activeIndex) {
         step.className = activeStreet;
         step.dataset.testid = "holdem-street";
@@ -1390,16 +1471,35 @@ export class HoldemTableUi {
       return;
     }
 
+    const selectedIndex = Array.from(this.#dialog.querySelectorAll('[role="tab"]')).findIndex(
+      (tab) => tab.getAttribute("aria-selected") === "true",
+    );
+    const active = document.activeElement;
+    const focusedRole = this.#dialog.contains(active) ? active?.getAttribute("role") : null;
     this.#termTooltip.hide();
+    this.#dialogAbort?.abort();
     this.#dialogAbort = new AbortController();
     const guide = renderRulesGuide(
       this.#labels,
       () => this.#closeRulesGuide(),
       this.#dialogAbort.signal,
     );
+    const tab = guide.querySelectorAll<HTMLButtonElement>('[role="tab"]')[selectedIndex];
+
+    if (selectedIndex > 0) {
+      tab?.click();
+    }
+
     this.#dialog.replaceChildren(guide);
     this.#rulesToggle.setAttribute("aria-expanded", "true");
-    guide.querySelector("button")?.focus();
+
+    if (focusedRole === "tabpanel") {
+      guide.querySelector<HTMLElement>('[role="tabpanel"]')?.focus();
+    } else if (focusedRole === "tab" && tab) {
+      tab.focus();
+    } else {
+      guide.querySelector("button")?.focus();
+    }
   }
 
   /** 규칙 가이드를 닫고 툴바의 규칙 버튼으로 포커스를 돌려줍니다. */
@@ -1512,6 +1612,7 @@ export class HoldemTableUi {
         labels.streets[entry.street],
       );
       street.dataset.term = `street:${entry.street}`;
+      street.dataset.focusKey = `history:${index}`;
       street.dataset.termMode = "hover";
       line.append(
         street,

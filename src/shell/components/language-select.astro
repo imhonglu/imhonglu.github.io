@@ -51,12 +51,24 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
       const isNotFound = document.documentElement.dataset.notFound === "true";
       const alternateLocales = this.dataset.alternateLocales?.split(",");
 
-      window.location.assign(
-        resolveLocaleUrl(new URL(window.location.href), newLocale, {
-          isNotFound,
-          alternateLocales,
-        }),
-      );
+      const url = resolveLocaleUrl(new URL(window.location.href), newLocale, {
+        isNotFound,
+        alternateLocales,
+      });
+      const localeChangeEvent = new CustomEvent("locale-change", {
+        bubbles: true,
+        cancelable: true,
+        detail: { locale: newLocale, url },
+      });
+
+      if (!this.dispatchEvent(localeChangeEvent)) {
+        for (const option of this.#select.options) {
+          option.toggleAttribute("selected", option.value === this.#select.value);
+        }
+        return;
+      }
+
+      window.location.assign(url);
     };
 
     #handlePageShow = (event: PageTransitionEvent) => {

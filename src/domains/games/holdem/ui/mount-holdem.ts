@@ -22,6 +22,13 @@ export interface HoldemMountOptions extends Pick<
 > {
   /** @defaultValue `"en"` */
   readonly locale?: string;
+  /**
+   * 페이지를 새로 고치지 않고 언어 변경 알림을 구독합니다.
+   *
+   * @remarks
+   * `mountHoldem`은 테이블을 정리할 때 이 구독 함수가 반환한 해제 함수를 호출합니다.
+   */
+  readonly subscribeLocale?: (onChange: (locale: string) => void) => () => void;
   /** @defaultValue `2` */
   readonly initialSeatCount?: SoloSeatCount;
   /** 저장한 속도보다 이 값을 우선합니다. 기본 속도는 보통입니다. */
@@ -91,6 +98,8 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   const initialRoomCode = parseRoomCodeFromSearch(options.locationSearch ?? window.location.search);
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
+  let unsubscribeLocale: (() => void) | undefined;
+  let isDisposed = false;
   let isPausedBeforeUpdate = false;
   let hasPendingNewMatch = false;
 
@@ -151,6 +160,13 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
 
   /** 초기화 오류를 맨 앞에 두고 자원을 역순으로 해제하면서 발생한 오류를 뒤에 추가합니다. */
   function disposeResources(...errors: unknown[]) {
+    isDisposed = true;
+    try {
+      unsubscribeLocale?.();
+    } catch (error) {
+      errors.push(error);
+    }
+
     try {
       p2p?.dispose();
     } catch (error) {
@@ -219,17 +235,19 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       copyText: options.copyText,
       generateCode: options.generateCode,
     });
+    unsubscribeLocale = options.subscribeLocale?.((nextLocale) => {
+      if (!isDisposed) {
+        p2p?.setLocale(nextLocale);
+        ui.setLocale(nextLocale);
+      }
+    });
   } catch (error) {
     disposeResources(error);
   }
 
-  let isDisposed = false;
   return () => {
-    if (isDisposed) {
-      return;
+    if (!isDisposed) {
+      disposeResources();
     }
-
-    isDisposed = true;
-    disposeResources();
   };
 }

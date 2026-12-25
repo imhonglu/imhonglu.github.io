@@ -1,26 +1,11 @@
 ---
-import { getHomeWritingItems } from "../domains/blog/utils/get-home-writing-items";
-import { DEFAULT_LOCALE } from "../i18n/consts";
-import HomeIndex from "../shell/layouts/home-index.astro";
-
-const writingItems = await getHomeWritingItems(DEFAULT_LOCALE);
+import LocaleRedirectPage from "../shell/components/locale-redirect-page.astro";
 ---
 
-<script>
-  import { DEFAULT_LOCALE } from "../i18n/consts";
-  import { isValidLocale } from "../i18n/utils/is-valid-locale";
-
-  function getPreferredLocale() {
-    try {
-      const { language } = new Intl.Locale(navigator.language);
-      return isValidLocale(language) ? language : DEFAULT_LOCALE;
-    } catch {
-      return DEFAULT_LOCALE;
-    }
-  }
-
-  window.location.replace(
-    `/${getPreferredLocale()}/${window.location.search}${window.location.hash}`,
-  );
-</script>
-<HomeIndex {writingItems} />
+<LocaleRedirectPage
+  title="imhonglu"
+  noscriptLinks={[
+    { href: "/ko/", label: "한국어", lang: "ko" },
+    { href: "/en/", label: "English" },
+  ]}
+/>

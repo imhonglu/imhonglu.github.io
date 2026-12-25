@@ -1,34 +1,9 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="robots" content="noindex" />
-    <noscript>
-      <meta http-equiv="refresh" content="0; url=/en/holdem/" />
-    </noscript>
-    <link rel="canonical" href={new URL("/en/holdem/", Astro.site)} />
-    <title>Texas Hold'em | imhonglu</title>
-    <script>
-      import { DEFAULT_LOCALE } from "../i18n/consts";
-      import { isValidLocale } from "../i18n/utils/is-valid-locale";
+---
+import LocaleRedirectPage from "../shell/components/locale-redirect-page.astro";
+---
 
-      function getPreferredLocale() {
-        try {
-          const { language } = new Intl.Locale(navigator.language);
-          return isValidLocale(language) ? language : DEFAULT_LOCALE;
-        } catch {
-          return DEFAULT_LOCALE;
-        }
-      }
-
-      window.location.replace(
-        `/${getPreferredLocale()}/holdem/${window.location.search}${window.location.hash}`,
-      );
-    </script>
-  </head>
-  <body>
-    <a href="/en/holdem/" data-astro-reload>
-      Texas Hold'em
-    </a>
-  </body>
-</html>
+<LocaleRedirectPage
+  title="Texas Hold'em | imhonglu"
+  pathSuffix="holdem/"
+  noscriptLinks={[{ href: "/en/holdem/", label: "Texas Hold'em", isReload: true }]}
+/>
