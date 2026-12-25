@@ -6,6 +6,7 @@ import {
   type HoldemRoomLobbyState,
   HoldemRoomUi,
   type HoldemRoomUiCallbacks,
+  type HoldemRoomUiOptions,
 } from "./holdem-room-ui.ts";
 
 const labels = getHoldemLabels("en").p2p;
@@ -26,7 +27,7 @@ const lobby: HoldemRoomLobbyState = {
 };
 
 /** 테이블 없이도 포커스와 텍스트 선택이 작동하도록 방 UI용 슬롯 두 개만 DOM에 추가합니다. */
-function mountRoom(initialRoomCode?: string) {
+function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defaultNickname"> = {}) {
   const container = document.createElement("div");
   const toolbarExtra = document.createElement("div");
   const stageOverlay = document.createElement("div");
@@ -45,10 +46,7 @@ function mountRoom(initialRoomCode?: string) {
     onLeaveRoom: vi.fn<() => void>(),
     onCopyInvite: vi.fn<() => void>(),
   };
-  const ui = new HoldemRoomUi(
-    { toolbarExtra, stageOverlay },
-    { labels, callbacks, initialRoomCode },
-  );
+  const ui = new HoldemRoomUi({ toolbarExtra, stageOverlay }, { labels, callbacks, ...options });
   onTestFinished(() => ui.dispose());
 
   function find(id: string) {
@@ -75,21 +73,39 @@ function mountRoom(initialRoomCode?: string) {
 }
 
 describe("HoldemRoomUi", () => {
-  it("translates setup in place without losing input or closing diagnostics", () => {
-    const { ui, find, button, input, stageOverlay } = mountRoom(roomCode);
+  it("기본 닉네임만 미리 채우고 직접 편집하기 전까지 언어에 맞춰 갱신한다", () => {
+    const { ui, input, find } = mountRoom({ defaultNickname: "BraveLion482" });
+    ui.showSetup();
+    const name = input("p2p-nickname");
+    expect(name.value).toBe("BraveLion482");
+    expect(name.disabled).toBe(false);
+    expect(name.readOnly).toBe(false);
+    expect(input("room-code-input").value).toBe("");
+    expect(find("p2p-diagnostics")).toBeNull();
+
+    ui.setLocale(getHoldemLabels("ko").p2p, "훌륭한사자482");
+    expect(name.value).toBe("훌륭한사자482");
+
+    name.value = "";
+    name.dispatchEvent(new Event("input"));
+    ui.setLocale(labels, "BraveLion482");
+    expect(ui.getNickname()).toBe("");
+  });
+
+  it("translates setup in place without losing input or focus", () => {
+    const { ui, find, button, input, stageOverlay } = mountRoom({ initialRoomCode: roomCode });
     ui.setMode("p2p");
     ui.showSetup();
     const setup = find("p2p-lobby");
     const name = input("p2p-nickname");
     const code = input("room-code-input");
     name.value = " 지민 ";
+    name.dispatchEvent(new Event("input"));
     code.value = " abc1 ";
     code.focus();
-    const details = find("p2p-diagnostics");
-    details?.setAttribute("open", "");
     const ko = { ...getHoldemLabels("ko").p2p, roomCodePlaceholder: "ROOM42" };
 
-    ui.setLocale(ko);
+    ui.setLocale(ko, "훌륭한사자482");
 
     expect(stageOverlay.firstElementChild).toBe(setup);
     expect(find("mode-switch")?.getAttribute("aria-label")).toBe(ko.modeSwitch);
@@ -108,16 +124,12 @@ describe("HoldemRoomUi", () => {
     expect(code.closest("label")?.textContent).toBe(ko.roomCode);
     expect(code.placeholder).toBe(ko.roomCodePlaceholder);
     expect(button("join-room").textContent).toBe(ko.joinRoom);
-    expect(details?.querySelector("summary")?.textContent).toBe(ko.diagnosticsTitle);
-    expect(details?.querySelector("li")?.textContent).toBe(ko.diagnosticsEmpty);
-    expect(details?.hasAttribute("open")).toBe(true);
   });
 
   it("translates room, live and recovery controls while retaining copy and badge state", () => {
     const { ui, find, button, input } = mountRoom();
     const ko = getHoldemLabels("ko").p2p;
     ui.showRoom(lobby);
-    ui.renderDiagnostics(["[host] transport-error"]);
     ui.setCopied(true);
     ui.setLocale(ko);
 
@@ -133,9 +145,7 @@ describe("HoldemRoomUi", () => {
     expect(button("remove-bot").textContent).toBe(ko.removeBot);
     expect(button("start-match").textContent).toBe(ko.startMatch);
     expect(button("lobby-leave").textContent).toBe(ko.leaveRoom);
-    expect(find("p2p-diagnostics")?.querySelector("li")?.textContent).toBe(
-      "[host] transport-error",
-    );
+    expect(find("p2p-diagnostics")).toBeNull();
 
     ui.setCopied(false);
     ui.showLiveBar({ roomCode, isHost: false });
@@ -181,7 +191,7 @@ describe("HoldemRoomUi", () => {
   });
 
   it("prefills an invitation and submits only a non-composing Enter from the code input", () => {
-    const { ui, callbacks, button, input } = mountRoom(roomCode);
+    const { ui, callbacks, button, input } = mountRoom({ initialRoomCode: roomCode });
     ui.showSetup();
     const name = input("p2p-nickname");
     const code = input("room-code-input");
@@ -284,14 +294,13 @@ describe("HoldemRoomUi", () => {
     expect(callbacks.onLeaveRoom).toHaveBeenCalledOnce();
   });
 
-  it("moves diagnostics to the live bar and offers recovery after the match ends", () => {
+  it("shows live notices and offers recovery after the match ends", () => {
     const { ui, callbacks, toolbarExtra, stageOverlay, find, button } = mountRoom();
     ui.showRoom(lobby);
-    const diagnostics = find("p2p-diagnostics");
     ui.showLiveBar({ roomCode, isHost: true, notice: labels.relayWarning });
     expect(ui.isOverlayOpen()).toBe(false);
     expect(stageOverlay.childElementCount).toBe(0);
-    expect(toolbarExtra.contains(diagnostics)).toBe(true);
+    expect(find("p2p-diagnostics")).toBeNull();
     expect(button("return-lobby").hidden).toBe(false);
     button("return-lobby").click();
     expect(callbacks.onReturnToLobby).toHaveBeenCalledOnce();
@@ -311,7 +320,7 @@ describe("HoldemRoomUi", () => {
     ui.showEnded(labels.hostDisconnected, labels.sendWarning);
     expect(ui.isOverlayOpen()).toBe(true);
     expect(stageOverlay.firstElementChild).toBe(find("p2p-ended"));
-    expect(stageOverlay.contains(diagnostics)).toBe(true);
+    expect(find("p2p-diagnostics")).toBeNull();
     expect(stageOverlay.querySelector('[role="status"]')?.textContent).toBe(
       labels.hostDisconnected,
     );
@@ -324,7 +333,7 @@ describe("HoldemRoomUi", () => {
   });
 
   it("keeps the invitation selectable across live updates and restores it to the lobby", () => {
-    const { ui, callbacks, toolbarExtra, stageOverlay, button, input } = mountRoom();
+    const { ui, callbacks, toolbarExtra, stageOverlay, find, button, input } = mountRoom();
     ui.setInviteUrl("https://example.com/holdem?room=OTHER");
     expect(ui.getInviteUrl()).toBe("https://example.com/holdem?room=OTHER");
     ui.showRoom(lobby);
@@ -347,42 +356,14 @@ describe("HoldemRoomUi", () => {
     expect(invite.selectionEnd).toBe(lobby.inviteUrl.length);
     ui.showRoom(lobby);
     expect(stageOverlay.contains(invite)).toBe(true);
-    expect(toolbarExtra.querySelector("details")).toBeNull();
+    expect(find("return-lobby")).toBeNull();
+    expect(find("p2p-live-banner")).toBeNull();
 
     ui.clearSessionUi();
     expect(toolbarExtra.childElementCount).toBe(1);
     expect(button("lobby-copy").textContent).toBe(labels.copyInvite);
     ui.showRoom(lobby);
     expect(button("copy-invite").textContent).toBe(labels.copyInvite);
-  });
-
-  it("keeps the diagnostics disclosure accessible and renders plain text in supplied order", () => {
-    const { ui, find } = mountRoom();
-    ui.showSetup();
-    const details = find("p2p-diagnostics");
-    if (!(details instanceof HTMLDetailsElement)) {
-      throw new Error("Missing room diagnostics");
-    }
-    expect(details.open).toBe(false);
-    const summary = details.querySelector("summary");
-    expect(summary?.textContent).toBe(labels.diagnosticsTitle);
-    for (const token of [
-      "list-none",
-      "[&::-webkit-details-marker]:hidden",
-      "flex",
-      "min-h-[44px]",
-      "items-center",
-    ]) {
-      expect(summary?.classList.contains(token)).toBe(true);
-    }
-    const lines = () => Array.from(details.querySelectorAll("ol > li"), (item) => item.textContent);
-    expect(lines()).toEqual([labels.diagnosticsEmpty]);
-    details.open = true;
-    ui.renderDiagnostics(["[host] transport-error", "<b>connected</b>"]);
-    expect(lines()).toEqual(["[host] transport-error", "<b>connected</b>"]);
-    ui.renderDiagnostics([]);
-    expect(lines()).toEqual([labels.diagnosticsEmpty]);
-    expect(details.open).toBe(true);
   });
 
   it("removes both slots' contents and aborts even detached controls on disposal", () => {

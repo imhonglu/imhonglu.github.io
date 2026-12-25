@@ -26,6 +26,8 @@ export interface HoldemRoomUiCallbacks {
 export interface HoldemRoomUiOptions {
   readonly labels: HoldemP2pLabels;
   readonly callbacks: HoldemRoomUiCallbacks;
+  /** 사용자가 직접 편집할 수 있는 초기 닉네임입니다. 생략하면 비워 둡니다. */
+  readonly defaultNickname?: string;
   readonly initialRoomCode?: string | null;
 }
 
@@ -79,7 +81,7 @@ export class HoldemRoomUi {
   readonly #slots: HoldemRoomUiSlots;
   #labels: HoldemP2pLabels;
   #isCopied = false;
-  #lastDiagnostics: readonly string[] = [];
+  #isNicknameCustomized = false;
   #lastBadge: Pick<HoldemRoomLiveBarState, "roomCode" | "isHost"> | undefined;
   readonly #lifetime = new AbortController();
   readonly #modes = createElement(
@@ -109,20 +111,6 @@ export class HoldemRoomUi {
     "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-sm border-s-3 border-caution bg-caution-surface px-3 py-2 wrap-anywhere text-caution empty:hidden",
     "",
     "p2p-live-banner",
-  );
-  readonly #details = createElement(
-    "details",
-    "holdem-p2p-diagnostics max-w-full rounded-md border border-line-strong bg-panel px-3 py-2 text-sm",
-    "",
-    "p2p-diagnostics",
-  );
-  readonly #summary = createElement(
-    "summary",
-    "holdem-p2p-summary list-none [&::-webkit-details-marker]:hidden flex min-h-[44px] items-center cursor-pointer font-semibold text-ink-muted",
-  );
-  readonly #events = createElement(
-    "ol",
-    "holdem-p2p-events mt-2 grid max-h-32 grid-cols-1 gap-1 overflow-auto font-mono text-xs/[1.4]",
   );
   readonly #setup = createElement("section", roomCard, "", "p2p-lobby");
   readonly #setupTitle = createElement("h2", roomTitle);
@@ -172,7 +160,7 @@ export class HoldemRoomUi {
   /** 솔로 모드에서 모드 전환 버튼을 배치하고 재사용할 방 컨트롤을 준비합니다. */
   constructor(
     slots: HoldemRoomUiSlots,
-    { labels, callbacks, initialRoomCode }: HoldemRoomUiOptions,
+    { labels, callbacks, defaultNickname, initialRoomCode }: HoldemRoomUiOptions,
   ) {
     this.#slots = slots;
     this.#labels = labels;
@@ -192,9 +180,16 @@ export class HoldemRoomUi {
     this.#banner.setAttribute("role", "status");
     this.#alert.setAttribute("role", "alert");
     this.#status.setAttribute("role", "status");
-    this.#details.append(this.#summary, this.#events);
 
     this.#nickname.maxLength = 24;
+    this.#nickname.value = defaultNickname ?? "";
+    this.#nickname.addEventListener(
+      "input",
+      () => {
+        this.#isNicknameCustomized = true;
+      },
+      { signal: this.#lifetime.signal },
+    );
     this.#code.value = initialRoomCode ?? "";
     this.#create = this.#button("create-room", callbacks.onCreateRoom, primaryButton);
     this.#join = this.#button("join-room", callbacks.onJoinRoom);
@@ -251,9 +246,14 @@ export class HoldemRoomUi {
     this.setMode("solo");
   }
 
-  /** 현재 카드와 입력값, 진단 패널의 열림 상태를 유지하며 방 문구를 변경합니다. */
-  setLocale(labels: HoldemP2pLabels): void {
+  /** 방 문구를 바꾸고 사용자가 편집하지 않은 닉네임만 새 기본값으로 갱신합니다. */
+  setLocale(labels: HoldemP2pLabels, defaultNickname?: string): void {
     this.#labels = labels;
+
+    if (!this.#isNicknameCustomized && defaultNickname !== undefined) {
+      this.#nickname.value = defaultNickname;
+    }
+
     this.#applyLabels();
   }
 
@@ -327,7 +327,7 @@ export class HoldemRoomUi {
     const { roomCode, inviteUrl, isHost, seats, selfPeerId } = state;
     const labels = this.#labels;
     this.#showBar(roomCode, isHost);
-    if (this.#details.parentElement !== this.#room || this.#badge.parentElement !== this.#bar) {
+    if (this.#badge.parentElement !== this.#bar || this.#banner.parentElement === this.#bar) {
       this.#bar.replaceChildren(this.#badge, this.#copy, this.#leave);
     }
     if (this.#inviteField.parentElement !== this.#inviteRow) {
@@ -367,16 +367,9 @@ export class HoldemRoomUi {
   showLiveBar({ roomCode, isHost, notice = "" }: HoldemRoomLiveBarState): void {
     this.#showBar(roomCode, isHost);
     this.#return.hidden = !isHost;
-    if (this.#details.parentElement !== this.#bar) {
+    if (this.#banner.parentElement !== this.#bar) {
       this.#slots.stageOverlay.replaceChildren();
-      this.#bar.replaceChildren(
-        this.#badge,
-        this.#copy,
-        this.#return,
-        this.#leave,
-        this.#details,
-        this.#banner,
-      );
+      this.#bar.replaceChildren(this.#badge, this.#copy, this.#return, this.#leave, this.#banner);
     }
     this.showLiveNotice(notice);
   }
@@ -395,15 +388,6 @@ export class HoldemRoomUi {
   /** 방 카드가 테이블을 덮고 있는지 반환합니다. */
   isOverlayOpen(): boolean {
     return this.#slots.stageOverlay.childElementCount > 0;
-  }
-
-  /** 진단 패널을 닫지 않고 공개 이벤트를 전달받은 순서대로 한 줄씩 표시합니다. */
-  renderDiagnostics(lines: readonly string[]): void {
-    this.#lastDiagnostics = lines;
-    const entries = lines.length === 0 ? [this.#labels.diagnosticsEmpty] : lines;
-    this.#events.replaceChildren(
-      ...entries.map((line) => createElement("li", "holdem-p2p-event", line)),
-    );
   }
 
   /** 모드 전환 버튼은 유지하고 세션 컨트롤과 복사 결과 표시를 지웁니다. */
@@ -453,10 +437,6 @@ export class HoldemRoomUi {
     this.#endedTitle.textContent = labels.title;
     this.#backToSetup.textContent = labels.backToSetup;
     this.#backToSolo.textContent = labels.backToSolo;
-    this.#summary.textContent = labels.diagnosticsTitle;
-    if (this.#lastDiagnostics.length === 0) {
-      this.renderDiagnostics(this.#lastDiagnostics);
-    }
     this.#renderBadge();
   }
 
@@ -484,12 +464,12 @@ export class HoldemRoomUi {
     }
   }
 
-  /** 활성 카드가 바뀔 때만 공유 라이브 영역과 진단 패널을 옮깁니다. */
+  /** 활성 카드가 바뀔 때만 상태와 경고를 알리는 영역을 옮깁니다. */
   #showCard(card: HTMLElement, status: string, alert: string) {
     this.#status.textContent = status;
     this.#alert.textContent = alert;
-    if (this.#details.parentElement !== card) {
-      card.append(this.#status, this.#alert, this.#details);
+    if (this.#status.parentElement !== card) {
+      card.append(this.#status, this.#alert);
     }
     const overlay = this.#slots.stageOverlay;
     if (card.parentElement !== overlay) {

@@ -18,7 +18,7 @@ import { HoldemTableUi } from "./holdem-table-ui.ts";
 /** 테이블 설정과 공통 이벤트 보고 방식, 멀티플레이 서비스를 지정합니다. */
 export interface HoldemMountOptions extends Pick<
   HoldemP2pControllerOptions,
-  "getLocationUrl" | "connectTransport" | "copyText" | "generateCode"
+  "getLocationUrl" | "connectTransport" | "copyText" | "generateCode" | "generateNickname"
 > {
   /** @defaultValue `"en"` */
   readonly locale?: string;
@@ -234,6 +234,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       connectTransport: options.connectTransport,
       copyText: options.copyText,
       generateCode: options.generateCode,
+      generateNickname: options.generateNickname,
     });
     unsubscribeLocale = options.subscribeLocale?.((nextLocale) => {
       if (!isDisposed) {
