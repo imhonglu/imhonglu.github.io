@@ -138,7 +138,7 @@ export class HoldemBoard {
   readonly #streetSteps;
   readonly #pot = createTermButton(
     "table:pot",
-    `holdem-pot ${holdemButtons.chipAmount} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} text-h2 leading-tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-h3 motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    `holdem-pot ${holdemButtons.chipAmount} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-xl/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );

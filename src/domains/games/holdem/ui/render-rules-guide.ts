@@ -186,7 +186,7 @@ export function renderRulesGuide(
   );
   const title = createElement(
     "h2",
-    "text-h3 leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep",
+    "text-xl leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep",
     rules.title,
   );
   title.id = "holdem-rules-title";

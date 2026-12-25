@@ -82,13 +82,15 @@ test("keeps heading spacing and limits the divider to h2", async () => {
   const body = await renderBody("# A\n\n## B\n\n### C\n\n#### D\n\n##### E\n\n###### F");
 
   expect(body.querySelector("h1.text-h1.font-bold")).not.toBeNull();
-  expect(body.querySelector("h2.text-h2.mb-4.border-b.border-line")).not.toBeNull();
-  expect(body.querySelector("h3.text-h3.mb-3")).not.toBeNull();
+  expect(body.querySelector("h2.text-2xl.mb-4.border-b.border-line")?.classList).toContain(
+    "leading-[1.28]",
+  );
+  expect(body.querySelector("h3.text-xl.mb-3")?.classList).toContain("leading-[1.32]");
   expect(body.querySelector("h4.text-h4.mb-2")?.classList.contains("tracking-[-0.015em]")).toBe(
     true,
   );
-  expect(body.querySelector("h5.text-h5")).not.toBeNull();
-  expect(body.querySelector("h6.text-h6")).not.toBeNull();
+  expect(body.querySelector("h5.text-base.leading-tight")).not.toBeNull();
+  expect(body.querySelector("h6.text-sm.leading-tight")).not.toBeNull();
   expect(body.querySelector("h3.border-b, h4.border-b")).toBeNull();
 });
 
