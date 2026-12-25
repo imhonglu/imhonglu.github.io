@@ -131,17 +131,17 @@ const seatCounts: readonly (2 | 4 | 6)[] = [2, 4, 6];
 const emptySet: ReadonlySet<string> = new Set();
 
 const compactRow = "flex flex-wrap items-center gap-2 max-sm:gap-1.5";
-const toolbarBadge = "rounded-pill bg-panel px-2 py-[0.35rem]";
-const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-md border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas`;
+const toolbarBadge = "rounded-full bg-panel px-2 py-[0.35rem]";
+const preferenceToggle = `${holdemButtons.base} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas`;
 const termStyle =
   "cursor-help underline decoration-ink-muted/60 decoration-dotted underline-offset-[2px]";
 const termTarget =
   "relative max-sm:after:absolute max-sm:after:-inset-y-2.5 max-sm:after:-inset-x-1 max-sm:after:content-[''] max-sm:min-h-6 max-sm:min-w-9";
-const streetStep = `${termTarget} cursor-help rounded-pill py-1 max-sm:px-1`;
+const streetStep = `${termTarget} cursor-help rounded-sm py-1 max-sm:px-1`;
 const activeStreet = `holdem-street ${streetStep} bg-ink px-2 font-semibold text-canvas motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
 // 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
-const inactiveStreet = `${streetStep} mx-0.5 px-1.5 font-medium underline decoration-dotted underline-offset-[2px] before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)] max-sm:mx-0`;
-const panelFrame = "rounded-lg border border-line-strong";
+const inactiveStreet = `${streetStep} px-2 font-medium underline decoration-dotted underline-offset-[2px] before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)]`;
+const panelFrame = "rounded-2xl border border-line-strong";
 const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
 
@@ -428,7 +428,7 @@ export class HoldemTableUi {
   );
   readonly #streets = createElement(
     "div",
-    "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-pill border border-line bg-panel px-1 py-0.5 text-xs leading-none whitespace-nowrap max-sm:gap-2",
+    "holdem-streets inline-flex flex-nowrap items-center gap-0.5 rounded-lg border border-line bg-panel p-[calc(0.25rem-1px)] text-xs leading-none whitespace-nowrap max-sm:gap-2",
   );
   readonly #streetSteps;
   readonly #pot = termButton(
@@ -447,7 +447,7 @@ export class HoldemTableUi {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-9.5 w-full max-w-92 rounded-lg border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-9.5 w-full max-w-92 rounded-2xl border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
   readonly #player = createElement(
     "div",
@@ -474,7 +474,7 @@ export class HoldemTableUi {
   );
   readonly #overlay = createElement(
     "div",
-    "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-lg bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
+    "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-2xl bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
     "",
     "overlay",
   );
@@ -1042,7 +1042,7 @@ export class HoldemTableUi {
         const name = index === 0 ? labels.mainPot : `${labels.sidePot} ${index}`;
         const share = termButton(
           index === 0 ? "table:main-pot" : "table:side-pot",
-          `holdem-pot-share ${termStyle} ${termTarget} shrink-0 rounded-pill bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted focus-visible:outline-offset-[-2px]`,
+          `holdem-pot-share ${termStyle} ${termTarget} shrink-0 rounded-full bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted focus-visible:outline-offset-[-2px]`,
           `${name} ${amount}`,
         );
         share.dataset.focusKey = `pot-share:${index}`;
@@ -1062,7 +1062,7 @@ export class HoldemTableUi {
         this.#board.append(
           createElement(
             "span",
-            "holdem-empty-card flex aspect-5/7 w-full rounded-sm border border-dashed border-line-strong bg-canvas/40",
+            "holdem-empty-card flex aspect-5/7 w-full rounded-md border border-dashed border-line-strong bg-canvas/40",
           ),
         );
 

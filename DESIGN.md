@@ -14,7 +14,6 @@ colors:
     line-strong: "#b5bac4"
     control: "#737b8c"
     positive: "#1f6f4a"
-    positive-surface: "#eaf6f0"
     caution: "#915612"
     caution-surface: "#f7efe3"
     danger: "#b02130"
@@ -31,7 +30,6 @@ colors:
     line-strong: "#4e535f"
     control: "#7e8695"
     positive: "#5ccc98"
-    positive-surface: "#1f372c"
     caution: "#e8ad54"
     caution-surface: "#3c3020"
     danger: "#eb6b78"
@@ -39,7 +37,6 @@ colors:
     suit-red: "#b81e2d"
 typography:
   sans: '"Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif'
-  mono: 'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace'
   scale:
     xs: "0.75rem"
     sm: "0.875rem"
@@ -63,12 +60,6 @@ layout:
     md: "48rem"
     lg: "64rem"
     xl: "80rem"
-radii:
-  xs: "0.25rem"
-  sm: "0.375rem"
-  md: "0.625rem"
-  lg: "1rem"
-  pill: "9999px"
 motion:
   ease-out: "cubic-bezier(0.22, 1, 0.36, 1)"
   fast: "80ms"
@@ -76,7 +67,7 @@ motion:
   slow: "260ms"
 ---
 
-<!-- cspell:words Consolas Malgun Menlo Noto Segoe -->
+<!-- cspell:words Malgun Noto Segoe -->
 
 # Design System (`DESIGN.md`)
 
@@ -99,7 +90,7 @@ motion:
 
 `tokens.css`의 `:root`에서 색상마다 CSS 변수 하나에 완전한 `hsl()` 값을 지정합니다. `:root[data-theme="dark"]`에서는 같은 변수의 값만 바꿉니다. 커스텀 CSS에서는 `var(--panel)`처럼 색상을 직접 참조합니다.
 
-`@theme static`은 글꼴, 글자 크기, 모서리 반경, 이징 변수를 유틸리티 사용 여부와 관계없이 출력합니다. `@theme inline`은 색상, 그림자, 레이아웃 변수를 유틸리티에 연결합니다.
+`@theme static`은 `--font-sans`, 제목 글자 크기, 이징 변수를 유틸리티 사용 여부와 관계없이 출력합니다. `@theme inline`은 색상, 그림자, 레이아웃 변수를 유틸리티에 연결합니다. 모서리 반경과 고정폭 글꼴은 Tailwind CSS v4 기본 테마를 따릅니다.
 
 - 배경에는 `bg-canvas`, `bg-panel`, `bg-elevated`를 사용합니다.
 - 글자에는 `text-ink`, `text-ink-muted`, `text-ink-subtle`을 사용합니다.
@@ -139,23 +130,25 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 | 색상      | 전경 토큰    | 배경 토큰                           | 용도                         |
 | --------- | ------------ | ----------------------------------- | ---------------------------- |
-| 에메랄드  | `--positive` | `--positive-surface`                | 승리                         |
+| 에메랄드  | `--canvas`   | `--positive`                        | 승리 표시                    |
 | 앰버      | `--caution`  | `--caution-surface`                 | 현재 차례, 딜러, 팟          |
 | 크림슨    | `--danger`   | `--danger-surface`                  | 올인, 경고                   |
 | 크림슨    | `--danger`   | `--canvas`, `--panel`, `--elevated` | 테마 표면의 하트, 다이아몬드 |
 | 수트 레드 | `--suit-red` | 흰색 카드 면(`#ffffff`, `#f4f5f7`)  | 하트, 다이아몬드             |
 
-라이트와 다크에서 세 상태색을 각각 전용 배경과 `--canvas`, `--panel`, `--elevated`에 적용한 실측 대비는 `4.78:1~9.15:1`입니다. 모든 조합이 WCAG 2.1 AA 일반 텍스트 기준(`4.5:1`)을 충족합니다.
+승리 표시에는 `bg-positive text-canvas`를 적용합니다. 승리한 좌석과 카드의 테두리, 획득한 칩 수와 승리 요약의 글자에는 `--positive`를 씁니다.
 
-`--suit-red`는 흰색 카드 면에만 씁니다. 덱 트래커의 아웃 칩이나 수트 밀도처럼 테마 표면에 표시하는 빨간 수트 텍스트에는 `--danger`(`text-danger`)를 씁니다. 다크 모드에서 `--canvas` `5.98:1`, `--panel` `5.40:1`, `--elevated` `4.78:1`로 모든 표면이 WCAG 2.1 AA 일반 텍스트 기준(`4.5:1`)을 충족합니다.
+라이트와 다크에서 세 상태색과 `--canvas`, `--panel`, `--elevated` 사이의 대비는 `4.78:1~9.15:1`입니다. 앰버와 크림슨은 각각의 전용 배경에서도 WCAG 2.1 AA 일반 텍스트 기준(`4.5:1`)을 충족합니다.
+
+`--suit-red`는 흰색 카드 면에만 씁니다. 덱 트래커의 아웃 칩이나 수트 밀도처럼 테마 표면에 표시하는 빨간 수트 텍스트에는 `--danger`(`text-danger`)를 씁니다. 다크 모드에서 빨간 수트의 명도 대비는 `--canvas`에서 `6.00:1`, `--panel`에서 `5.42:1`, `--elevated`에서 `4.78:1`입니다.
 
 ## 3. Typography Rules
 
 한글(네모꼴 밀도)과 영문(가변 선형)이 섞여도 줄 리듬이 깨지지 않도록 `rem` 기반 고정 스케일과 명시적 행간·자간을 사용합니다.
 
 - **글꼴 스택 (외부 폰트 CDN 무의존)**:
-  - `--font-sans`: 로컬 `Pretendard Variable` / `Pretendard`를 최우선으로 두고, OS 기본 한영 조합(`-apple-system`, `Apple SD Gothic Neo`, `Segoe UI`, `Noto Sans KR`, `Malgun Gothic`)으로 자연스럽게 폴백합니다.
-  - `--font-mono`: `ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace`를 코드 블록, 인라인 코드, 방 코드, 진단 로그에 일관 적용합니다.
+  - `--font-sans`는 기기에 설치된 `Pretendard Variable`과 `Pretendard`를 차례로 적용합니다. 두 글꼴을 모두 사용할 수 없으면 운영체제의 기본 글꼴을 사용합니다.
+  - 코드 블록, 인라인 코드, 방 코드, 진단 로그에는 `font-mono`로 Tailwind CSS v4의 기본 고정폭 글꼴 스택을 적용합니다.
 - **타이포그래피 스케일**:
 
 | 역할                  | 토큰          | 크기                             | 굵기      | 행간   | 자간                                 | 비고                                         |
@@ -185,7 +178,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 ## 4. Layout Principles & Spacing Scale
 
-- **4px 기본 단위(0.25rem)**: 여백은 `0.25rem`, `0.5rem`, `0.75rem`, `1rem`, `1.5rem`, `2rem`, `3rem` 배수로 맞춥니다.
+- **여백의 기본 단위**는 `0.25rem`(루트 글꼴 크기 `16px` 기준 `4px`)입니다. 여백은 이 단위의 배수로 맞추되, 버튼 패딩을 다듬거나 테두리 두께를 보정할 때는 더 작은 단위로 조절할 수 있습니다.
 - **문서 레이아웃 (`ArticleShell`)**:
   - 본문 최대 폭 `--content-width: 45rem` (한영 혼용 약 65ch), 목차 사이드바 `--aside-width: 16rem`.
   - 홈·블로그 목록·글 본문·플레이 허브 모두 **좌측 정렬 에디토리얼 축**을 유지합니다(글 제목만 따로 가운데 정렬하지 않음).
@@ -198,17 +191,22 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 - 헤더·푸터·목록·섹션은 `border-line` 색상의 1px 구분선으로 나눕니다.
 - 배경(`--canvas`), 보조 표면(`--panel`), 강조 카드(`--elevated`)의 세 단계로 깊이를 표현합니다.
-- 트럼프 카드에는 `shadow-card`(`--card-shadow`), 모달과 오버레이에는 `shadow-modal`(`--modal-shadow`)을 사용합니다. 표면 위에 떠 있는 요소에만 그림자를 허용합니다.
+- 표면 위에 떠 있는 트럼프 카드에는 `shadow-card`(`--card-shadow`), 모달 패널과 툴팁에는 `shadow-modal`(`--modal-shadow`)을 적용합니다. 모달 뒤의 오버레이에는 반투명 배경과 블러(`backdrop-blur-xs`)를 적용합니다.
 
 ## 6. Shapes & Geometry
 
-과도한 둥근 모서리를 피하고 개발자 도구다운 절제된 곡률을 유지합니다.
+모서리 반경은 Tailwind CSS v4의 기본 곡률 스케일을 따릅니다. 별도의 `--radius-*` 토큰은 선언하지 않습니다. 아래 `rem` 값은 루트 글꼴 크기 `16px`을 기준으로 픽셀로 환산했습니다.
 
-- `--radius-xs` (`4px`): 인라인 `code`, 포커스 링 기본 곡률
-- `--radius-sm` (`6px`): 세그먼트 활성 필, 소형 태그, 콤팩트 카드
-- `--radius-md` (`10px`): 버튼, 입력창, 코드 블록(`pre`), 본문 이미지, 모바일 TOC 토글
-- `--radius-lg` (`16px`): 게임 테이블 매트, 패널, 모달 카드, 히어로 이미지
-- `--radius-pill` (`9999px`): 상태 배지, 원형 딜러/블라인드 마커, 액션 콜아웃
+- `rounded-sm` (`0.25rem`, `4px`)은 인라인 `code`, 키캡, 카드 칩, 기본 포커스 링, 세그먼트 버튼과 단계 표시기의 각 항목에 사용합니다.
+- `rounded-md` (`0.375rem`, `6px`)는 트럼프 카드, 툴팁 배지, 안내 배너, 규칙 탭, 참가자 행에 사용합니다. 인용구는 `rounded-e-md`로 끝 모서리에만 같은 반경을 적용합니다.
+- `rounded-lg` (`0.5rem`, `8px`)는 버튼, 입력창, 코드 블록(`pre`), 본문 이미지, 모바일 TOC 토글, 툴팁, 세그먼트 트랙과 단계 표시기 외곽에 사용합니다.
+- `rounded-2xl` (`1rem`, `16px`)은 게임 테이블 매트, 패널, 좌석, 모달 카드, P2P 카드, 히어로 이미지에 사용합니다.
+- `rounded-full` (`calc(infinity * 1px)`)은 한 줄로 표시하는 상태·용어·분류 배지, 원형 딜러·블라인드 마커, 액션 콜아웃에 사용합니다. 여러 항목을 감싸는 스위치, 트랙, 단계 표시기에는 사용하지 않습니다.
+- **동심 곡률(Concentric Curvature) 원칙**
+  - 트랙과 선택된 항목의 모서리가 같은 중심을 갖도록 `R_outer = R_inner + padding + border`를 따릅니다.
+  - 모드·인원·속도를 선택하는 테두리 없는 세그먼트 트랙에는 `rounded-lg p-1`을, 선택된 항목에는 `rounded-sm`을 적용합니다(`0.5rem = 0.25rem + 0.25rem`).
+  - 테두리가 있는 진행 단계 표시기에는 `rounded-lg border p-[calc(0.25rem-1px)]`를, 선택된 항목에는 `rounded-sm`을 적용합니다. 패딩에서 테두리 두께를 빼면 루트 글꼴 크기가 바뀌어도 `0.5rem = 0.25rem + (0.25rem - 1px) + 1px` 관계가 유지됩니다. 루트 글꼴 크기가 `16px`이면 `8px = 4px + 3px + 1px`, `20px`이면 `10px = 5px + 4px + 1px`입니다.
+  - 대형 패널(`rounded-2xl`) 안의 독립 버튼과 태그는 패널 모서리에 직접 맞닿지 않으므로 각 역할에 맞는 곡률을 유지합니다.
 
 ## 7. Component Stylings
 
@@ -216,9 +214,10 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - `ArticleShell`에서 사용하며 기본 높이는 `--nav-height: 3.5rem`입니다. 하단에 `border-b border-line`으로 구분선을 둡니다.
   - 모바일에서는 테마·언어 전환 컨트롤과 소셜 링크를 숨기고 내비게이션을 오른쪽에 정렬합니다. 헤더는 기본 높이를 최소 높이로 유지하고 내비게이션이 여러 줄이면 함께 늘어납니다.
   - 내비게이션 링크(`HeaderLink`)는 비활성 상태에 `text-ink-muted`, 호버·활성 상태에 `text-ink`를 적용합니다. 글자 굵기는 유지하고 하단에 `2px` 밑줄을 표시합니다.
-- **목록 행 (홈·블로그 목록·플레이 허브)**:
-  - 항목 간 경계는 `border-t border-line`으로 통일합니다.
-  - 호버 시 `hover:text-ink`로 글자를 강조하고 경계와 배경의 명도를 조금 바꿉니다.
+- **목록 행의 구분선과 호버 효과**
+  - 홈에서는 `divide-y divide-line`으로 행을 나누고 호버 시 `hover:bg-panel`로 행의 배경색을 바꿉니다.
+  - 블로그 목록에서는 각 행에 `border-t border-line`을 적용하고 호버 시 `hover:border-line-strong`으로 구분선을 강조합니다.
+  - 게임 허브에서는 각 행에 `border-t border-line`을 적용하고 링크에 마우스를 올리면 `hover:decoration-current`로 밑줄을 글자색에 맞춥니다.
 - **마크다운 본문과 링크**:
   - 링크는 `text-decoration: underline`, `text-decoration-color: var(--line-strong)`, `text-underline-offset: 0.22em`을 기본으로 하고 호버 시 `text-decoration-color: currentColor`로 선명해집니다.
   - 제목 구분선은 `h2` 하단에만 둡니다(`h3`/`h4` 중복 선 금지).
@@ -226,6 +225,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **버튼 위계 (앱·폼 공통)**:
   - **Primary** (`베팅/레이즈`, `다음 핸드`, `방 만들기`, 활성 세그먼트)에 `bg-ink text-canvas`를 적용합니다.
   - **Secondary** (`체크/콜`, `새 매치`, 일반 버튼)에 `border border-control bg-elevated`를 적용합니다.
+  - 솔로 플레이에서 탈락한 뒤 새 매치를 시작할 수 있으면 `다시 플레이하기`를 **Primary**로, `다음 핸드`를 **Secondary**로 표시합니다.
   - **Ghost** (`폴드`, 보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
   - **High-Emphasis Special** (`올인`)에는 크림슨 테두리와 굵은 글자를 적용합니다(`border-danger bg-danger-surface text-danger`).
 - **홀덤 상태 표시**에서 승리는 에메랄드, 현재 차례와 딜러, 팟은 앰버, 올인과 경고는 크림슨으로 강조합니다.
@@ -238,7 +238,8 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 ## 8. Motion, Sound & Game Feel
 
-- **반응 임계치**: 직접 조작(버튼·토글)은 `80ms` 이내 촉감 전환, UI 전환은 `160ms`, 카드·모달 등장은 `260ms` + `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`)을 사용합니다.
+- **전환 시간**은 버튼·토글을 누를 때 `80ms` 이내, 일반 UI 전환에 `160ms`, 카드와 테이블 오버레이가 나타날 때 `260ms`로 설정합니다. 등장 효과에는 `--ease-out`(`cubic-bezier(0.22, 1, 0.36, 1)`)을 사용합니다.
+- **모달 패널**에는 `shadow-modal`을 적용합니다. 반투명 배경과 블러를 적용한 모달 오버레이는 `160ms` 동안 불투명도를 높여 표시합니다.
 - **컬러·배경 동시 전환**: 반전 토글(세그먼트 등)은 반드시 `color`와 `background-color`를 같은 시간으로 전환해 흰 글자 깜박임을 방지합니다.
 - **홀덤 쇼다운**에서는 새로 공개되는 상대의 홀 카드를 좌석별·카드별로 시차를 두고 3D로 뒤집습니다(`rotateY(180deg) -> rotateY(0deg)`). 한 장당 `slow 420ms`, `normal 340ms`, `fast 220ms`가 걸리며, 각 카드를 뒤집기 시작할 때 카드 소리를 냅니다.
   - 올인 시에는 상대의 홀 카드를 모두 뒤집은 뒤 남은 보드 카드를 차례로 펼칩니다. 세 가지 속도 모두 마지막 카드를 다 펼친 뒤에 승리 카드를 들어 올립니다. 이때 결과 요약을 표시하고 정산음을 재생합니다.
@@ -251,11 +252,11 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **반응형 변형**은 Tailwind CSS v4의 기본 브레이크포인트만 사용합니다. 뷰포트 너비에 따라 `max-sm:`(`< 40rem`), `max-md:`(`< 48rem`), `max-lg:`(`< 64rem`), `max-xl:`(`< 80rem`)을 적용합니다.
   - 본문 `45rem`, 좌우 패딩 합계 `2rem`, 양쪽 여백 합계 `32rem`을 더하면 `79rem`입니다. `xl` 기준인 `80rem`에서는 `1rem`의 여유가 있습니다.
   - 뷰포트 너비가 `80rem` 이상이면 오른쪽 여백에 데스크톱 목차를, 그 미만이면 본문 위에 접이식 목차를 표시합니다. 목차 스크립트는 `max-xl:`과 같은 조건인 `matchMedia("(width < 80rem)")`을 사용합니다.
-  - 브라우저 기본 글꼴 크기가 `16px`이면 `1280px` 이상에서 데스크톱 목차를, `1279px` 이하에서 접이식 목차를 표시합니다. 기본 글꼴 크기가 `20px`이면 `1600px` 미만에서 접이식 목차를 표시합니다.
+  - 브라우저 기본 글꼴 크기가 `16px`이면 `1280px` 이상에서 데스크톱 목차를, `1280px` 미만에서 접이식 목차를 표시합니다. 기본 글꼴 크기가 `20px`이면 `1600px` 미만에서 접이식 목차를 표시합니다.
 - **다크 모드**에서는 시맨틱 색상이 자동으로 바뀝니다. `[data-theme="dark"]` 요소와 그 하위 요소에만 적용할 추가 스타일은 `dark:` 변형으로 지정합니다.
-- **터치 타겟**: 모바일 인터랙티브 컨트롤은 최소 `44×44px` 이상을 보장합니다.
+- 모바일 컨트롤의 **터치 영역**은 `44×44px` 이상으로 확보합니다.
   - 모바일 홀덤의 작은 용어 버튼은 화면 배치를 유지하면서 `::after` 가상 요소로 터치 영역을 가로세로 각각 44px 이상으로 넓힙니다.
-- **전역 포커스 링 (WCAG 2.2 Focus Appearance)**: `tokens.css`에 `:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-xs); }`를 전역 선언하고 어떤 컴포넌트도 대체 표시 없이 `outline: none`으로 숨기지 않습니다.
+- **전역 포커스 링 (WCAG 2.2 Focus Appearance)**: `tokens.css`에 `:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--radius-sm); }`를 전역 선언하고 어떤 컴포넌트도 대체 표시 없이 `outline: none`으로 숨기지 않습니다.
   - 뷰포트 경계에서 포커스 링이 잘리지 않도록 헤더 링크에는 `outline-offset: -3px`, 모바일 앱 헤더의 선택 상자 레이블에는 `outline-offset: -2px`를 적용해 링을 안쪽에 그립니다.
 
 ### Do's and Don'ts (에이전트 체크리스트)

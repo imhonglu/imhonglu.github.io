@@ -488,6 +488,24 @@ describe("HoldemTableUi", () => {
     }
   });
 
+  it("keeps seat count and speed buttons concentric with their tracks", () => {
+    const { container } = mountTable();
+
+    for (const selector of [".holdem-seat-count", ".holdem-speed"]) {
+      const track = container.querySelector(selector);
+      expect.assert(track);
+      expect(track.classList).toContain("rounded-lg");
+      expect(track.classList).toContain("p-1");
+      expect(track.classList).not.toContain("border");
+
+      const choices = track.querySelectorAll("button");
+      expect(choices).toHaveLength(3);
+      for (const choice of choices) {
+        expect(choice.classList).toContain("rounded-sm");
+      }
+    }
+  });
+
   it("pulses only the current step through all five streets of a settled hand", () => {
     const { ui, container, button } = mountTable();
     const labels = getHoldemLabels("en");
@@ -497,6 +515,9 @@ describe("HoldemTableUi", () => {
     const group = container.querySelector('.holdem-streets[role="group"]');
     expect.assert(group);
     expect(group.getAttribute("aria-label")).toBe(labels.streetProgress);
+    expect(group.classList).toContain("rounded-lg");
+    expect(group.classList).toContain("border");
+    expect(group.classList).toContain("p-[calc(0.25rem-1px)]");
     const steps = group.querySelectorAll<HTMLButtonElement>('button[type="button"]');
     expect(Array.from(steps, (step) => step.dataset.term)).toEqual([
       "street:preflop",
@@ -520,6 +541,8 @@ describe("HoldemTableUi", () => {
         expect(group.children.item(index)).toBe(step);
         expect(step.getAttribute("aria-expanded")).toBe("false");
         expect(step.classList).toContain("cursor-help");
+        expect(step.classList).toContain("rounded-sm");
+        expect(step.classList).not.toContain("rounded-pill");
         expect(step.classList.contains("holdem-street")).toBe(step === active);
         expect(step.getAttribute("aria-current")).toBe(step === active ? "step" : null);
         expect(step.dataset.testid).toBe(step === active ? "holdem-street" : undefined);

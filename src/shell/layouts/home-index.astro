@@ -47,7 +47,7 @@ const games = getCatalogApps("game");
       {writingItems.map((item) => (
         <li>
           <InternalLink
-            class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
+            class="-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
             href={item.href}
           >
             <span>{item.title}</span>
@@ -80,7 +80,7 @@ const games = getCatalogApps("game");
           return (
             <li>
               <a
-                class="-mx-2 flex items-baseline justify-between gap-6 rounded-sm px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
+                class="-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
                 href={app.isExternal ? app.href : `/${appLocale}${app.href}`}
                 data-astro-reload={app.isExternal ? undefined : true}
                 target={app.isExternal ? "_blank" : undefined}

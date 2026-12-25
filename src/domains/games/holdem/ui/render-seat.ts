@@ -77,7 +77,7 @@ export function renderSeat(
       : "border-line";
   const root = createElement(
     "div",
-    `holdem-seat items-center rounded-lg border bg-elevated ${seatLayout} ${emphasis}`,
+    `holdem-seat items-center rounded-2xl border bg-elevated ${seatLayout} ${emphasis}`,
   );
   root.classList.toggle("holdem-seat--active", isActive);
   root.classList.toggle("holdem-seat--folded", seat.hasFolded);
@@ -216,7 +216,7 @@ export function renderSeat(
     actionSlot.append(
       createElement(
         "span",
-        `holdem-callout inline-block max-w-full truncate rounded-pill px-[0.55rem] py-[0.15rem] text-xs leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
+        `holdem-callout inline-block max-w-full truncate rounded-full px-[0.55rem] py-[0.15rem] text-xs leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
         formatDecisionText(latestAction, labels),
         "action-callout",
       ),
@@ -278,7 +278,7 @@ export function renderSeat(
         (hint.hintedCards?.size ?? 0) > 0
           ? "holdem-hand-badge--made border-caution/40 bg-caution-surface font-semibold text-caution"
           : "border-line bg-panel font-medium text-ink-muted";
-      const classes = `holdem-hand-badge inline-block max-w-full rounded-pill border px-2 py-0.5 text-xs leading-none ${badgeStyle}`;
+      const classes = `holdem-hand-badge inline-block max-w-full rounded-full border px-2 py-0.5 text-xs leading-none ${badgeStyle}`;
 
       if (hint.handTermKey) {
         const badge = createElement(

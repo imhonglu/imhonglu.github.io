@@ -89,7 +89,7 @@
 }
 @keyframes holdem-street-pulse {
   35% {
-    transform: scale(1.075);
+    transform: scale(1.03);
   }
 }
 @keyframes holdem-table-impact {

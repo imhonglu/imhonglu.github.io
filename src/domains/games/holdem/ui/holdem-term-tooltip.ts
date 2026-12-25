@@ -97,7 +97,7 @@ function renderContent(
     createElement("strong", "text-sm leading-snug font-bold break-keep", title),
     createElement(
       "span",
-      "rounded-sm bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
+      "rounded-md bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
       badge,
     ),
   );
@@ -114,7 +114,7 @@ export class HoldemTermTooltip {
   readonly #lifetime = new AbortController();
   readonly #layer = createElement(
     "div",
-    "holdem-term-tooltip fixed top-0 left-0 z-30 max-h-[min(60dvh,20rem)] max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-md border border-line-strong bg-elevated px-3 py-2 text-left text-xs leading-relaxed text-ink shadow-modal",
+    "holdem-term-tooltip fixed top-0 left-0 z-30 max-h-[min(60dvh,20rem)] max-w-[min(18rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border border-line-strong bg-elevated px-3 py-2 text-left text-xs leading-relaxed text-ink shadow-modal",
   );
   #active: ActiveTerm | null = null;
   #focusedTrigger: HTMLElement | null = null;
