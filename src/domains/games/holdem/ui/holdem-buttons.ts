@@ -5,8 +5,8 @@ const buttonBase = [
   "motion-safe:enabled:active:translate-y-px motion-safe:enabled:active:scale-[0.975] motion-reduce:transition-none",
   "disabled:cursor-default disabled:border-line disabled:bg-panel disabled:text-ink-muted",
 ].join(" ");
-const standardButton = `${buttonBase} min-h-[44px] min-w-0 rounded-md border px-3.5 font-semibold`;
-const actionButton = `${buttonBase} min-h-[48px] min-w-0 flex-auto rounded-md px-2.5 max-sm:px-1.5 max-sm:text-xs`;
+const standardButton = `${buttonBase} min-h-[44px] min-w-0 rounded-lg border px-3.5 font-semibold`;
+const actionButton = `${buttonBase} min-h-[48px] min-w-0 flex-auto rounded-lg px-2.5 max-sm:px-1.5 max-sm:text-xs`;
 const segmentButton = [
   buttonBase,
   "min-h-[38px] min-w-[42px] rounded-sm border border-transparent bg-transparent px-2 font-semibold text-ink-muted",
@@ -23,7 +23,7 @@ export const holdemButtons = {
   action: actionButton,
   checkOrCall: `${actionButton} border border-control bg-elevated font-semibold text-ink`,
   segment: segmentButton,
-  track: "flex flex-wrap items-center gap-0.5 rounded-md bg-panel p-[3px]",
+  track: "flex flex-wrap items-center gap-0.5 rounded-lg bg-panel p-1",
   chipAmount:
     "inline-flex items-center gap-[0.4em] before:m-[2px] before:size-[0.7em] before:flex-none before:rounded-full before:border before:border-dashed before:border-current before:outline before:outline-offset-1 before:outline-current",
 };

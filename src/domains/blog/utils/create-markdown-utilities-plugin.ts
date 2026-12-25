@@ -1,7 +1,7 @@
 import type { SatteriResolvedOptions } from "@astrojs/markdown-satteri";
 
 const utilities: Record<string, string> = {
-  img: "rounded-md",
+  img: "rounded-lg",
   p: "text-pretty",
   hr: "border-line",
   h1: "mt-6 text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep",
@@ -13,9 +13,9 @@ const utilities: Record<string, string> = {
   a: "underline decoration-line-strong decoration-1 underline-offset-[0.22em] transition-[text-decoration-color] duration-(--duration-normal) ease-[ease] hover:decoration-current motion-reduce:transition-none",
   ul: "list-disc pl-5",
   ol: "list-decimal pl-5",
-  code: "rounded-xs border border-line bg-panel px-1.5 py-0.5 font-mono text-[0.875em] tracking-normal",
-  pre: "overflow-x-auto rounded-md border border-line px-6 py-5 font-mono text-sm/(--leading-code) tracking-normal",
-  blockquote: "rounded-e-sm border-s-3 border-line-strong bg-panel px-4 py-3 text-ink-muted",
+  code: "rounded-sm border border-line bg-panel px-1.5 py-0.5 font-mono text-[0.875em] tracking-normal",
+  pre: "overflow-x-auto rounded-lg border border-line px-6 py-5 font-mono text-sm/(--leading-code) tracking-normal",
+  blockquote: "rounded-e-md border-s-3 border-line-strong bg-panel px-4 py-3 text-ink-muted",
   table: "block w-max max-w-full overflow-x-auto text-sm/[inherit] tabular-nums",
   th: "border-b border-line bg-panel px-3.5 py-2.5 text-left font-semibold",
   td: "border-b border-line px-3.5 py-2.5",

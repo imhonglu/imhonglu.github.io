@@ -35,6 +35,7 @@ test("merges Shiki and block utilities into one class attribute", async () => {
       "astro-code",
       "github-dark",
       "overflow-x-auto",
+      "rounded-lg",
       "border-line",
       "font-mono",
     ]),
@@ -71,7 +72,7 @@ test("applies the inline code box only outside pre", async () => {
   const block = body.querySelector("pre > code");
 
   expect(block).not.toBeNull();
-  for (const token of ["bg-panel", "border-line", "px-1.5"]) {
+  for (const token of ["rounded-sm", "bg-panel", "border-line", "px-1.5"]) {
     expect(block?.classList.contains(token)).toBe(false);
     expect(body.querySelector("p > code")?.classList.contains(token)).toBe(true);
   }
@@ -101,14 +102,14 @@ test("styles paragraphs, links, images, lists, quotes and horizontal rules", asy
 ---`);
 
   expect(
-    body.querySelector("blockquote.bg-panel.border-line-strong > p.text-pretty"),
+    body.querySelector("blockquote.rounded-e-md.bg-panel.border-line-strong > p.text-pretty"),
   ).not.toBeNull();
   expect(
     body
       .querySelector("a.underline.decoration-line-strong")
       ?.classList.contains("hover:decoration-current"),
   ).toBe(true);
-  expect(body.querySelector("img.rounded-md")).not.toBeNull();
+  expect(body.querySelector("img.rounded-lg")).not.toBeNull();
   expect(body.querySelector("ul.contains-task-list.list-disc.pl-5")).not.toBeNull();
   expect(body.querySelector("ol.list-decimal.pl-5")).not.toBeNull();
   expect(body.querySelector("hr.border-line")).not.toBeNull();

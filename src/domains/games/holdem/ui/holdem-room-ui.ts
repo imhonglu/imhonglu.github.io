@@ -53,7 +53,7 @@ export interface HoldemRoomLiveBarState {
 }
 
 const roomCard = [
-  "holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 rounded-lg border border-line-strong",
+  "holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 rounded-2xl border border-line-strong",
   "bg-elevated p-[clamp(1rem,3vw,1.75rem)] text-ink shadow-modal",
   "max-sm:gap-2.5 max-sm:p-3.5",
 ].join(" ");
@@ -61,8 +61,8 @@ const roomTitle =
   "holdem-p2p-title text-h3 leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep";
 const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
 const roomInput =
-  "holdem-p2p-input min-h-[44px] w-full rounded-md border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";
-const badge = "rounded-pill bg-panel px-2.5 font-bold text-ink";
+  "holdem-p2p-input min-h-[44px] w-full rounded-lg border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";
+const badge = "rounded-full bg-panel px-2.5 font-bold text-ink";
 const seatTag = `holdem-p2p-tag ${badge} border border-line-strong py-1 text-xs/[1.4]`;
 const primaryButton = `holdem-p2p-primary ${holdemButtons.primary}`;
 
@@ -108,7 +108,7 @@ export class HoldemRoomUi {
   );
   readonly #banner = createElement(
     "p",
-    "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-sm border-s-3 border-caution bg-caution-surface px-3 py-2 wrap-anywhere text-caution empty:hidden",
+    "holdem-p2p-live-banner max-w-full flex-[1_1_100%] rounded-md border-s-3 border-caution bg-caution-surface px-3 py-2 wrap-anywhere text-caution empty:hidden",
     "",
     "p2p-live-banner",
   );
@@ -121,7 +121,7 @@ export class HoldemRoomUi {
   readonly #code = createElement("input", roomInput, "", "room-code-input");
   readonly #trustNotice = createElement(
     "p",
-    "holdem-p2p-notice rounded-sm bg-panel p-3 text-sm leading-normal text-ink-muted",
+    "holdem-p2p-notice rounded-md bg-panel p-3 text-sm leading-normal text-ink-muted",
   );
   readonly #room = createElement("section", roomCard, "", "p2p-room");
   readonly #roomTitle = createElement("h2", roomTitle);
@@ -140,7 +140,7 @@ export class HoldemRoomUi {
   readonly #status = createElement("p", "holdem-p2p-status text-ink-muted empty:hidden");
   readonly #alert = createElement(
     "p",
-    "holdem-p2p-alert rounded-sm border-s-3 border-danger bg-danger-surface p-3 leading-normal font-semibold text-danger empty:hidden",
+    "holdem-p2p-alert rounded-md border-s-3 border-danger bg-danger-surface p-3 leading-normal font-semibold text-danger empty:hidden",
   );
   readonly #create: HTMLButtonElement;
   readonly #join: HTMLButtonElement;
@@ -339,7 +339,7 @@ export class HoldemRoomUi {
     for (const seat of seats) {
       const item = createElement(
         "li",
-        "holdem-p2p-seat flex flex-wrap items-center gap-2 rounded-sm bg-panel px-2.5 py-1.5",
+        "holdem-p2p-seat flex flex-wrap items-center gap-2 rounded-md bg-panel px-2.5 py-1.5",
       );
       item.append(createElement("strong", "holdem-p2p-name flex-[1_1_6rem]", seat.name));
       if (seat.isHost) {

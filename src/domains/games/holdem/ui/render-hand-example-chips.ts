@@ -28,7 +28,7 @@ export function renderHandExampleChips(options: HandExampleChipsOptions): HTMLEl
     const color = /[♥♦]/u.test(card) ? "text-danger" : "text-ink";
     const chip = createElement(
       "span",
-      `rounded-xs border px-1.5 ${padding} font-mono text-xs leading-none font-semibold ${surface} ${color}`,
+      `rounded-sm border px-1.5 ${padding} font-mono text-xs leading-none font-semibold ${surface} ${color}`,
       card,
     );
     chip.lang = "en";

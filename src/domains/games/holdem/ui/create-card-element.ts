@@ -10,7 +10,7 @@ const suitPaths = {
     "M9 11A5.5 5.5 0 1 1 15 11A5.5 5.5 0 1 1 13 18Q13 21 16 23H8Q11 21 11 18A5.5 5.5 0 1 1 9 11Z",
 } satisfies Record<Suit, string>;
 
-const cardShellClasses = "holdem-card aspect-5/7 rounded-sm leading-[1.1] font-bold";
+const cardShellClasses = "holdem-card aspect-5/7 rounded-md leading-[1.1] font-bold";
 const cardClasses = `${cardShellClasses} flex flex-col items-center justify-center border`;
 const revealedCardClasses = `${cardShellClasses} holdem-card--reveal relative block [perspective:480px]`;
 const cardBackClasses = [

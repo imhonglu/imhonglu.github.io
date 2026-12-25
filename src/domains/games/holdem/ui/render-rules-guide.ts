@@ -38,7 +38,7 @@ function renderFlow({ rules }: HoldemLabels) {
   const list = createElement("ol", "space-y-3");
 
   for (const [index, { term, summary }] of rules.flowItems.entries()) {
-    const row = createElement("li", "flex gap-3 rounded-md border border-line p-3");
+    const row = createElement("li", "flex gap-3 rounded-lg border border-line p-3");
     const copy = createElement("div", "space-y-1");
 
     copy.append(
@@ -110,7 +110,7 @@ function renderActions({ rules }: HoldemLabels) {
     row.append(
       createElement(
         "kbd",
-        "shrink-0 rounded-xs border border-line-strong bg-panel px-1.5 py-0.5 font-mono text-xs font-semibold text-ink",
+        "shrink-0 rounded-sm border border-line-strong bg-panel px-1.5 py-0.5 font-mono text-xs font-semibold text-ink",
         term,
       ),
       createElement("span", "text-xs text-ink-muted", summary),
@@ -141,7 +141,7 @@ function renderGlossary({ rules, terms }: HoldemLabels) {
       term.append(
         createElement(
           "span",
-          "rounded-pill bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
+          "rounded-full bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
           badge,
         ),
       );
@@ -173,7 +173,7 @@ export function renderRulesGuide(
   const { rules } = labels;
   const dialog = createElement(
     "section",
-    "holdem-rules-dialog flex max-h-[min(82dvh,36rem)] w-[min(100%,34rem)] flex-col overflow-hidden rounded-lg border border-line-strong bg-elevated text-left text-sm leading-normal text-ink shadow-modal",
+    "holdem-rules-dialog flex max-h-[min(82dvh,36rem)] w-[min(100%,34rem)] flex-col overflow-hidden rounded-2xl border border-line-strong bg-elevated text-left text-sm leading-normal text-ink shadow-modal",
     "",
     "rules-dialog",
   );
@@ -249,7 +249,7 @@ export function renderRulesGuide(
       tab.setAttribute("aria-selected", String(isActive));
       tab.tabIndex = isActive ? 0 : -1;
       const colors = isActive ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink";
-      tab.className = `min-h-[44px] flex-1 rounded-sm px-1.5 text-xs font-semibold sm:px-2.5 sm:text-sm ${colors}`;
+      tab.className = `min-h-[44px] flex-1 rounded-md px-1.5 text-xs font-semibold sm:px-2.5 sm:text-sm ${colors}`;
       const key = keys[index];
 
       if (isActive && key) {

@@ -11,8 +11,6 @@
   --font-sans:
     "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
     "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
-  --font-mono:
-    ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
   --text-h1: clamp(1.75rem, 3.2vw, 2.25rem);
   --text-h2: 1.5rem;
@@ -20,12 +18,6 @@
   --text-h4: 1.0625rem;
   --text-h5: 1rem;
   --text-h6: 0.875rem;
-
-  --radius-xs: 0.25rem;
-  --radius-sm: 0.375rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 1rem;
-  --radius-pill: 9999px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -44,7 +36,6 @@
   --color-line-strong: var(--line-strong);
   --color-control: var(--control);
   --color-positive: var(--positive);
-  --color-positive-surface: var(--positive-surface);
   --color-caution: var(--caution);
   --color-caution-surface: var(--caution-surface);
   --color-danger: var(--danger);
@@ -56,7 +47,6 @@
 
   --spacing-nav: var(--nav-height);
   --spacing-app-bar: var(--app-bar-height);
-  --spacing-content: var(--content-width);
   --spacing-aside: var(--aside-width);
   --spacing-app: var(--app-width);
 }
@@ -75,7 +65,6 @@
 
   /* 기능별 강조색 */
   --positive: hsl(152 56% 28%);
-  --positive-surface: hsl(152 38% 94%);
   --caution: hsl(32 78% 32%);
   --caution-surface: hsl(36 56% 93%);
   --danger: hsl(354 68% 41%);
@@ -113,7 +102,6 @@
   --control: hsl(220 10% 54%);
 
   --positive: hsl(152 52% 58%);
-  --positive-surface: hsl(152 28% 17%);
   --caution: hsl(36 76% 62%);
   --caution-surface: hsl(34 30% 18%);
   --danger: hsl(354 76% 67%);
@@ -128,7 +116,7 @@
   :focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 2px;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
   }
 
   @variant motion-reduce {

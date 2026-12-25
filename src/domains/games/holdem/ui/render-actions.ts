@@ -59,7 +59,7 @@ export function renderActions(
     const caption = createElement("span", "holdem-action-label", label);
     const keycap = createElement(
       "kbd",
-      "holdem-keycap ms-1.5 inline-flex items-center rounded-xs border border-current/30 px-1 py-0.5 font-mono text-xs leading-none opacity-75 max-sm:hidden sm:after:content-[attr(data-shortcut)]",
+      "holdem-keycap ms-1.5 inline-flex items-center rounded-sm border border-current/30 px-1 py-0.5 font-mono text-xs leading-none opacity-75 max-sm:hidden sm:after:content-[attr(data-shortcut)]",
     );
     keycap.dataset.shortcut = key.toUpperCase();
     // 폴드 버튼은 글자색이 옅어 반투명 단축키의 명도 대비가 낮습니다.
@@ -147,7 +147,7 @@ export function renderActions(
         button(
           `quick-${key}`,
           label,
-          `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-md border border-transparent bg-panel px-2.5 font-semibold text-ink`,
+          `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-lg border border-transparent bg-panel px-2.5 font-semibold text-ink`,
           () => {
             onPreset();
             slider.value = String(Math.min(maxBetTo, Math.max(minBetTo, amount)));

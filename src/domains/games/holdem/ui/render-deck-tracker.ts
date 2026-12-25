@@ -13,7 +13,7 @@ const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } 
   string
 >;
 const chipClasses =
-  "inline-flex items-center rounded-xs border bg-canvas px-1 py-0.5 font-mono text-xs leading-none font-semibold";
+  "inline-flex items-center rounded-sm border bg-canvas px-1 py-0.5 font-mono text-xs leading-none font-semibold";
 const chipLimit = 12;
 
 function suitColor(suit: Suit) {
@@ -163,7 +163,7 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
 export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): HTMLElement {
   const tracker = createElement(
     "section",
-    "holdem-tracker rounded-lg border border-line-strong bg-elevated p-3 text-xs/[1.4] tabular-nums max-sm:p-2.5",
+    "holdem-tracker rounded-2xl border border-line-strong bg-elevated p-3 text-xs/[1.4] tabular-nums max-sm:p-2.5",
     "",
     "tracker",
   );
@@ -190,7 +190,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
 
   const current = createElement(
     "div",
-    "holdem-tracker-current mt-2 flex min-h-7 items-center justify-between gap-2 rounded-sm border border-line bg-panel px-2.5 py-1",
+    "holdem-tracker-current mt-2 flex min-h-7 items-center justify-between gap-2 rounded-md border border-line bg-panel px-2.5 py-1",
   );
 
   if (hint) {
