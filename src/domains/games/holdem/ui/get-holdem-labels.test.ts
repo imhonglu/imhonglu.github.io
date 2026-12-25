@@ -11,6 +11,13 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels().locale).toBe("en");
   });
 
+  it.each([
+    ["ko", "방 초대 QR 코드", "카메라로 스캔해 참가 화면 열기"],
+    ["en", "Room invite QR code", "Scan to open the room invitation"],
+  ])("localizes the room invite QR code in %s", (locale, inviteQrLabel, inviteQrHint) => {
+    expect(getHoldemLabels(locale).p2p).toMatchObject({ inviteQrLabel, inviteQrHint });
+  });
+
   it.each(["ko", "en"])(
     "offers conditional connection recovery steps without raw diagnostics in %s",
     (locale) => {

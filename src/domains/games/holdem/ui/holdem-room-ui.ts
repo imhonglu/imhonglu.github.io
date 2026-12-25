@@ -250,9 +250,13 @@ export class HoldemRoomUi {
     return this.#code.value;
   }
 
-  /** 로비와 경기 화면의 복사 버튼에서 사용할 초대 링크를 저장합니다. */
+  /** 복사할 초대 링크를 갱신하고 로비가 열려 있을 때만 QR 코드도 갱신합니다. */
   setInviteUrl(url: string): void {
     this.#invite.value = url;
+
+    if (this.#lobby.element.parentElement === this.#slots.stageOverlay) {
+      this.#lobby.setInviteUrl(url);
+    }
   }
 
   /** 클립보드에 복사할 현재 초대 링크를 반환합니다. */
@@ -306,7 +310,7 @@ export class HoldemRoomUi {
       this.#bar.replaceChildren(this.#badge, this.#copy, this.#leave);
     }
 
-    this.setInviteUrl(state.inviteUrl);
+    this.#invite.value = state.inviteUrl;
     this.#lobby.attachInviteField(this.#inviteField);
     this.#lobby.render(state, this.#labels);
     this.#showCard(this.#lobby.element, state.status, state.alert ?? "");
@@ -314,6 +318,7 @@ export class HoldemRoomUi {
 
   /** 경기를 위해 테이블 위의 오버레이를 비우고 화면을 갱신해도 경기 컨트롤을 유지합니다. */
   showLiveBar({ roomCode, isHost, notice = "" }: HoldemRoomLiveBarState): void {
+    this.#lobby.setInviteUrl("");
     this.#showBar(roomCode, isHost);
     this.#return.hidden = !isHost;
 
@@ -341,11 +346,12 @@ export class HoldemRoomUi {
     return this.#slots.stageOverlay.childElementCount > 0;
   }
 
-  /** 모드 전환 버튼은 유지하고 세션 컨트롤과 복사 결과 표시를 지웁니다. */
+  /** 모드 전환 버튼은 유지하고 세션 컨트롤과 초대 QR 코드, 복사 결과 표시를 지웁니다. */
   clearSessionUi(): void {
     this.#lastBadge = undefined;
     this.#bar.remove();
     this.#bar.replaceChildren();
+    this.#lobby.setInviteUrl("");
     this.setCopied(false);
   }
 

@@ -122,6 +122,8 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
     copyInvite: "링크 복사",
     copied: "복사됨",
     inviteUrl: "초대 링크",
+    inviteQrLabel: "방 초대 QR 코드",
+    inviteQrHint: "카메라로 스캔해 참가 화면 열기",
     roleHost: "호스트",
     roleGuest: "게스트",
     youBadge: "나",

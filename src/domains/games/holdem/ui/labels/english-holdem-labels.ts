@@ -127,6 +127,8 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     copyInvite: "Copy Link",
     copied: "Copied",
     inviteUrl: "Invite Link",
+    inviteQrLabel: "Room invite QR code",
+    inviteQrHint: "Scan to open the room invitation",
     roleHost: "Host",
     roleGuest: "Guest",
     youBadge: "You",
