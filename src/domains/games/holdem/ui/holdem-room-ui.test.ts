@@ -2,8 +2,8 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getHoldemLabels } from "./get-holdem-labels.ts";
+import type { HoldemRoomLobbyState } from "./holdem-room-lobby.ts";
 import {
-  type HoldemRoomLobbyState,
   HoldemRoomUi,
   type HoldemRoomUiCallbacks,
   type HoldemRoomUiOptions,
@@ -368,6 +368,11 @@ describe("HoldemRoomUi", () => {
     expect(ui.getInviteUrl()).toBe("https://example.com/holdem?room=OTHER");
     ui.showRoom(lobby);
     const invite = input("invite-url");
+    const field = invite.closest("label");
+    const copy = button("lobby-copy");
+    const row = copy.parentElement;
+    expect(field).not.toBeNull();
+    expect(field?.nextElementSibling).toBe(copy);
     expect(invite.readOnly).toBe(true);
     expect(invite.value).toBe(lobby.inviteUrl);
     button("lobby-copy").click();
@@ -386,6 +391,15 @@ describe("HoldemRoomUi", () => {
     expect(invite.selectionEnd).toBe(lobby.inviteUrl.length);
     ui.showRoom(lobby);
     expect(stageOverlay.contains(invite)).toBe(true);
+    expect(input("invite-url")).toBe(invite);
+    expect(invite.closest("label")).toBe(field);
+    expect(row?.firstElementChild).toBe(field);
+    expect(field?.nextElementSibling).toBe(copy);
+    expect(toolbarExtra.contains(invite)).toBe(false);
+    ui.selectInviteInput();
+    ui.showRoom(lobby);
+    expect(document.activeElement).toBe(invite);
+    expect(field?.nextElementSibling).toBe(copy);
     expect(find("return-lobby")).toBeNull();
     expect(find("p2p-live-banner")).toBeNull();
 
@@ -402,14 +416,19 @@ describe("HoldemRoomUi", () => {
     const mode = button("mode-p2p");
     const join = button("join-room");
     const code = input("room-code-input");
+    ui.showRoom(lobby);
+    const start = button("start-match");
+    ui.showLiveBar({ roomCode, isHost: true });
     ui.dispose();
     expect(toolbarExtra.childNodes).toHaveLength(0);
     expect(stageOverlay.childNodes).toHaveLength(0);
+    start.click();
     mode.click();
     join.click();
     const enter = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
     code.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(false);
+    expect(callbacks.onStartMatch).not.toHaveBeenCalled();
     expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
     expect(callbacks.onJoinRoom).not.toHaveBeenCalled();
   });

@@ -1,12 +1,11 @@
-import type { Rank, Suit } from "../types/card.ts";
 import type { MatchConfig } from "../types/game.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 
 /** 새 덱의 카드 무늬 순서를 정의합니다. */
-export const SUITS: readonly Suit[] = ["spades", "hearts", "diamonds", "clubs"];
+export const SUITS = ["spades", "hearts", "diamonds", "clubs"] as const;
 
 /** 각 무늬의 카드 등급을 오름차순으로 나열합니다. */
-export const RANKS: readonly Rank[] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+export const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] as const;
 
 /** 족보별로 15진수 핸드 점수의 최상위 자릿값을 정의합니다. */
 export const HAND_CATEGORY_SCORE: Readonly<Record<HandCategory, number>> = {

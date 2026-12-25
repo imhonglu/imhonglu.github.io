@@ -48,8 +48,8 @@ export interface HoldemMountOptions extends Pick<
   /** @defaultValue `Date.now` */
   readonly now?: () => number;
   /** @defaultValue 이 테이블 전용 진단 인스턴스를 새로 생성합니다. */
-  readonly diagnostics?: HoldemDiagnostics;
-  /** 진단 인스턴스가 각 이벤트를 기록한 뒤 해당 이벤트를 전달받습니다. */
+  readonly diagnostics?: Pick<HoldemDiagnostics, "record">;
+  /** 각 이벤트를 진단 기록에 남긴 뒤 호출합니다. */
   readonly onEvent?: HoldemObserver;
   /**
    * 초대 링크로 방 설정 화면을 열 때 사용하는 쿼리 문자열입니다.
@@ -59,6 +59,7 @@ export interface HoldemMountOptions extends Pick<
   readonly locationSearch?: string;
 }
 
+/** 저장한 설정이 없거나 저장소에 접근할 수 없으면 `null`을 반환합니다. */
 function readPreference(key: string) {
   try {
     return window.localStorage.getItem(key);
@@ -67,12 +68,14 @@ function readPreference(key: string) {
   }
 }
 
-/** 사용자가 명시적으로 끈 경우에만 화면 보조 기능을 비활성화합니다. */
+/** 화면 보조 기능의 저장값이 `"0"`이나 `"false"`일 때만 `false`를 반환합니다. */
 function readEnabledPreference(key: string) {
   const value = readPreference(key);
+
   return value !== "0" && value !== "false";
 }
 
+/** 다음에 테이블을 열 때 사용할 설정을 로컬 저장소에 기록합니다. */
 function savePreference(key: string, value: string) {
   try {
     window.localStorage.setItem(key, value);
@@ -82,7 +85,11 @@ function savePreference(key: string, value: string) {
 }
 
 /**
- * 공유 테이블을 마운트하고 두 모드와 UI의 자원을 한 번만 정리하는 함수를 반환합니다.
+ * 솔로와 P2P 모드가 공유하는 테이블을 마운트합니다.
+ *
+ * @returns 두 모드와 UI의 자원을 정리하는 함수입니다. 다시 호출해도 추가 동작은 없습니다.
+ * P2P 세션과 연결은 백그라운드에서 종료하며 정리 함수는 종료 완료를 기다리지 않습니다.
+ * 비동기 종료에 실패하면 `close-failed` 코드로 `ui-notice` 이벤트를 보냅니다.
  *
  * @throws `AggregateError` 초기화와 정리가 모두 실패하거나 자원 정리 중 오류가 여러 건 발생하면 동기적으로 던집니다.
  * 오류가 하나뿐이면 그대로 다시 던집니다.
@@ -96,6 +103,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     mutePreference === true || mutePreference === "1" || mutePreference === "true";
   const diagnostics = options.diagnostics ?? new HoldemDiagnostics();
   const initialRoomCode = parseRoomCodeFromSearch(options.locationSearch ?? window.location.search);
+
   let ui: HoldemTableUi | undefined;
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
@@ -104,16 +112,24 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   let isPausedBeforeUpdate = false;
   let hasPendingNewMatch = false;
 
+  const emit: HoldemObserver = (event) => {
+    diagnostics.record(event);
+    onEvent?.(event);
+  };
+
   function activeSession() {
     return p2p?.getMode() === "p2p" ? p2p : solo;
   }
 
+  /** 솔로 모드에서만 새 매치를 시작하고 첫 화면 갱신을 새 핸드로 처리합니다. */
   function newSoloMatch(count?: SoloSeatCount) {
     if (p2p?.getMode() === "solo") {
       hasPendingNewMatch = true;
+
       try {
         solo?.newMatch(count);
       } finally {
+        // onUpdate 전에 새 매치 시작이 실패해도 다음 갱신을 새 핸드로 오인하지 않도록 합니다.
         hasPendingNewMatch = false;
       }
     }
@@ -122,6 +138,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
   /** 초기화 오류를 맨 앞에 두고 자원을 역순으로 해제하면서 발생한 오류를 뒤에 추가합니다. */
   function disposeResources(...errors: unknown[]) {
     isDisposed = true;
+
     try {
       unsubscribeLocale?.();
     } catch (error) {
@@ -149,6 +166,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     if (errors.length === 1) {
       throw errors[0];
     }
+
     if (errors.length > 1) {
       throw new AggregateError(errors, "Failed to dispose Hold'em resources.");
     }
@@ -201,16 +219,15 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       botDelayMs,
       rng,
       now,
-      onEvent: (event) => {
-        diagnostics.record(event);
-        onEvent?.(event);
-      },
+      onEvent: emit,
       onUpdate: ({ view, legalActions, isPaused }) => {
         const isNewHandForced = hasPendingNewMatch;
         hasPendingNewMatch = false;
+
         if (isPaused && isPausedBeforeUpdate) {
           return;
         }
+
         const hasModeChanged = isPaused !== isPausedBeforeUpdate;
         isPausedBeforeUpdate = isPaused;
         ui?.render(view, legalActions, {
@@ -220,6 +237,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
         });
       },
     });
+
     p2p = new HoldemP2pController({
       ui,
       labels: getHoldemLabels(locale),
@@ -237,6 +255,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       generateCode: options.generateCode,
       generateNickname: options.generateNickname,
     });
+
     unsubscribeLocale = options.subscribeLocale?.((nextLocale) => {
       if (!isDisposed) {
         p2p?.setLocale(nextLocale);

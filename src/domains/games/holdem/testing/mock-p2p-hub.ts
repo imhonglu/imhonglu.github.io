@@ -1,4 +1,4 @@
-import type { P2pTransport, P2pTransportError } from "../net/trystero-transport.ts";
+import type { P2pTransport, P2pTransportError } from "../types/p2p-transport.ts";
 
 /** 메모리 내 네트워크에서 특정 수신자에게 보낸 패킷 한 건을 기록합니다. */
 export interface MockWirePacket {

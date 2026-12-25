@@ -7,12 +7,12 @@ import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { PlayerAction } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { ClientToHostMessage } from "../types/p2p-protocol.ts";
+import type { P2pTransport } from "../types/p2p-transport.ts";
 import { GuestMatchSession } from "./guest-match-session.ts";
 import { HostMatchSession } from "./host-match-session.ts";
 import type { HostSessionOptions, HostSessionSnapshot } from "./host-match-session.ts";
 import { parseHostToClientMessage } from "./parse-host-to-client-message.ts";
 import { serializeP2pMessage } from "./serialize-p2p-message.ts";
-import type { P2pTransport } from "./trystero-transport.ts";
 
 /** 디코더가 예상 밖의 필드를 버리므로 전송 원문도 검사합니다. */
 function expectPrivateTraffic(hub: MockP2pHub, events: readonly HoldemEvent[]) {

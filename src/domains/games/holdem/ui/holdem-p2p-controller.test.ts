@@ -8,11 +8,15 @@ import { GuestMatchSession } from "../net/guest-match-session.ts";
 import { HostMatchSession } from "../net/host-match-session.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
 import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
-import type { P2pTransport } from "../net/trystero-transport.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
+import type { P2pTransport } from "../types/p2p-transport.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
-import { HoldemP2pController, type HoldemP2pControllerOptions } from "./holdem-p2p-controller.ts";
+import {
+  HoldemP2pController,
+  type HoldemP2pControllerOptions,
+  type HoldemP2pTable,
+} from "./holdem-p2p-controller.ts";
 import { HoldemTableUi } from "./holdem-table-ui.ts";
 
 type Connect = NonNullable<HoldemP2pControllerOptions["connectTransport"]>;
@@ -144,6 +148,58 @@ async function startHeadsUpMatch() {
 }
 
 describe("HoldemP2pController", () => {
+  it("테이블의 필수 메서드와 진단 기록 함수만으로 경기를 시작하고 언어를 바꾼다", async () => {
+    const toolbar = document.createElement("div");
+    const overlay = document.createElement("div");
+    const ui = {
+      getToolbarExtraSlot: () => toolbar,
+      getStageOverlaySlot: () => overlay,
+      cancelPendingAudio: vi.fn<HoldemP2pTable["cancelPendingAudio"]>(),
+      setLocale: vi.fn<HoldemP2pTable["setLocale"]>(),
+      render: vi.fn<HoldemP2pTable["render"]>(),
+    } satisfies HoldemP2pTable;
+    const record = vi.fn<HoldemObserver>();
+    const hub = new MockP2pHub();
+    const controller = new HoldemP2pController({
+      ui,
+      labels,
+      initialRoomCode: hub.roomCode,
+      onModeChange: vi.fn<() => void>(),
+      diagnostics: { record },
+      generateCode: () => hub.roomCode,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+      rng: () => 0.25,
+    });
+    onTestFinished(() => controller.dispose());
+
+    expect(ui.cancelPendingAudio).toHaveBeenCalled();
+    overlay.querySelector<HTMLButtonElement>('[data-testid="holdem-create-room"]')?.click();
+    await vi.waitFor(() =>
+      expect(overlay.querySelector('[data-testid="holdem-p2p-room"]')).not.toBeNull(),
+    );
+    overlay.querySelector<HTMLButtonElement>('[data-testid="holdem-add-bot"]')?.click();
+    overlay.querySelector<HTMLButtonElement>('[data-testid="holdem-start-match"]')?.click();
+
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "match-started", seatCount: 2 }),
+    );
+    expect(ui.render.mock.lastCall?.[2]).toMatchObject({
+      isNewHandForced: true,
+      canAdvanceHand: true,
+    });
+    expect(toolbar.querySelector('[data-testid="holdem-room-badge"]')?.textContent).toBe(
+      "Host / PLAY23",
+    );
+    expect(overlay.childElementCount).toBe(0);
+
+    controller.setLocale("ko");
+
+    expect(ui.setLocale).toHaveBeenCalledWith("ko", { waitingMessage: null });
+    expect(toolbar.querySelector('[data-testid="holdem-room-badge"]')?.textContent).toBe(
+      "호스트 / PLAY23",
+    );
+  });
+
   it("초대 모드 전환에 실패하면 공유 테이블을 남기고 방의 두 슬롯과 리스너를 정리한다", () => {
     const container = document.createElement("div");
     const ui = new HoldemTableUi(container, {
