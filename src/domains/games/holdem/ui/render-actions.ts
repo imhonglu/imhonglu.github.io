@@ -31,7 +31,7 @@ export function renderActions(
   onPreset: () => void,
   signal: AbortSignal,
 ): RenderedActions {
-  const element = createElement("div", "holdem-actions grid grid-cols-1 gap-3 max-sm:gap-1.5");
+  const element = createElement("div", "holdem-actions grid grid-cols-1 gap-3 max-sm:gap-2");
   const row = createElement("div", `holdem-buttons ${holdemSurfaces.compactRow}`);
   const shortcuts: RenderedActions["shortcuts"] = {};
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
@@ -90,7 +90,7 @@ export function renderActions(
     const title = canBet ? labels.actions.bet : labels.raiseTo;
     const slider = createElement(
       "input",
-      "holdem-slider h-[44px] min-w-0 flex-1 cursor-pointer accent-ink",
+      "holdem-slider block h-[44px] w-full cursor-pointer accent-ink",
     );
     slider.type = "range";
     slider.min = String(minBetTo);
@@ -122,11 +122,11 @@ export function renderActions(
     slider.addEventListener("input", update, { signal });
     update();
 
-    const sizing = createElement(
-      "div",
-      "holdem-sizing flex flex-nowrap items-center gap-2 max-sm:gap-1.5",
-    );
-    sizing.append(slider);
+    const sizing = createElement("div", `holdem-sizing ${holdemSurfaces.compactRow}`);
+    // 앱 루트의 하위 요소 기본값인 min-w-0보다 슬라이더의 최소 조작 폭을 우선합니다.
+    const track = createElement("div", "min-w-[8rem]! flex-1");
+    track.append(slider);
+    sizing.append(track);
 
     if (delta) {
       sizing.append(delta);
@@ -139,12 +139,13 @@ export function renderActions(
       ["max", labels.max, maxBetTo],
     ];
 
+    const presetRow = createElement("div", holdemSurfaces.compactRow);
     for (const [key, label, amount] of presets) {
-      sizing.append(
+      presetRow.append(
         button(
           `quick-${key}`,
           label,
-          `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-lg border border-transparent bg-panel px-2.5 font-semibold text-ink`,
+          `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-lg border border-control bg-panel px-2.5 font-semibold text-ink enabled:hover:border-ink enabled:hover:bg-panel`,
           () => {
             onPreset();
             slider.value = String(Math.min(maxBetTo, Math.max(minBetTo, amount)));
@@ -154,6 +155,7 @@ export function renderActions(
       );
     }
 
+    sizing.append(presetRow);
     element.append(sizing);
   }
 

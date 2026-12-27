@@ -16,19 +16,18 @@ const badgeTarget =
 const marker = `inline-grid size-5.5 flex-none cursor-help place-items-center rounded-full text-xs leading-none font-bold max-sm:size-5 max-sm:not-last:after:-translate-x-3.5 max-sm:[.holdem-dealer+&]:after:translate-x-1.5 ${badgeTarget}`;
 const blind = `holdem-blind ${marker} border border-line-strong bg-panel`;
 const opponentSeat = [
-  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1.5 px-1.5 py-1.5",
-  "max-sm:max-w-36 max-sm:basis-[28%] max-sm:px-1 max-sm:text-xs/[1.4]",
+  "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1 p-2",
+  "max-sm:max-w-36 max-sm:basis-[28%] max-sm:text-xs/[1.4]",
 ].join(" ");
-const viewerSeat =
-  "grid grid-cols-[minmax(0,1fr)_auto] gap-3 px-3.5 py-2 max-sm:gap-2.5 max-sm:p-2.5";
+const viewerSeat = "grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-4 max-sm:gap-2";
 // 이번 핸드에 참여하지 않는 좌석에도 가로세로 비율이 5:7인 카드 두 장의 자리를 남겨 둡니다.
 const opponentCards =
-  "h-[3.15rem] w-19.5 max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
+  "h-[3.15rem] w-19 max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)] max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]";
 const viewerCards = [
-  "h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)] w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]",
+  "h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)] w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.25rem)]",
   "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-30",
 ].join(" ");
-const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1.5 max-sm:gap-1";
+const seatRow = "flex max-w-full flex-nowrap items-center justify-center gap-1";
 
 /** 딜러와 블라인드 버튼에 약어를 표시하고 접근성 이름에는 전체 명칭을 씁니다. */
 function createMarker(
@@ -69,9 +68,9 @@ export function renderSeat(
   const seatLayout = isOpponent ? opponentSeat : viewerSeat;
   const isActive = seat.id === view.actingSeatId;
   const emphasis = isWinner
-    ? "border-positive [box-shadow:0_0_0_1px_var(--positive)]"
+    ? "border-positive ring-1 ring-positive"
     : isActive
-      ? "border-caution [box-shadow:0_0_0_1px_var(--caution)]"
+      ? "border-caution ring-1 ring-caution"
       : "border-line";
   const root = createElement(
     "div",
@@ -123,7 +122,7 @@ export function renderSeat(
     "div",
     `holdem-hole ${seatRow} ${isOpponent ? opponentCards : viewerCards}`,
   );
-  cards.classList.toggle("opacity-40", seat.hasFolded);
+  cards.classList.toggle("opacity-40", seat.hasFolded && seat.holeCards === null);
   const revealed = transition.revealedHoleCards.find(({ seatId }) => seatId === seat.id);
 
   for (let index = 0; index < seat.holeCardCount; index++) {
@@ -223,7 +222,7 @@ export function renderSeat(
 
   const metaSlot = createElement(
     "div",
-    "holdem-seat-meta flex h-4.5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap max-sm:h-4",
+    "holdem-seat-meta flex min-h-5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap",
   );
 
   if (seat.streetBet > 0 && view.result === null) {
@@ -260,7 +259,7 @@ export function renderSeat(
 
   const info = createElement(
     "div",
-    "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-y-0.5",
+    "holdem-seat-info flex w-full min-w-0 flex-col items-center justify-center gap-1",
   );
   info.append(heading, stack, actionSlot, metaSlot);
 

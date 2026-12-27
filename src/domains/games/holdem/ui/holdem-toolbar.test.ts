@@ -63,20 +63,41 @@ function mountToolbar() {
 }
 
 describe("HoldemToolbar", () => {
-  it("구분선 사이에 학습 도구와 속도, 소리 순으로 배치한다", () => {
+  it("모바일에서 규칙과 설정 토글 다음 줄에 속도 선택 그룹을 배치한다", () => {
     const { container, button } = mountToolbar();
     const prefs = container.querySelector(".holdem-prefs");
-    expect(Array.from(prefs?.children ?? [])).toEqual([
+    expect.assert(prefs);
+    const speed = container.querySelector(".holdem-speed");
+    expect(prefs.classList).toContain("gap-2");
+    expect(Array.from(prefs.children)).toEqual([
       button("rules-toggle"),
       button("hint-toggle"),
       button("tracker-toggle"),
-      container.querySelector(".holdem-speed"),
       button("sound-toggle"),
+      speed,
     ]);
+    expect(speed?.classList).toContain("max-sm:w-full");
+    expect(container.querySelectorAll(".holdem-toolbar-divider")).toHaveLength(1);
+    expect(prefs.previousElementSibling?.classList).toContain("holdem-toolbar-divider");
+    expect(prefs.previousElementSibling?.getAttribute("aria-hidden")).toBe("true");
+  });
 
-    for (const divider of [prefs?.previousElementSibling, prefs?.nextElementSibling]) {
-      expect(divider?.classList).toContain("holdem-toolbar-divider");
-      expect(divider?.getAttribute("aria-hidden")).toBe("true");
+  it("로비에서 배지만 숨길 수 있도록 모드 전환 영역과 배지를 함께 우측 정렬한다", () => {
+    const { toolbar, container } = mountToolbar();
+    const slot = toolbar.getExtraSlot();
+    const badges = container.querySelector(".holdem-badges");
+    const group = container.querySelector(".holdem-prefs")?.nextElementSibling;
+    expect.assert(group);
+    expect(Array.from(group.children)).toEqual([badges, slot]);
+    expect(group.classList).toContain("ms-auto");
+    expect(group.classList).toContain("max-sm:ms-0");
+    expect(group.classList).toContain("max-sm:w-full");
+    expect(group.classList).toContain("max-sm:justify-between");
+    expect(group.classList).not.toContain("group-has-[.holdem-overlay:not(:empty)]/app:hidden");
+    expect(badges?.classList).toContain("group-has-[.holdem-overlay:not(:empty)]/app:hidden");
+    expect(badges?.classList).not.toContain("ms-auto");
+    for (const badge of container.querySelectorAll(".holdem-hand, .holdem-blinds")) {
+      expect(badge.classList).toContain("py-1");
     }
   });
 
@@ -166,14 +187,15 @@ describe("HoldemToolbar", () => {
       expect(group?.getAttribute("role")).toBe("group");
       expect(group?.classList).toContain("rounded-lg");
       expect(group?.classList).toContain("p-1");
-      expect(group?.classList).toContain("max-sm:flex-auto");
       expect(group?.children).toHaveLength(3);
       for (const control of group?.children ?? []) {
         expect(control.classList).toContain("rounded-sm");
       }
     }
+    expect(container.querySelector(".holdem-seat-count")?.classList).toContain("max-sm:flex-auto");
     expect(button("seat-count-4").getAttribute("aria-pressed")).toBe("true");
     toolbar.updateState(view, { isSoloControlsVisible: false });
+    expect(container.querySelector<HTMLElement>(".holdem-toolbar-divider")?.hidden).toBe(true);
     expect(button("new-match").hidden).toBe(true);
     expect(button("seat-count-6").disabled).toBe(true);
     const labels = getHoldemLabels("ko");

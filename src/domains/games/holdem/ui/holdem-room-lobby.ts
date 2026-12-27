@@ -38,15 +38,16 @@ export interface HoldemRoomLobbyCallbacks {
 export interface HoldemRoomLobbyOptions {
   readonly callbacks: HoldemRoomLobbyCallbacks;
   readonly signal: AbortSignal;
-  /** 닫기 버튼 클릭(게스트) 또는 호스트 방 해산 확인 승인 시 솔로 복귀를 요청합니다. */
+  /** 로비를 닫고 솔로 모드로 돌아가도록 요청합니다. */
   readonly onCloseToSolo: () => void;
   /** 규칙 모달이 위에 열려 있는 동안 포커스를 빼앗지 않도록 확인합니다. */
   readonly isRulesOpen?: () => boolean;
 }
 
 type SeatTagKey = "roleHost" | "botBadge" | "youBadge";
+type CloseDestination = "solo" | "setup";
 
-const seatTag = `holdem-p2p-tag rounded-full bg-panel px-2.5 text-ink border border-line-strong py-1 ${holdemTypography.microLabel}`;
+const seatTag = `holdem-p2p-tag rounded-full bg-panel px-2 text-ink border border-line-strong py-1 ${holdemTypography.microLabel}`;
 
 /** 방 코드와 초대 행, 참가자 목록, 호스트와 게스트의 조작 버튼을 관리합니다. */
 export class HoldemRoomLobby {
@@ -56,10 +57,11 @@ export class HoldemRoomLobby {
   readonly #seatTags = new Map<HTMLSpanElement, SeatTagKey>();
   readonly #roomTitle: HTMLHeadingElement;
   readonly #closeButton: HTMLButtonElement;
-  readonly #onCloseToSolo: () => void;
+  readonly #setCloseLabel: (label: string) => void;
+  readonly #closeActions: Record<CloseDestination, () => void>;
   readonly #isRulesOpen: () => boolean;
   #isHost = false;
-  #isDisbandConfirmOpen = false;
+  #disbandDestination: CloseDestination | null = null;
   readonly #disbandBanner = createElement(
     "div",
     "holdem-p2p-disband-confirm grid gap-3 rounded-md border-s-3 border-danger bg-danger-surface p-3 text-sm",
@@ -69,6 +71,7 @@ export class HoldemRoomLobby {
   readonly #disbandMessage = createElement("p", "font-semibold text-danger break-keep");
   readonly #disbandConfirm: HTMLButtonElement;
   readonly #disbandCancel: HTMLButtonElement;
+  readonly #roomCodeLabel = createElement("span", "text-xs font-semibold text-ink-muted");
   readonly #roomCode = createElement(
     "strong",
     "holdem-p2p-code font-mono text-h1 leading-tight font-bold tracking-widest",
@@ -80,7 +83,7 @@ export class HoldemRoomLobby {
   #qrSvg: SVGElement | null = null;
   readonly #qr = createElement(
     "figure",
-    "holdem-p2p-qr flex flex-col items-center gap-1.5 rounded-lg border border-line bg-panel p-3 text-center",
+    "holdem-p2p-qr flex flex-col items-center gap-2 rounded-lg border border-line bg-panel p-3 text-center",
     "",
     "invite-qr",
   );
@@ -93,7 +96,8 @@ export class HoldemRoomLobby {
     "strong",
     `holdem-p2p-heading ${holdemTypography.panelTitle}`,
   );
-  readonly #seats = createElement("ol", "holdem-p2p-seats mt-2 grid gap-1.5", "", "lobby-seats");
+  readonly #seats = createElement("ol", "holdem-p2p-seats grid gap-2", "", "lobby-seats");
+  readonly #botRow = createElement("div", "grid grid-cols-2 gap-2");
   readonly #add: HTMLButtonElement;
   readonly #remove: HTMLButtonElement;
   readonly #start: HTMLButtonElement;
@@ -107,7 +111,7 @@ export class HoldemRoomLobby {
     onCloseToSolo,
     isRulesOpen = () => false,
   }: HoldemRoomLobbyOptions) {
-    this.#onCloseToSolo = onCloseToSolo;
+    this.#closeActions = { solo: onCloseToSolo, setup: callbacks.onLeaveRoom };
     this.#isRulesOpen = isRulesOpen;
     const card = createRoomCard({
       testId: "p2p-room",
@@ -118,29 +122,33 @@ export class HoldemRoomLobby {
     this.element = card.element;
     this.#roomTitle = card.title;
     this.#closeButton = card.closeButton;
+    this.#setCloseLabel = card.setCloseLabel;
     this.#inviteRow = createElement("div", holdemSurfaces.roomRow);
 
-    const { onCopyInvite, onAddBot, onRemoveBot, onStartMatch, onLeaveRoom } = callbacks;
+    const { onCopyInvite, onAddBot, onRemoveBot, onStartMatch } = callbacks;
     const common = { signal, label: "" };
     this.#disbandConfirm = createHoldemButton({
       ...common,
       testId: "p2p-disband-confirm-action",
-      className: `holdem-p2p-disband-confirm-action ${holdemButtons.base} min-h-[44px] min-w-0 rounded-lg border border-danger bg-danger px-3 font-semibold text-canvas enabled:hover:border-danger enabled:hover:shadow-none`,
+      className: `holdem-p2p-disband-confirm-action ${holdemButtons.dangerSolid}`,
       onClick: () => {
+        const destination = this.#disbandDestination;
+        if (destination === null) {
+          return;
+        }
+
         this.resetDisbandConfirm();
-        onCloseToSolo();
+        this.#closeActions[destination]();
       },
     });
-    // Tailwind가 같은 우선순위의 먹색 테두리 규칙을 위험색보다 나중에 출력합니다.
-    this.#disbandConfirm.classList.remove("enabled:hover:border-ink");
     this.#disbandCancel = createHoldemButton({
       ...common,
       testId: "p2p-disband-cancel",
-      className: `holdem-p2p-disband-cancel ${holdemButtons.compactSecondary}`,
+      className: `holdem-p2p-disband-cancel ${holdemButtons.secondary}`,
       onClick: () => this.dismissDisbandConfirm(),
     });
-    const disbandActions = createElement("div", holdemSurfaces.compactRow);
-    disbandActions.append(this.#disbandConfirm, this.#disbandCancel);
+    const disbandActions = createElement("div", "flex justify-end gap-2 max-sm:*:flex-1");
+    disbandActions.append(this.#disbandCancel, this.#disbandConfirm);
     this.#disbandBanner.hidden = true;
     this.#disbandBanner.setAttribute("role", "group");
     this.#disbandMessage.id = `holdem-p2p-disband-message-${++nextDisbandMessageId}`;
@@ -171,29 +179,30 @@ export class HoldemRoomLobby {
     });
     this.#start = createHoldemButton({
       ...common,
-      className: `holdem-start-match holdem-p2p-primary ${holdemButtons.primary}`,
+      className: `holdem-start-match holdem-p2p-primary w-full ${holdemButtons.primary}`,
       testId: "start-match",
       onClick: onStartMatch,
     });
     this.#leave = createHoldemButton({
       ...common,
-      className: `holdem-lobby-leave ${holdemButtons.secondary}`,
+      className: `holdem-lobby-leave w-full ${holdemButtons.secondary}`,
       testId: "lobby-leave",
-      onClick: onLeaveRoom,
+      onClick: () => this.requestClose("setup"),
     });
 
-    const actions = createElement(
-      "div",
-      "holdem-p2p-actions flex flex-wrap items-center gap-2 *:flex-auto max-sm:gap-1.5 max-sm:*:basis-[45%] max-sm:*:px-2",
-    );
-    actions.append(this.#add, this.#remove, this.#start, this.#leave);
+    const codeSection = createElement("div", "grid gap-1");
+    codeSection.append(this.#roomCodeLabel, this.#roomCode);
+    const seatsSection = createElement("div", "grid gap-2");
+    seatsSection.append(this.#seatsHeading, this.#seats);
+    const actions = createElement("div", "holdem-p2p-actions grid gap-2");
+    this.#botRow.append(this.#add, this.#remove);
+    actions.append(this.#botRow, this.#start, this.#leave);
     this.element.append(
       this.#disbandBanner,
-      this.#roomCode,
+      codeSection,
       this.#inviteRow,
       this.#qr,
-      this.#seatsHeading,
-      this.#seats,
+      seatsSection,
       actions,
     );
   }
@@ -205,17 +214,18 @@ export class HoldemRoomLobby {
 
   /** Escape로 먼저 취소할 방 해산 확인창이 열려 있는지 반환합니다. */
   isDisbandConfirmOpen(): boolean {
-    return this.#isDisbandConfirmOpen;
+    return this.#disbandDestination !== null;
   }
 
-  /** 게스트는 바로 솔로로 돌아가고 호스트는 방 해산 여부를 확인합니다. */
-  requestClose(): void {
+  /** 솔로나 방 설정으로 돌아갈 때 호스트에게만 방 해산 여부를 확인합니다. */
+  requestClose(destination: CloseDestination = "solo"): void {
     if (!this.#isHost) {
-      this.#onCloseToSolo();
+      this.#closeActions[destination]();
       return;
     }
 
-    this.#isDisbandConfirmOpen = true;
+    this.#disbandDestination = destination;
+    this.#renderDisbandMessage();
     this.#disbandBanner.hidden = false;
     if (!this.#isRulesOpen()) {
       this.#disbandCancel.focus();
@@ -224,7 +234,7 @@ export class HoldemRoomLobby {
 
   /** 방 해산을 취소하고 로비 닫기 버튼으로 포커스를 되돌립니다. */
   dismissDisbandConfirm(options?: { readonly canRestoreFocus?: boolean }): void {
-    if (!this.#isDisbandConfirmOpen) {
+    if (!this.isDisbandConfirmOpen()) {
       return;
     }
 
@@ -236,7 +246,7 @@ export class HoldemRoomLobby {
 
   /** 화면이나 권한이 바뀔 때 포커스를 옮기지 않고 해산 확인창을 닫습니다. */
   resetDisbandConfirm(): void {
-    this.#isDisbandConfirmOpen = false;
+    this.#disbandDestination = null;
     this.#disbandBanner.hidden = true;
   }
 
@@ -278,9 +288,10 @@ export class HoldemRoomLobby {
   /** 로비 제목과 초대 안내, 조작 버튼, 현재 참가자의 배지를 새 언어로 표시합니다. */
   setLocale(labels: HoldemP2pLabels): void {
     this.#labels = labels;
-    this.#roomTitle.textContent = labels.roomCode;
-    this.#closeButton.textContent = labels.close;
-    this.#disbandMessage.textContent = labels.disbandConfirmMessage;
+    this.#roomTitle.textContent = labels.lobbyTitle;
+    this.#roomCodeLabel.textContent = labels.roomCode;
+    this.#setCloseLabel(labels.close);
+    this.#renderDisbandMessage();
     this.#disbandConfirm.textContent = labels.disbandConfirmAction;
     this.#disbandCancel.textContent = labels.disbandCancelAction;
     this.#copy.textContent = labels.copyInvite;
@@ -301,7 +312,7 @@ export class HoldemRoomLobby {
   render(state: HoldemRoomLobbyState, labels: HoldemP2pLabels): void {
     const { roomCode, seats, selfPeerId, isHost } = state;
     this.#isHost = isHost;
-    if (!isHost && this.#isDisbandConfirmOpen) {
+    if (!isHost && this.isDisbandConfirmOpen()) {
       const isFocusInsideBanner = this.#disbandBanner.contains(document.activeElement);
       this.dismissDisbandConfirm({ canRestoreFocus: isFocusInsideBanner });
     }
@@ -319,7 +330,7 @@ export class HoldemRoomLobby {
     for (const seat of seats) {
       const item = createElement(
         "li",
-        "holdem-p2p-seat flex flex-wrap items-center gap-2 rounded-md bg-panel px-2.5 py-1.5",
+        "holdem-p2p-seat flex flex-wrap items-center gap-2 rounded-md bg-panel px-3 py-2",
       );
       item.append(createElement("strong", "holdem-p2p-name flex-[1_1_6rem]", seat.name));
 
@@ -338,13 +349,23 @@ export class HoldemRoomLobby {
       this.#seats.append(item);
     }
 
-    for (const control of [this.#add, this.#remove, this.#start]) {
+    for (const control of [this.#botRow, this.#add, this.#remove, this.#start]) {
       control.hidden = !isHost;
     }
 
     this.#add.disabled = !state.canAddBot;
     this.#remove.disabled = !state.canRemoveBot;
     this.#start.disabled = !state.canStartMatch;
+  }
+
+  /** 언어나 복귀 화면이 바뀌면 진행 중인 해산 요청에 맞춰 안내합니다. */
+  #renderDisbandMessage() {
+    if (this.#labels && this.#disbandDestination !== null) {
+      this.#disbandMessage.textContent =
+        this.#disbandDestination === "setup"
+          ? this.#labels.disbandLeaveMessage
+          : this.#labels.disbandConfirmMessage;
+    }
   }
 
   /** 언어 전환 시 참가자 행을 교체하지 않고 배지 문구만 갱신할 수 있도록 기억합니다. */

@@ -50,14 +50,14 @@ function termLabel(term: HoldemTermKey | null, classes: string, text: string, fo
 
 /** 프리플롭에서는 첫 드로우의 아웃을, 플롭과 턴에서는 중복을 뺀 전체 아웃을 표시합니다. */
 function renderTotal(hint: HandHint, labels: HoldemLabels) {
-  const classes = "holdem-tracker-total shrink-0 font-semibold";
+  const classes = "holdem-tracker-total shrink-0";
 
   if (hint.street === "preflop") {
     const draw = hint.draws[0];
 
     return termLabel(
       draw ? "table:outs" : null,
-      `${classes} text-ink-muted`,
+      `${classes} font-semibold text-ink-muted`,
       draw ? odds(draw.outs.length, draw.probability, labels) : "",
       "tracker:total",
     );
@@ -66,7 +66,7 @@ function renderTotal(hint: HandHint, labels: HoldemLabels) {
   if (hint.street !== "river" && hint.totalUniqueOuts > 0) {
     return termLabel(
       "table:outs",
-      `${classes} text-caution`,
+      `${classes} font-bold text-ink`,
       odds(hint.totalUniqueOuts, hint.totalImproveProbability, labels),
       "tracker:total",
     );
@@ -74,11 +74,12 @@ function renderTotal(hint: HandHint, labels: HoldemLabels) {
 
   const message = hint.street === "river" ? labels.hint.riverLocked : labels.hint.noDraws;
 
-  return createElement("span", `${classes} text-ink-muted`, message);
+  return createElement("span", `${classes} font-semibold text-ink-muted`, message);
 }
 
 /** 아웃을 일부만 보여 줄 때도 전체 아웃 수와 족보를 완성할 확률을 표시합니다. */
 function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
+  const isHighlighted = draw.probability >= 0.25;
   const item = createElement("li", "holdem-tracker-draw flex flex-col gap-1");
   const row = createElement("div", "flex items-baseline justify-between gap-2");
   row.append(
@@ -90,7 +91,7 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
     ),
     termLabel(
       "table:outs",
-      "holdem-tracker-odds shrink-0 text-ink-muted",
+      `holdem-tracker-odds shrink-0 ${isHighlighted ? "font-bold text-ink" : "text-ink-muted"}`,
       odds(draw.outs.length, draw.probability, labels),
       `tracker:odds:${draw.category}`,
     ),
@@ -103,12 +104,13 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
   bar.setAttribute("aria-hidden", "true");
   const fill = createElement(
     "span",
-    `block h-full rounded-full ${draw.probability >= 0.25 ? "bg-caution" : "bg-ink-muted"}`,
+    `block h-full rounded-full ${isHighlighted ? "bg-ink" : "bg-ink-muted"}`,
   );
   fill.style.width = `${Math.min(100, Math.max(2, Math.round(draw.probability * 100)))}%`;
   bar.append(fill);
 
-  const outs = createElement("div", "holdem-tracker-outs flex flex-wrap items-center gap-1");
+  const preview = createElement("div", "sm:flex sm:flex-wrap sm:items-center sm:gap-1");
+  const outs = createElement("div", "holdem-tracker-outs flex flex-wrap gap-1 sm:contents");
   const chips = draw.outs.map(({ rank, suit }) => {
     const rankLabel = ["T", "J", "Q", "K", "A"][rank - 10] ?? String(rank);
 
@@ -119,19 +121,20 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
     });
   });
   outs.append(...chips.slice(0, chipLimit));
+  preview.append(outs);
   const remaining = chips.slice(chipLimit);
 
   if (remaining.length > 0) {
     const toggle = createHoldemButton({
-      className: `holdem-out-more ${chipClasses} cursor-pointer justify-center rounded-sm border border-control font-mono text-xs leading-none font-semibold text-ink-muted hover:border-ink hover:text-ink max-sm:min-h-[44px] max-sm:min-w-[44px]`,
+      className: `holdem-out-more ${chipClasses} cursor-pointer justify-center rounded-sm border border-control font-mono text-xs leading-none font-semibold text-ink-muted hover:border-ink hover:text-ink max-sm:mt-1 max-sm:min-h-[44px] max-sm:min-w-[44px]`,
       label: "",
       onClick: () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"),
     });
-    outs.append(toggle);
+    preview.append(toggle);
 
     const setExpanded = (isExpanded: boolean) => {
       if (isExpanded) {
-        toggle.before(...remaining);
+        outs.append(...remaining);
       } else {
         for (const chip of remaining) {
           chip.remove();
@@ -146,7 +149,7 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
     setExpanded(false);
   }
 
-  item.append(row, bar, outs);
+  item.append(row, bar, preview);
 
   return item;
 }

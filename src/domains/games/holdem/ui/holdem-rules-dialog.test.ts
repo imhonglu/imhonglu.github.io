@@ -62,9 +62,9 @@ describe("HoldemRulesDialog", () => {
       ),
     ).toBe(true);
     const close = element('[data-testid="holdem-rules-close"]');
-    expect(close.classList).toContain("min-h-[44px]");
-    expect(close.classList).toContain("px-3");
-    expect(close.classList).not.toContain("px-3.5");
+    expect(close.classList).toContain("size-11");
+    expect(close.getAttribute("aria-label")).toBe(en.rules.close);
+    expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     expect(document.activeElement).toBe(close);
     close.click();
     expect(backdrop.childElementCount).toBe(0);
@@ -88,11 +88,16 @@ describe("HoldemRulesDialog", () => {
     expect(element("h2").textContent).toBe(ko.rules.title);
     const hands = '[data-testid="holdem-rules-tab-hands"]';
     const oldClose = element('[data-testid="holdem-rules-close"]');
+    expect(oldClose.getAttribute("aria-label")).toBe(ko.rules.close);
+    expect(document.activeElement).toBe(oldClose);
     element(hands).click();
     element(hands).focus();
 
     dialog.setLocale(en);
     oldClose.click();
+    expect(element('[data-testid="holdem-rules-close"]').getAttribute("aria-label")).toBe(
+      en.rules.close,
+    );
     expect(element(hands).textContent).toBe(en.rules.tabs.hands);
     expect(element(hands).getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(element(hands));
@@ -110,11 +115,17 @@ describe("HoldemRulesDialog", () => {
   it("wraps focus at both ends and leaves interior Tab presses alone", () => {
     const { dialog, element } = mountDialog();
     dialog.toggle(true);
+    const close = element('[data-testid="holdem-rules-close"]');
+    expect(document.activeElement).toBe(close);
     expect(press("Tab")).toBe(false);
     expect(press("Tab", { shiftKey: true })).toBe(true);
     expect(document.activeElement).toBe(element('[role="tabpanel"]'));
     expect(press("Tab")).toBe(true);
-    expect(document.activeElement).toBe(element('[data-testid="holdem-rules-close"]'));
+    expect(document.activeElement).toBe(close);
+
+    element('[role="tab"][aria-selected="true"]').focus();
+    expect(press("Tab")).toBe(false);
+    expect(press("Tab", { shiftKey: true })).toBe(false);
   });
 
   it("wraps focus in both directions on repeated Tab and ignores repeated Escape", () => {

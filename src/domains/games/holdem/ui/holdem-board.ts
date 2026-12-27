@@ -4,7 +4,7 @@ import type { HandResult, PublicSeatView, SeatTableView, Street } from "../types
 import type { HandHint } from "../types/hand-hint.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
-import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
+import { createTermButton, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
 import type { TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
@@ -38,10 +38,13 @@ const neutralTransition: TableTransition = {
 };
 
 const emptySet: ReadonlySet<string> = new Set();
+const termUnderline =
+  "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-current focus-visible:decoration-current";
+const potTerm = `${HOLDEM_TERM_TARGET} cursor-help decoration-ink-muted/60 ${termUnderline}`;
 const streetStep = `${HOLDEM_TERM_TARGET} cursor-help rounded-sm py-1 max-sm:px-1`;
 const activeStreet = `holdem-street ${streetStep} bg-ink px-2 font-semibold text-canvas motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
 // 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
-const inactiveStreet = `${streetStep} px-2 font-medium underline decoration-dotted underline-offset-[2px] before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)]`;
+const inactiveStreet = `${streetStep} px-2 font-medium ${termUnderline} before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)]`;
 
 /** 같은 효과가 연달아 발생해도 매번 애니메이션을 처음부터 재생합니다. */
 function animate(node: HTMLElement, name: string, isActive: boolean) {
@@ -113,15 +116,15 @@ export class HoldemBoard {
   readonly element = createElement(
     "div",
     [
-      `holdem-table ${holdemSurfaces.frame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-1.5 bg-panel`,
+      `holdem-table ${holdemSurfaces.frame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-2 bg-panel`,
       "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
-      "max-sm:gap-2.5 max-sm:px-2 max-sm:py-3",
+      "max-sm:gap-3 max-sm:px-2 max-sm:py-3",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
     ].join(" "),
   );
   readonly #opponents = createElement(
     "div",
-    "holdem-opponents flex flex-wrap justify-center gap-2.5 max-sm:gap-1.5",
+    "holdem-opponents flex flex-wrap justify-center gap-3 max-sm:gap-2",
   );
   readonly #player = createElement(
     "div",
@@ -138,13 +141,13 @@ export class HoldemBoard {
   readonly #streetSteps;
   readonly #pot = createTermButton(
     "table:pot",
-    `holdem-pot ${holdemTypography.chipAmount} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-xl/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    `holdem-pot ${holdemTypography.chipAmount} ${potTerm} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-4 max-sm:text-xl/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );
   readonly #pots = createElement(
     "div",
-    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center-safe gap-1.5 overflow-x-auto max-sm:gap-2 max-sm:px-1 max-sm:has-[button]:mt-1.5 max-sm:has-[button]:h-11",
+    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center-safe gap-2 overflow-x-auto max-sm:px-1 max-sm:has-[button]:mt-2 max-sm:has-[button]:h-11",
   );
   readonly #board = createElement(
     "div",
@@ -152,7 +155,7 @@ export class HoldemBoard {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-9.5 w-full max-w-92 rounded-2xl border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-9.5 w-full max-w-92 rounded-lg border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
 
   /** 진행 단계와 팟 버튼은 차례가 바뀌어도 같은 요소를 유지합니다. */
@@ -222,7 +225,7 @@ export class HoldemBoard {
         const name = index === 0 ? labels.mainPot : `${labels.sidePot} ${index}`;
         const share = createTermButton(
           index === 0 ? "table:main-pot" : "table:side-pot",
-          `holdem-pot-share ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} shrink-0 rounded-full bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted focus-visible:outline-offset-[-2px]`,
+          `holdem-pot-share ${potTerm} shrink-0 rounded-full bg-elevated px-2.5 py-0.5 text-xs/[1.4] whitespace-nowrap text-ink-muted focus-visible:outline-offset-[-2px]`,
           `${name} ${amount}`,
         );
         share.dataset.focusKey = `pot-share:${index}`;

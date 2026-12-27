@@ -66,7 +66,7 @@ export interface HoldemToolbarPermissions {
   readonly isSoloControlsVisible?: boolean;
 }
 
-const toolbarBadge = "rounded-full bg-panel px-2 py-[0.35rem]";
+const toolbarBadge = "rounded-full bg-panel px-2 py-1";
 
 /** 단축키가 입력이나 선택을 방해하지 않도록 편집 영역과 폼 입력 요소를 구분합니다. */
 function isInputField(target: EventTarget | null) {
@@ -200,7 +200,7 @@ export class HoldemToolbar {
       callbacks.onNewMatch();
     });
     this.#speedPicker = createSegmentGroup({
-      className: "holdem-speed max-sm:flex-auto",
+      className: "holdem-speed max-sm:w-full",
       testId: "speed",
       label: labels.speed,
       options: HOLDEM_SPEEDS.map((speed) => ({
@@ -241,30 +241,30 @@ export class HoldemToolbar {
       ["t", this.#trackerToggle],
       ["m", this.#soundToggle],
     ]);
-    const prefs = createElement(
-      "div",
-      "holdem-prefs flex flex-wrap items-center gap-1.5 max-sm:w-full",
-    );
+    const prefs = createElement("div", `holdem-prefs ${holdemSurfaces.compactRow} max-sm:w-full`);
     prefs.append(
       rules.toggleButton,
       this.#hintToggle,
       this.#trackerToggle,
-      this.#speedPicker.element,
       this.#soundToggle,
+      this.#speedPicker.element,
     );
     const badges = createElement(
       "div",
-      `holdem-badges ${holdemSurfaces.hideInLobby} ms-auto flex flex-wrap items-center gap-2 font-semibold text-ink-muted max-sm:mx-auto max-sm:text-xs/[1.4]`,
+      `holdem-badges ${holdemSurfaces.hideInLobby} ${holdemSurfaces.compactRow} font-semibold text-ink-muted max-sm:text-xs/[1.4]`,
     );
     badges.append(this.#hand, this.#blinds);
+    const statusAndMode = createElement(
+      "div",
+      `ms-auto ${holdemSurfaces.compactRow} max-sm:ms-0 max-sm:w-full max-sm:justify-between`,
+    );
+    statusAndMode.append(badges, this.#extra);
     this.element.append(
       this.#picker.element,
       this.#restart,
       this.#matchDivider,
       prefs,
-      toolbarDivider(),
-      badges,
-      this.#extra,
+      statusAndMode,
     );
     this.setSpeed(this.#speed);
     this.#hintToggle.setAttribute("aria-pressed", String(this.#isHintEnabled));

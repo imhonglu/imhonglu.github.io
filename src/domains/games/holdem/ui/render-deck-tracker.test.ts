@@ -83,7 +83,8 @@ describe("renderDeckTracker", () => {
       ["table:outs", "tracker:odds:one-pair"],
     ]);
     expect(texts(tracker, ".holdem-tracker-unseen")).toEqual(["47 unseen"]);
-    expect(texts(tracker, ".holdem-tracker-total.text-caution")).toEqual(["18 outs · 62.4%"]);
+    expect(texts(tracker, ".holdem-tracker-total.font-bold.text-ink")).toEqual(["18 outs · 62.4%"]);
+    expect(tracker.querySelector(".text-caution, .bg-caution")).toBeNull();
     expect(texts(tracker, ".holdem-tracker-draws.h-44 > ol > li .holdem-tracker-category")).toEqual(
       ["Flush", "Straight", "One Pair"],
     );
@@ -92,6 +93,14 @@ describe("renderDeckTracker", () => {
       "3 outs · 12.5%",
       "6 outs · 24.1%",
     ]);
+    expect(texts(tracker, ".holdem-tracker-odds.font-bold.text-ink")).toEqual(["9 outs · 35.0%"]);
+    expect(texts(tracker, ".holdem-tracker-odds.text-ink-muted")).toEqual([
+      "3 outs · 12.5%",
+      "6 outs · 24.1%",
+    ]);
+    const list = tracker.querySelector(".holdem-tracker-list");
+    expect(list?.classList).toContain("max-sm:px-1");
+    expect(list?.classList).toContain("max-sm:pt-2.5");
     expect(texts(tracker, 'li:nth-child(2) .holdem-out-chip[lang="en"].text-ink')).toEqual([
       "T♠",
       "T♣",
@@ -104,7 +113,7 @@ describe("renderDeckTracker", () => {
       '.holdem-tracker-bar[aria-hidden="true"] > span',
     );
     expect(Array.from(bars, (bar) => bar.style.width)).toEqual(["35%", "12%", "24%"]);
-    expect(bars[0]?.classList.contains("bg-caution")).toBe(true);
+    expect(bars[0]?.classList.contains("bg-ink")).toBe(true);
     expect(bars[2]?.classList.contains("bg-ink-muted")).toBe(true);
     expect(texts(tracker, ".holdem-tracker-suits > .text-danger")).toEqual(["♥ 9", "♦ 12"]);
     const suits = texts(tracker, ".holdem-tracker-suits > span");
@@ -131,8 +140,10 @@ describe("renderDeckTracker", () => {
 
     expect(tracker.querySelectorAll(".holdem-out-chip")).toHaveLength(12);
     expect(texts(tracker, ".holdem-out-more:last-child")).toEqual(count === 12 ? [] : ["+3"]);
-    expect(texts(tracker, ".holdem-tracker-odds")).toEqual([`${count} outs · 25.0%`]);
-    expect(tracker.querySelector(".holdem-tracker-bar > .bg-caution")).not.toBeNull();
+    expect(texts(tracker, ".holdem-tracker-odds.font-bold.text-ink")).toEqual([
+      `${count} outs · 25.0%`,
+    ]);
+    expect(tracker.querySelector(".holdem-tracker-bar > .bg-ink")).not.toBeNull();
   });
 
   it.each([
@@ -141,11 +152,14 @@ describe("renderDeckTracker", () => {
   ])("expands and collapses 15 outs in the same draw in %s", (locale, showAll, showLess) => {
     const tracker = renderPreview(15, getHoldemLabels(locale));
     const preview = tracker.querySelector(".holdem-tracker-outs");
-    const toggle = preview?.querySelector(".holdem-out-more");
+    const toggle = tracker.querySelector(".holdem-tracker-outs + .holdem-out-more");
     const initial = texts(tracker, ".holdem-out-chip");
 
     expect.assert(preview);
     expect.assert(toggle instanceof HTMLButtonElement);
+    expect(toggle.classList).toContain("max-sm:mt-1");
+    expect(toggle.classList).toContain("max-sm:min-h-[44px]");
+    expect(toggle.classList).toContain("max-sm:min-w-[44px]");
     expect(toggle.type).toBe("button");
     expect(toggle.hasAttribute("data-term")).toBe(false);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");

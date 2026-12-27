@@ -119,7 +119,7 @@ export class HoldemTableUi {
       "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-352 min-w-0 flex-col gap-2",
       "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-2",
       "text-sm leading-snug tracking-normal wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
-      "max-sm:p-2.5",
+      "max-sm:p-2",
     ].join(" "),
     "",
     "app",
@@ -128,7 +128,7 @@ export class HoldemTableUi {
   readonly #rail: HTMLElement;
   readonly #controls = createElement(
     "div",
-    "holdem-controls grid max-h-[104px] min-h-[104px] grid-cols-1 grid-rows-[minmax(0,auto)] content-center *:min-h-0 max-sm:max-h-[98px] max-sm:min-h-[98px]",
+    "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[100px]",
   );
   readonly #tracker = createElement("div", "holdem-tracker-slot empty:hidden", "", "tracker-slot");
   readonly #logTitle = createElement(
@@ -198,10 +198,9 @@ export class HoldemTableUi {
         ].join(" "),
       );
       this.#main = createElement("div", "holdem-main flex min-w-0 flex-col gap-2.5 max-sm:gap-2");
-      // 긴 안내 문구를 스크롤할 때도 포커스 링이 잘리지 않도록 안쪽 여백을 둡니다.
       const dock = createElement(
         "div",
-        `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 overflow-y-auto px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
+        `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
       );
       dock.append(this.#controls);
       this.#main.append(this.#board.element, dock);
@@ -580,7 +579,7 @@ export class HoldemTableUi {
       status.textContent = `${labels.eliminatedNotice} (${labels.spectating}${actor ? ` - ${actor.name}` : ""})`;
 
       if (isSoloControlsVisible && canStartNewMatch) {
-        status.append(this.#rematchButton(labels.playAgain, holdemButtons.secondary));
+        status.append(this.#rematchButton(labels.playAgain, holdemButtons.primary));
       }
     } else if (viewerSeat?.hasFolded) {
       status.textContent = `${labels.foldedSpectating}${actor ? ` (${labels.waitingForActor}: ${actor.name})` : ""}`;

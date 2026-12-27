@@ -27,6 +27,8 @@ describe("createCardElement", () => {
     const card = createCardElement(null, options);
 
     expect(card.classList).toContain("holdem-card--back");
+    expect(card.classList).toContain("shadow-card");
+    expect(card.className).not.toContain("[box-shadow:");
     expect(card.classList).not.toContain("holdem-card--winner");
     expect(card.classList).not.toContain("holdem-card--reveal");
     expect(card.classList).not.toContain("holdem-card--hinted");
@@ -44,6 +46,10 @@ describe("createCardElement", () => {
 
     expect(card.classList.contains("holdem-card--red")).toBe(isRed);
     expect(card.classList).toContain(isRed ? "text-suit-red" : "text-[#14171f]");
+    expect(card.classList).toContain("aspect-5/7");
+    expect(card.classList).toContain("rounded-md");
+    expect(card.classList).toContain("bg-white");
+    expect(card.classList).toContain("dark:bg-[#f4f5f7]");
     expect(card.classList).toContain("font-bold");
     expect(card.classList).not.toContain("font-[750]");
     expect(card.classList).toContain("leading-[1.1]");
@@ -55,6 +61,7 @@ describe("createCardElement", () => {
     expect(card.classList.contains("holdem-card--back")).toBe(false);
     expect(card.getAttribute("aria-label")).toBe(`A of ${suit}`);
     expect(card.textContent).toBe("A");
+    expect(card.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     expect(path?.getAttribute("d")).toMatch(/^M.+Z$/u);
     expect(path?.getAttribute("fill")).toBe("currentColor");
     expect(path?.getAttribute("stroke")).toBeNull();
@@ -101,8 +108,10 @@ describe("createCardElement", () => {
 
     expect(card.classList).toContain("holdem-card--hinted");
     expect(card.classList).toContain("border-caution");
-    expect(card.classList).toContain("shadow-[0_0_0_2px_var(--caution),var(--card-shadow)]");
-    expect(card.classList).not.toContain("shadow-card");
+    expect(card.classList).toContain("shadow-card");
+    expect(card.classList).toContain("ring-2");
+    expect(card.classList).toContain("ring-caution");
+    expect(card.className).not.toContain("shadow-[");
     expect(card.classList).not.toContain("holdem-card--winner");
     expect(card.classList).not.toContain("border-positive");
     expect(card.classList).not.toContain("-translate-y-[6px]");
@@ -118,9 +127,10 @@ describe("createCardElement", () => {
     expect(card.classList).toContain("holdem-card--winner");
     expect(card.classList).toContain("-translate-y-[6px]");
     expect(card.classList).toContain("border-positive");
-    expect(card.classList).toContain(
-      "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
-    );
+    expect(card.classList).toContain("shadow-card");
+    expect(card.classList).toContain("ring-2");
+    expect(card.classList).toContain("ring-positive");
+    expect(card.className).not.toContain("shadow-[");
     expect(card.classList).not.toContain("holdem-card--hinted");
     expect(card.className).not.toContain("caution");
   });
@@ -182,6 +192,7 @@ describe("createCardElement", () => {
     expect(back?.classList).toContain("[backface-visibility:hidden]");
     expect(back?.classList).toContain("[transform:rotateY(180deg)]");
     expect(back?.classList).toContain("motion-reduce:hidden");
+    expect(back?.classList).toContain("shadow-card");
     expect(back?.className).toContain("repeating-linear-gradient");
     expect(back?.textContent).toBe("");
   });
@@ -202,15 +213,16 @@ describe("createCardElement", () => {
     expect(card.classList).not.toContain("border-white");
     expect(card.classList).not.toContain("bg-white");
     expect(card.className).not.toContain("shadow");
+    expect(card.classList).not.toContain("ring-2");
     expect(card.className).not.toContain("holdem-reveal-ring");
     expect(card.className).not.toContain("holdem-winner-lift");
 
     const front = card.querySelector(".holdem-card-front");
 
     expect(front?.classList).toContain("border-positive");
-    expect(front?.classList).toContain(
-      "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
-    );
+    expect(front?.classList).toContain("shadow-card");
+    expect(front?.classList).toContain("ring-2");
+    expect(front?.classList).toContain("ring-positive");
     expect(front?.classList).toContain(
       "motion-safe:animate-[holdem-reveal-ring_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
