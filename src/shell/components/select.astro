@@ -35,7 +35,7 @@ const { isCompactOnMobile = false, width, label, icon, options } = Astro.props;
   />
   <select
     class:list={[
-      "box-border min-w-(--select-width) cursor-pointer appearance-none truncate border-0 bg-transparent bg-none py-2.5 ps-7 pe-7 text-sm leading-[inherit] whitespace-nowrap text-inherit max-md:min-h-[44px] [&::picker-icon]:hidden",
+      "box-border min-w-(--select-width) cursor-pointer appearance-none truncate border-0 bg-transparent bg-none py-2.5 ps-7 pe-7 text-sm leading-normal tracking-normal whitespace-nowrap text-inherit max-md:min-h-[44px] [&::picker-icon]:hidden",
       isCompactOnMobile && "max-md:size-11 max-md:min-w-0 max-md:p-0 max-md:opacity-0",
     ]}
     autocomplete="off"

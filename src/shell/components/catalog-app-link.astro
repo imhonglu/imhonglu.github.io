@@ -1,0 +1,27 @@
+---
+import type { CatalogApp } from "../../catalog/get-catalog-apps";
+import { resolveCatalogAppLink } from "../../catalog/resolve-catalog-app-link";
+import type { Locale } from "../../i18n/consts";
+
+/** 카탈로그 앱 링크에 사용할 앱 정보와 표시 속성입니다. */
+interface Props {
+  app: CatalogApp;
+  locale: Locale;
+  class?: string;
+  "aria-label"?: string;
+}
+
+const { app, locale, class: className, "aria-label": ariaLabel } = Astro.props;
+const link = resolveCatalogAppLink(app, locale);
+---
+
+<a
+  class={className}
+  href={link.href}
+  data-astro-reload={link.isReloadRequired ? true : undefined}
+  target={link.target}
+  rel={link.rel}
+  aria-label={ariaLabel}
+>
+  <slot />
+</a>

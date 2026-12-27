@@ -4,8 +4,10 @@ import { useTranslations } from "../i18n/utils/use-translations";
 import ArticleShell from "../shell/layouts/article-shell.astro";
 
 const t = useTranslations(DEFAULT_LOCALE);
-const ko = useTranslations("ko");
-const en = useTranslations("en");
+const sections = [
+  { locale: "ko", translate: useTranslations("ko") },
+  { locale: "en", translate: useTranslations("en") },
+];
 ---
 
 <ArticleShell
@@ -20,33 +22,21 @@ const en = useTranslations("en");
     <h1 class="mb-8 text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep">
       {t("notFound.heading")}
     </h1>
-    <section class="border-t border-line py-6" lang="ko">
-      <h2 class="text-2xl leading-[1.28] font-semibold tracking-tight text-balance break-keep">
-        {ko("notFound.title")}
-      </h2>
-      <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
-        {ko("notFound.description")}
-      </p>
-      <a
-        class="inline-flex min-h-[44px] items-center text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current"
-        href="/ko/"
-      >
-        {ko("notFound.backHome")}
-      </a>
-    </section>
-    <section class="border-t border-line py-6" lang="en">
-      <h2 class="text-2xl leading-[1.28] font-semibold tracking-tight text-balance break-keep">
-        {en("notFound.title")}
-      </h2>
-      <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
-        {en("notFound.description")}
-      </p>
-      <a
-        class="inline-flex min-h-[44px] items-center text-sm font-medium underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current"
-        href="/en/"
-      >
-        {en("notFound.backHome")}
-      </a>
-    </section>
+    {sections.map(({ locale, translate }) => (
+      <section class="border-t border-line py-6" lang={locale}>
+        <h2 class="text-2xl leading-[1.28] font-semibold tracking-tight text-balance break-keep">
+          {translate("notFound.title")}
+        </h2>
+        <p class="mt-2 mb-4 text-sm leading-normal tracking-normal text-ink-muted">
+          {translate("notFound.description")}
+        </p>
+        <a
+          class="inline-flex min-h-[44px] items-center text-sm leading-normal font-medium tracking-normal underline decoration-line-strong underline-offset-[0.22em] hover:decoration-current"
+          href={`/${locale}/`}
+        >
+          {translate("notFound.backHome")}
+        </a>
+      </section>
+    ))}
   </div>
 </ArticleShell>

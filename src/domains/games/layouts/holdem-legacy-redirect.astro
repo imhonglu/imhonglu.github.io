@@ -1,0 +1,32 @@
+---
+import type { Locale } from "../../../i18n/consts";
+
+/** 기존 홀덤 주소에서 이동할 페이지의 언어입니다. */
+interface Props {
+  readonly locale: Locale;
+}
+
+const { locale } = Astro.props;
+const targetPath = `/${locale}/holdem/`;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <noscript>
+      <meta http-equiv="refresh" content={`0; url=${targetPath}`} />
+    </noscript>
+    <link rel="canonical" href={new URL(targetPath, Astro.site)} />
+    <title>Texas Hold'em | imhonglu</title>
+    <script is:inline define:vars={{ targetPath }}>
+      window.location.replace(`${targetPath}${window.location.search}${window.location.hash}`);
+    </script>
+  </head>
+  <body>
+    <a href={targetPath} data-astro-reload>
+      Texas Hold'em
+    </a>
+  </body>
+</html>
