@@ -3,6 +3,7 @@ import type { Locale } from "../../i18n/consts";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
 import { useTranslations } from "../../i18n/utils/use-translations";
 import BaseHead from "../components/base-head.astro";
+import Icon from "../components/icon.astro";
 import InternalLink from "../components/internal-link.astro";
 import LanguageSelect from "../components/language-select.astro";
 import ThemeSelect from "../components/theme-select.astro";
@@ -53,14 +54,14 @@ const t = useTranslations(locale);
   </head>
   <body class="flex min-h-dvh flex-col bg-canvas font-sans text-base/(--leading-body) tracking-[-0.01em] wrap-break-word text-ink antialiased">
     <header class="app-bar relative z-1 box-border flex h-(--app-bar-height) items-center justify-between border-b border-line bg-canvas px-4 max-md:px-2">
-      <div class="flex min-w-0 items-center gap-2.5 max-md:gap-1.5">
+      <div class="flex min-w-0 items-center gap-3 max-md:gap-2">
         <InternalLink
-          class="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-2 text-sm leading-normal font-semibold tracking-normal text-ink-muted hover:text-ink focus-visible:-outline-offset-3"
+          class="-ms-2 inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg px-2 text-sm leading-normal font-semibold tracking-normal text-ink-muted transition-colors duration-(--duration-normal) ease-out hover:bg-panel hover:text-ink focus-visible:-outline-offset-3 motion-reduce:transition-none"
           href="/"
           data-app-home
           data-astro-reload
         >
-          <span aria-hidden="true">&larr;</span>
+          <Icon name="left-arrow" size="1rem" />
           <span>{t("title")}</span>
         </InternalLink>
         <span class="h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>

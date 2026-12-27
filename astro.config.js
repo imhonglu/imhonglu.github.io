@@ -30,6 +30,11 @@ export default defineConfig({
       // https://docs.astro.build/en/guides/markdown-content/
       hastPlugins: [createMarkdownUtilitiesPlugin()],
     }),
+
+    // 기본 github-dark 테마의 코드 주석 대비는 3.05:1로 WCAG AA 기준에 미달합니다.
+    // 주석 대비를 6.50:1로 높이기 위해 github-dark-default 테마를 사용합니다.
+    // https://docs.astro.build/en/reference/configuration-reference/#markdownshikiconfig
+    shikiConfig: { theme: "github-dark-default" },
   },
 
   i18n: {

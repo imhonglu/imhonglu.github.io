@@ -234,11 +234,11 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - 모바일에서는 테마·언어 전환 컨트롤과 소셜 링크를 숨기고 내비게이션을 오른쪽에 정렬합니다. 헤더에 `max-md:h-auto max-md:min-h-14`를 적용해 `3.5rem`을 최소 높이로 둡니다. 내비게이션이 여러 줄이면 헤더도 함께 늘어납니다.
   - 내비게이션 링크(`HeaderLink`)는 비활성 상태에 `text-ink-muted`, 호버·활성 상태에 `text-ink`를 적용합니다. 글자 굵기는 유지하고 하단에 `2px` 밑줄을 표시합니다.
 - **목록 행의 구분선과 호버 효과**
-  - 홈에서는 `divide-y divide-line`으로 행을 나누고 호버 시 `hover:bg-panel`로 행의 배경색을 바꿉니다.
+  - 홈에서는 `divide-y divide-line`으로 행을 나누고 각 행 전체를 링크로 만듭니다. 호버 시 `hover:bg-panel`로 행의 배경색을 바꿉니다.
   - 블로그 목록에서는 각 행에 `border-t border-line`을 적용하고 호버 시 `hover:border-line-strong`으로 구분선을 강조합니다.
-  - 게임 허브에서는 각 행에 `border-t border-line`을 적용하고 링크에 마우스를 올리면 `hover:decoration-current`로 밑줄을 글자색에 맞춥니다.
+  - 게임 허브에서는 각 행에 `border-t border-line`을 적용하고 홈과 같이 행 전체를 링크로 만듭니다. 행에 마우스를 올리면 `hover:decoration-current`로 밑줄을 글자색에 맞춰 선명하게 표시합니다.
 - **마크다운 본문과 링크**:
-  - 링크는 `text-decoration: underline`, `text-decoration-color: var(--line-strong)`, `text-underline-offset: 0.22em`을 기본으로 하고 호버 시 `text-decoration-color: currentColor`로 선명해집니다.
+  - 링크는 `text-decoration: underline`, `text-decoration-color: var(--control)`, `text-underline-offset: 0.22em`을 기본으로 하고 호버 시 `text-decoration-color: currentColor`로 선명해집니다.
   - 제목 구분선은 `h2` 하단에만 둡니다(`h3`/`h4` 중복 선 금지).
   - 인용구(`blockquote`)는 `border-inline-start: 3px solid var(--line-strong)`과 `background-color: var(--panel)`을 사용합니다.
 - **버튼 위계 (앱·폼 공통)**:

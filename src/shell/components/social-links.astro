@@ -36,13 +36,13 @@ const socialLinks = [
 <div class:list={["inline-flex items-center", className]} {...attrs}>
   {socialLinks.map(({ icon, href, label, isExternal }) => (
     <a
-      class="inline-flex size-11 items-center justify-center p-2"
+      class="inline-flex size-11 items-center justify-center rounded-lg p-2 text-ink-muted transition-colors duration-(--duration-normal) ease-out hover:bg-panel hover:text-ink active:bg-panel motion-reduce:transition-none"
       href={href}
       target={isExternal ? "_blank" : undefined}
       rel={isExternal ? "noopener noreferrer" : undefined}
     >
       <span class="sr-only">{label}</span>
-      <Icon name={icon} />
+      <Icon name={icon} size="1rem" />
     </a>
   ))}
 </div>
