@@ -53,6 +53,8 @@ const { headings, class: className, ...props } = Astro.props;
 <script>
   import { unwrap } from "@imhonglu/toolkit";
 
+  import { resolveActiveTocIndex } from "../utils/resolve-active-toc-index.ts";
+
   class TableOfContents extends HTMLElement {
     readonly #tabletMedia = matchMedia("(width < 80rem)");
 
@@ -67,13 +69,34 @@ const { headings, class: className, ...props } = Astro.props;
       mobileLabel: unwrap(this.querySelector(".mobile-label")),
     };
 
-    readonly #sections = Array.from(this.querySelectorAll("a")).flatMap((link) => {
-      const slug = link.getAttribute("href")?.slice(1);
-      const heading = slug && document.getElementById(slug);
-      return heading && heading.matches("article :is(h1, h2, h3, h4, h5, h6)")
-        ? [{ link, heading }]
-        : [];
-    });
+    readonly #sections = this.#collectSections();
+
+    /** 본문 밖에 같은 ID가 있어도 목차 링크를 본문 제목에만 연결합니다. */
+    #collectSections() {
+      const headings = document.querySelectorAll<HTMLHeadingElement>(
+        "article :is(h1, h2, h3, h4, h5, h6)",
+      );
+      const byId = new Map(Array.from(headings, (heading) => [heading.id, heading]));
+
+      return Array.from(this.querySelectorAll("a")).flatMap((link) => {
+        const slug = link.getAttribute("href")?.slice(1);
+        const heading = slug && byId.get(slug);
+        if (!heading) {
+          return [];
+        }
+
+        return [
+          {
+            link,
+            heading,
+            scrollMarginTop: 0,
+            get top() {
+              return heading.getBoundingClientRect().top;
+            },
+          },
+        ];
+      });
+    }
 
     connectedCallback() {
       this.#el.details.addEventListener("toggle", this.#handleToggle);
@@ -88,7 +111,7 @@ const { headings, class: className, ...props } = Astro.props;
       }
 
       if (typeof ResizeObserver !== "undefined") {
-        this.#resizeObserver = new ResizeObserver(this.#updateActiveHeading);
+        this.#resizeObserver = new ResizeObserver(this.#refreshMargins);
         this.#resizeObserver.observe(this.#el.summary);
       }
 
@@ -134,21 +157,28 @@ const { headings, class: className, ...props } = Astro.props;
 
     readonly #handleWindowResize = () => {
       this.#el.details.open = this.#isTablet ? this.#isOpen : true;
+      this.#refreshMargins();
+    };
+
+    /** 글꼴 크기나 화면 폭이 바뀔 때만 각 제목의 스크롤 여백을 다시 읽습니다. */
+    readonly #refreshMargins = () => {
+      for (const section of this.#sections) {
+        section.scrollMarginTop =
+          Number.parseFloat(getComputedStyle(section.heading).scrollMarginTop) || 0;
+      }
       this.#updateActiveHeading();
     };
 
     /** 교차 알림 순서와 관계없이 기준선을 지난 마지막 목차 항목을 표시합니다. */
     readonly #updateActiveHeading = () => {
-      const summaryHeight = this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0;
-      // 모바일의 scroll-mt-20에 맞추고 앵커 이동 시 생기는 픽셀 반올림 오차를 허용합니다.
-      const baseline = summaryHeight + 20;
-      const isAtBottom =
-        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
-      const active = isAtBottom
-        ? this.#sections.at(-1)
-        : (this.#sections.findLast(
-            ({ heading }) => Math.floor(heading.getBoundingClientRect().top) <= baseline,
-          ) ?? this.#sections[0]);
+      const index = resolveActiveTocIndex({
+        headings: this.#sections,
+        summaryHeight: this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0,
+        scrollY: window.scrollY,
+        viewportHeight: window.innerHeight,
+        scrollHeight: document.documentElement.scrollHeight,
+      });
+      const active = this.#sections[index];
 
       if (!active || this.#activeLink === active.link) {
         return;
