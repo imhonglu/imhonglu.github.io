@@ -3,21 +3,25 @@ import { SUITS } from "../constants/holdem.ts";
 import type { Suit } from "../types/card.ts";
 import type { HandHint, HandHintDraw } from "../types/hand-hint.ts";
 import type { HoldemTermKey } from "../types/holdem-term-key.ts";
+import { createCardChip } from "./create-card-chip.ts";
 import { createElement } from "./create-element.ts";
+import { createHoldemButton } from "./create-holdem-button.ts";
+import { createTermButton } from "./create-term-button.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 
 const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } satisfies Record<
   Suit,
   string
 >;
-const chipClasses =
-  "inline-flex items-center rounded-sm border bg-canvas px-1 py-0.5 font-mono text-xs leading-none font-semibold";
+const chipClasses = "inline-flex items-center bg-canvas px-1 py-0.5";
 const chipLimit = 12;
 
-function suitColor(suit: Suit) {
-  return suit === "hearts" || suit === "diamonds" ? "text-danger" : "text-ink";
+function isRedSuit(suit: Suit) {
+  return suit === "hearts" || suit === "diamonds";
 }
 
 function odds(count: number, probability: number, labels: HoldemLabels) {
@@ -30,13 +34,10 @@ function termLabel(term: HoldemTermKey | null, classes: string, text: string, fo
     return createElement("span", classes, text);
   }
 
-  const button = createElement(
-    "button",
+  const button = createTermButton(
+    term,
     `${classes} relative cursor-help border-0 p-0 underline decoration-ink-muted/65 decoration-dotted underline-offset-[2px] hover:decoration-current max-sm:py-1 max-sm:after:absolute max-sm:after:-inset-x-1 max-sm:after:-inset-y-2.5 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px] max-sm:after:content-['']`,
   );
-  button.type = "button";
-  button.dataset.term = term;
-  button.setAttribute("aria-expanded", "false");
   // 버튼 바깥의 터치 영역을 유지하려고 안쪽 문구에만 말줄임을 적용합니다.
   button.append(createElement("span", "block truncate", text));
 
@@ -110,24 +111,22 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
   const outs = createElement("div", "holdem-tracker-outs flex flex-wrap items-center gap-1");
   const chips = draw.outs.map(({ rank, suit }) => {
     const rankLabel = ["T", "J", "Q", "K", "A"][rank - 10] ?? String(rank);
-    const chip = createElement(
-      "span",
-      `holdem-out-chip ${chipClasses} border-line ${suitColor(suit)}`,
-      rankLabel + symbols[suit],
-    );
-    chip.lang = "en";
 
-    return chip;
+    return createCardChip({
+      text: rankLabel + symbols[suit],
+      isRed: isRedSuit(suit),
+      className: `holdem-out-chip ${chipClasses} border-line`,
+    });
   });
   outs.append(...chips.slice(0, chipLimit));
   const remaining = chips.slice(chipLimit);
 
   if (remaining.length > 0) {
-    const toggle = createElement(
-      "button",
-      `holdem-out-more ${chipClasses} cursor-pointer justify-center border-control text-ink-muted hover:border-ink hover:text-ink max-sm:min-h-[44px] max-sm:min-w-[44px]`,
-    );
-    toggle.type = "button";
+    const toggle = createHoldemButton({
+      className: `holdem-out-more ${chipClasses} cursor-pointer justify-center rounded-sm border border-control font-mono text-xs leading-none font-semibold text-ink-muted hover:border-ink hover:text-ink max-sm:min-h-[44px] max-sm:min-w-[44px]`,
+      label: "",
+      onClick: () => setExpanded(toggle.getAttribute("aria-expanded") !== "true"),
+    });
     outs.append(toggle);
 
     const setExpanded = (isExpanded: boolean) => {
@@ -145,9 +144,6 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
     };
 
     setExpanded(false);
-    toggle.addEventListener("click", () =>
-      setExpanded(toggle.getAttribute("aria-expanded") !== "true"),
-    );
   }
 
   item.append(row, bar, outs);
@@ -163,7 +159,7 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
 export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): HTMLElement {
   const tracker = createElement(
     "section",
-    "holdem-tracker rounded-2xl border border-line-strong bg-elevated p-3 text-xs/[1.4] tabular-nums max-sm:p-2.5",
+    `holdem-tracker ${holdemSurfaces.railPanel} text-xs/[1.4] tabular-nums`,
     "",
     "tracker",
   );
@@ -177,7 +173,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
   header.append(
     createElement(
       "strong",
-      "holdem-tracker-title text-sm leading-snug font-bold text-ink",
+      `holdem-tracker-title ${holdemTypography.panelTitle} text-ink`,
       copy.trackerTitle,
     ),
     termLabel(
@@ -244,7 +240,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
     suits.append(
       createElement(
         "span",
-        suitColor(suit),
+        isRedSuit(suit) ? "text-danger" : "text-ink",
         `${symbols[suit]} ${hint?.remainingSuits[suit] ?? "-"}`,
       ),
     );

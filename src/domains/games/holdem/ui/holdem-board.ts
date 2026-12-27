@@ -11,7 +11,8 @@ import { formatCardCode } from "./format-card-code.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
-import { holdemButtons } from "./holdem-buttons.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 import { renderSeat, type RenderSeatHintOptions } from "./render-seat.ts";
 
 /** 좌석과 보드에 함께 적용할 카드 강조와 상태 안내입니다. */
@@ -37,7 +38,6 @@ const neutralTransition: TableTransition = {
 };
 
 const emptySet: ReadonlySet<string> = new Set();
-const panelFrame = "rounded-2xl border border-line-strong";
 const streetStep = `${HOLDEM_TERM_TARGET} cursor-help rounded-sm py-1 max-sm:px-1`;
 const activeStreet = `holdem-street ${streetStep} bg-ink px-2 font-semibold text-canvas motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
 // 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
@@ -113,7 +113,7 @@ export class HoldemBoard {
   readonly element = createElement(
     "div",
     [
-      `holdem-table ${panelFrame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-1.5 bg-panel`,
+      `holdem-table ${holdemSurfaces.frame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-1.5 bg-panel`,
       "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
       "max-sm:gap-2.5 max-sm:px-2 max-sm:py-3",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
@@ -138,7 +138,7 @@ export class HoldemBoard {
   readonly #streetSteps;
   readonly #pot = createTermButton(
     "table:pot",
-    `holdem-pot ${holdemButtons.chipAmount} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-xl/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    `holdem-pot ${holdemTypography.chipAmount} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-3.5 max-sm:text-xl/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );

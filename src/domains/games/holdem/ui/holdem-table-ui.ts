@@ -12,6 +12,7 @@ import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemBoard } from "./holdem-board.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { HoldemTermTooltip, type HoldemTooltipContent } from "./holdem-term-tooltip.ts";
 import {
   HoldemToolbar,
@@ -19,6 +20,7 @@ import {
   type HoldemToolbarPreferences,
   type HoldemToolbarPermissions,
 } from "./holdem-toolbar.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 import { playTableTransition } from "./play-table-transition.ts";
 import { renderActionHistory } from "./render-action-history.ts";
 import { renderActions } from "./render-actions.ts";
@@ -66,8 +68,6 @@ export interface HoldemTableRenderOptions extends HoldemToolbarPermissions {
   readonly isTransitionEnabled?: boolean;
 }
 
-const panelFrame = "rounded-2xl border border-line-strong";
-const hideInLobby = "group-has-[.holdem-overlay:not(:empty)]/app:hidden";
 const primary = `${holdemButtons.primary} flex-1`;
 const secondary = `${holdemButtons.secondary} flex-1`;
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
@@ -118,7 +118,7 @@ export class HoldemTableUi {
     [
       "holdem-app group/app mx-auto flex min-h-[calc(100dvh-var(--app-bar-height))] w-full max-w-352 min-w-0 flex-col gap-2",
       "bg-canvas px-[clamp(0.75rem,2vw,1.25rem)] py-2",
-      "text-sm leading-snug wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
+      "text-sm leading-snug tracking-normal wrap-anywhere text-ink tabular-nums [&_*:not(button)]:min-w-0",
       "max-sm:p-2.5",
     ].join(" "),
     "",
@@ -131,14 +131,17 @@ export class HoldemTableUi {
     "holdem-controls grid max-h-[104px] min-h-[104px] grid-cols-1 grid-rows-[minmax(0,auto)] content-center *:min-h-0 max-sm:max-h-[98px] max-sm:min-h-[98px]",
   );
   readonly #tracker = createElement("div", "holdem-tracker-slot empty:hidden", "", "tracker-slot");
-  readonly #logTitle = createElement("strong", "holdem-log-title block text-sm leading-snug");
+  readonly #logTitle = createElement(
+    "strong",
+    `holdem-log-title block ${holdemTypography.panelTitle}`,
+  );
   readonly #history = createElement(
     "ol",
     "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-y-auto pr-0.5 text-xs/[1.4]",
   );
   readonly #overlay = createElement(
     "div",
-    "holdem-overlay absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto rounded-2xl bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]",
+    `holdem-overlay ${holdemSurfaces.frame} absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]`,
     "",
     "overlay",
   );
@@ -165,7 +168,6 @@ export class HoldemTableUi {
       this.#root.addEventListener("keydown", unlock, { signal, passive: true });
       this.#rules = new HoldemRulesDialog({
         labels: this.#labels,
-        toggleClassName: HoldemToolbar.toggleClassName,
         onOpen: () => this.#termTooltip.hide(),
       });
       this.#toolbar = new HoldemToolbar({
@@ -199,16 +201,16 @@ export class HoldemTableUi {
       // 긴 안내 문구를 스크롤할 때도 포커스 링이 잘리지 않도록 안쪽 여백을 둡니다.
       const dock = createElement(
         "div",
-        `holdem-action-dock ${panelFrame} ${hideInLobby} shrink-0 overflow-y-auto bg-elevated px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
+        `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 overflow-y-auto px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
       );
       dock.append(this.#controls);
       this.#main.append(this.#board.element, dock);
 
       this.#rail = createElement(
         "aside",
-        `holdem-rail ${hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
+        `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
       );
-      const log = createElement("div", `holdem-log ${panelFrame} bg-elevated p-3 max-sm:p-2.5`);
+      const log = createElement("div", `holdem-log ${holdemSurfaces.railPanel}`);
       log.append(this.#logTitle, this.#history);
       this.#rail.append(this.#tracker, log);
       stage.append(this.#main, this.#rail, this.#overlay);

@@ -1,12 +1,13 @@
 // cspell:words haspopup
 import { createElement } from "./create-element.ts";
+import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
+import { holdemButtons } from "./holdem-buttons.ts";
 import { renderRulesGuide } from "./render-rules-guide.ts";
 
-/** 규칙 버튼에 적용할 툴바 스타일과 가이드를 열기 전의 동작을 지정합니다. */
+/** 규칙 가이드에 표시할 문구와 가이드를 열기 전의 동작을 지정합니다. */
 export interface HoldemRulesDialogOptions {
   readonly labels: HoldemLabels;
-  readonly toggleClassName: string;
   /** 가이드를 열거나 새 언어로 다시 그리기 전에 용어 설명을 숨깁니다. */
   readonly onOpen: () => void;
 }
@@ -28,20 +29,19 @@ export class HoldemRulesDialog {
   readonly toggleButton: HTMLButtonElement;
 
   /** 툴바의 규칙 버튼과 테이블에 배치할 배경을 준비합니다. */
-  constructor({ labels, toggleClassName, onOpen }: HoldemRulesDialogOptions) {
+  constructor({ labels, onOpen }: HoldemRulesDialogOptions) {
     this.#labels = labels;
     this.#onOpen = onOpen;
     const { signal } = this.#lifetime;
-    this.toggleButton = createElement(
-      "button",
-      `holdem-rules-toggle ${toggleClassName}`,
-      `? ${labels.rules.toggle}`,
-      "rules-toggle",
-    );
-    this.toggleButton.type = "button";
+    this.toggleButton = createHoldemButton({
+      className: `holdem-rules-toggle ${holdemButtons.preferenceToggle}`,
+      label: `? ${labels.rules.toggle}`,
+      testId: "rules-toggle",
+      onClick: () => this.toggle(),
+      signal,
+    });
     this.toggleButton.setAttribute("aria-haspopup", "dialog");
     this.toggleButton.setAttribute("aria-expanded", "false");
-    this.toggleButton.addEventListener("click", () => this.toggle(), { signal });
     this.#dialog.addEventListener(
       "click",
       (event) => {

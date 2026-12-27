@@ -22,6 +22,7 @@ describe("createHoldemButton", () => {
     expect(button.getAttribute("data-testid")).toBe("holdem-call");
     button.click();
     expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onClick).toHaveBeenLastCalledWith();
 
     controller.abort();
     button.click();

@@ -1,8 +1,11 @@
 import type { LobbySeatInfo } from "../types/p2p-protocol.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
+import { createRoomCard } from "./create-room-card.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 import { renderInviteQr } from "./render-invite-qr.ts";
 
 /** 현재 사용자에게 표시할 로비 내용과 사용자 권한을 정의합니다. */
@@ -28,19 +31,15 @@ export interface HoldemRoomLobbyCallbacks {
   readonly onCopyInvite: () => void;
 }
 
-/** 설정 및 종료 카드와 공유하는 스타일과 로비 버튼의 동작을 지정합니다. */
+/** 로비 버튼의 동작과 이벤트 리스너를 해제할 신호를 지정합니다. */
 export interface HoldemRoomLobbyOptions {
   readonly callbacks: HoldemRoomLobbyCallbacks;
   readonly signal: AbortSignal;
-  readonly cardClassName: string;
-  readonly titleClassName: string;
-  readonly rowClassName: string;
 }
 
 type SeatTagKey = "roleHost" | "botBadge" | "youBadge";
 
-const seatTag =
-  "holdem-p2p-tag rounded-full bg-panel px-2.5 font-bold text-ink border border-line-strong py-1 text-xs/[1.4]";
+const seatTag = `holdem-p2p-tag rounded-full bg-panel px-2.5 text-ink border border-line-strong py-1 ${holdemTypography.microLabel}`;
 
 /** 방 코드와 초대 행, 참가자 목록, 호스트와 게스트의 조작 버튼을 관리합니다. */
 export class HoldemRoomLobby {
@@ -69,7 +68,10 @@ export class HoldemRoomLobby {
     "figcaption",
     "holdem-p2p-qr-hint text-xs/[1.4] text-ink-muted",
   );
-  readonly #seatsHeading = createElement("strong", "holdem-p2p-heading");
+  readonly #seatsHeading = createElement(
+    "strong",
+    `holdem-p2p-heading ${holdemTypography.panelTitle}`,
+  );
   readonly #seats = createElement("ol", "holdem-p2p-seats mt-2 grid gap-1.5", "", "lobby-seats");
   readonly #add: HTMLButtonElement;
   readonly #remove: HTMLButtonElement;
@@ -78,16 +80,11 @@ export class HoldemRoomLobby {
   readonly #leave: HTMLButtonElement;
 
   /** 방 UI와 함께 클릭 리스너를 해제하도록 로비 카드를 구성합니다. */
-  constructor({
-    callbacks,
-    signal,
-    cardClassName,
-    titleClassName,
-    rowClassName,
-  }: HoldemRoomLobbyOptions) {
-    this.element = createElement("section", cardClassName, "", "p2p-room");
-    this.#roomTitle = createElement("h2", titleClassName);
-    this.#inviteRow = createElement("div", rowClassName);
+  constructor({ callbacks, signal }: HoldemRoomLobbyOptions) {
+    const card = createRoomCard({ testId: "p2p-room" });
+    this.element = card.element;
+    this.#roomTitle = card.title;
+    this.#inviteRow = createElement("div", holdemSurfaces.roomRow);
 
     const { onCopyInvite, onAddBot, onRemoveBot, onStartMatch, onLeaveRoom } = callbacks;
     const common = { signal, label: "" };
@@ -95,7 +92,7 @@ export class HoldemRoomLobby {
       ...common,
       className: `holdem-lobby-copy ${holdemButtons.secondary}`,
       testId: "lobby-copy",
-      onClick: () => onCopyInvite(),
+      onClick: onCopyInvite,
     });
     this.#inviteRow.append(this.#copy);
     this.#qr.hidden = true;
@@ -105,25 +102,25 @@ export class HoldemRoomLobby {
       ...common,
       className: `holdem-add-bot ${holdemButtons.secondary}`,
       testId: "add-bot",
-      onClick: () => onAddBot(),
+      onClick: onAddBot,
     });
     this.#remove = createHoldemButton({
       ...common,
       className: `holdem-remove-bot ${holdemButtons.secondary}`,
       testId: "remove-bot",
-      onClick: () => onRemoveBot(),
+      onClick: onRemoveBot,
     });
     this.#start = createHoldemButton({
       ...common,
       className: `holdem-start-match holdem-p2p-primary ${holdemButtons.primary}`,
       testId: "start-match",
-      onClick: () => onStartMatch(),
+      onClick: onStartMatch,
     });
     this.#leave = createHoldemButton({
       ...common,
       className: `holdem-lobby-leave ${holdemButtons.secondary}`,
       testId: "lobby-leave",
-      onClick: () => onLeaveRoom(),
+      onClick: onLeaveRoom,
     });
 
     const actions = createElement(
@@ -132,7 +129,6 @@ export class HoldemRoomLobby {
     );
     actions.append(this.#add, this.#remove, this.#start, this.#leave);
     this.element.append(
-      this.#roomTitle,
       this.#roomCode,
       this.#inviteRow,
       this.#qr,

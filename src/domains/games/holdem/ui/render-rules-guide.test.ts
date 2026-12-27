@@ -42,6 +42,9 @@ describe("renderRulesGuide", () => {
     expect(title?.classList).toContain("text-xl");
     expect(title?.classList).toContain("leading-[1.32]");
     const close = button("close");
+    expect(close.classList).toContain("min-h-[44px]");
+    expect(close.classList).toContain("px-3");
+    expect(close.classList).not.toContain("px-3.5");
     expect(close.type).toBe("button");
     expect(close.textContent).toBe(labels.rules.close);
     close.click();
@@ -73,6 +76,9 @@ describe("renderRulesGuide", () => {
 
     for (const key of ["hands", "actions", "glossary", "flow"]) {
       const current = button(`tab-${key}`);
+      expect(current.classList).toContain("min-h-[44px]");
+      expect(current.classList).toContain("aria-selected:bg-ink");
+      expect(current.classList).toContain("aria-selected:text-canvas");
       current.click();
       expect(current.getAttribute("aria-controls")).toBe(panel.id);
       expect(panel.getAttribute("aria-labelledby")).toBe(current.id);

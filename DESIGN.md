@@ -174,11 +174,24 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 ### 앱 UI 타이포그래피 규칙
 
-- 앱 본문과 UI 텍스트에는 `text-base`(16px), `text-sm`(14px), `text-xs`(12px)만 씁니다. **최소 글자 크기는 12px(`text-xs`)입니다.**
+- 앱 본문과 일반 UI 텍스트에는 `text-base`(16px), `text-sm`(14px), `text-xs`(12px)만 씁니다. **최소 글자 크기는 12px(`text-xs`)입니다.**
 - `0.8125rem`, `0.72rem`, `0.7rem`, `0.6875rem`, `0.625rem` 같은 임의 크기와 `font-[750]` 같은 임의 굵기는 쓰지 않습니다.
-- 패널 제목에는 `text-sm font-bold leading-snug`, 팟에는 `text-2xl`(모바일 `text-xl`), 모달·P2P 카드 제목에는 `text-xl`을 씁니다.
-- 방 코드는 `font-mono text-h1 tracking-widest`로 표시합니다.
-- 트럼프 카드 면에만 카드 크기에 따라 글자 크기를 조절할 수 있습니다. 굵기와 행간은 `font-bold leading-[1.1]`로 고정합니다.
+- 홀덤 앱 루트(`.holdem-app`)에는 `text-sm leading-snug tracking-normal tabular-nums`를 기본으로 적용합니다. 문서 본문의 자간(`-0.01em`)은 상속하지 않습니다.
+
+홀덤에서는 다음 요소에 게임 전용 규칙을 적용합니다.
+
+| 요소                                                     | 타이포그래피                                                                                                              |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 패널 제목(트래커·액션 기록·로비 참가자·툴팁·용어집 그룹) | `text-sm leading-snug font-bold`                                                                                          |
+| 팟 금액                                                  | `text-2xl/tight`(모바일 `max-sm:text-xl/tight`)                                                                           |
+| 모달·P2P 카드 제목                                       | `text-xl leading-[1.32] font-semibold tracking-[-0.02em]`                                                                 |
+| 로비 방 코드                                             | `font-mono text-h1 leading-tight font-bold tracking-widest`                                                               |
+| 경기 중 방 코드 배지                                     | `font-mono text-xs font-bold tracking-widest`                                                                             |
+| 액션 기록 항목                                           | `text-xs/[1.4]`                                                                                                           |
+| 원형 마커(딜러·블라인드)                                 | `text-xs leading-none font-bold`                                                                                          |
+| 문자 카드 칩                                             | `text-xs leading-none font-semibold`                                                                                      |
+| 올인 강조 버튼·콜아웃                                    | `font-extrabold` 허용                                                                                                     |
+| 트럼프 카드 면                                           | 트럼프 카드 면에만 카드 크기에 따라 글자 크기를 조절할 수 있습니다. 굵기와 행간은 `font-bold leading-[1.1]`로 고정합니다. |
 
 ## 4. Layout Principles & Spacing Scale
 

@@ -11,7 +11,7 @@ const ko = getHoldemLabels("ko");
 /** 실제 포커스 이동을 확인할 수 있게 규칙 버튼과 가이드를 문서에 연결합니다. */
 function mountDialog() {
   const onOpen = vi.fn<() => void>();
-  const dialog = new HoldemRulesDialog({ labels: en, toggleClassName: "rounded-lg", onOpen });
+  const dialog = new HoldemRulesDialog({ labels: en, onOpen });
   onTestFinished(() => dialog.dispose());
   const { toggleButton, backdrop } = dialog;
   document.body.append(toggleButton, backdrop);
@@ -42,6 +42,10 @@ describe("HoldemRulesDialog", () => {
         'button.holdem-rules-toggle.rounded-lg[data-testid="holdem-rules-toggle"]',
       ),
     ).toBe(true);
+    expect(toggleButton.type).toBe("button");
+    expect(toggleButton.classList).toContain("min-h-[44px]");
+    expect(toggleButton.classList).toContain("aria-pressed:bg-ink");
+    expect(toggleButton.classList).toContain("aria-pressed:text-canvas");
     expect(toggleButton.getAttribute("aria-haspopup")).toBe("dialog");
     expect(toggleButton.getAttribute("aria-expanded")).toBe("false");
     expect(backdrop.matches('.holdem-dialog-backdrop[data-testid="holdem-dialog-backdrop"]')).toBe(
@@ -58,6 +62,9 @@ describe("HoldemRulesDialog", () => {
       ),
     ).toBe(true);
     const close = element('[data-testid="holdem-rules-close"]');
+    expect(close.classList).toContain("min-h-[44px]");
+    expect(close.classList).toContain("px-3");
+    expect(close.classList).not.toContain("px-3.5");
     expect(document.activeElement).toBe(close);
     close.click();
     expect(backdrop.childElementCount).toBe(0);

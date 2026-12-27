@@ -1,5 +1,7 @@
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
+import { createRoomCard } from "./create-room-card.ts";
+import { createSegmentGroup } from "./create-segment-group.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import {
@@ -7,6 +9,7 @@ import {
   type HoldemRoomLobbyCallbacks,
   type HoldemRoomLobbyState,
 } from "./holdem-room-lobby.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
 
 /** 방 UI가 해제될 때까지 전용 테이블 슬롯의 내용을 관리합니다. */
 export interface HoldemRoomUiSlots {
@@ -38,14 +41,6 @@ export interface HoldemRoomLiveBarState {
   readonly notice?: string;
 }
 
-const roomCard = [
-  "holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 rounded-2xl border border-line-strong",
-  "bg-elevated p-[clamp(1rem,3vw,1.75rem)] text-ink shadow-modal",
-  "max-sm:gap-2.5 max-sm:p-3.5",
-].join(" ");
-const roomTitle =
-  "holdem-p2p-title text-xl leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep";
-const roomRow = "holdem-p2p-row flex flex-wrap items-end gap-2";
 const roomInput =
   "holdem-p2p-input min-h-[44px] w-full rounded-lg border border-control bg-canvas px-3 py-2 text-base/[1.4] font-normal text-ink read-only:bg-panel";
 
@@ -68,14 +63,7 @@ export class HoldemRoomUi {
   #isNicknameCustomized = false;
   #lastBadge: Pick<HoldemRoomLiveBarState, "roomCode" | "isHost"> | undefined;
   readonly #lifetime = new AbortController();
-  readonly #modes = createElement(
-    "div",
-    `holdem-mode-switch ${holdemButtons.track} max-sm:w-full`,
-    "",
-    "mode-switch",
-  );
-  readonly #solo: HTMLButtonElement;
-  readonly #p2p: HTMLButtonElement;
+  readonly #modes;
   readonly #bar = createElement(
     "div",
     [
@@ -96,9 +84,8 @@ export class HoldemRoomUi {
     "",
     "p2p-live-banner",
   );
-  readonly #setup = createElement("section", roomCard, "", "p2p-lobby");
-  readonly #setupTitle = createElement("h2", roomTitle);
-  readonly #subtitle = createElement("p", "holdem-p2p-subtitle text-ink-muted");
+  readonly #setup = createRoomCard({ testId: "p2p-lobby" });
+  readonly #subtitle = createElement("p", "holdem-p2p-subtitle break-keep text-ink-muted");
   readonly #nicknameLabel = document.createTextNode("");
   readonly #nickname = createElement("input", roomInput, "", "p2p-nickname");
   readonly #codeLabel = document.createTextNode("");
@@ -121,8 +108,7 @@ export class HoldemRoomUi {
   readonly #copy: HTMLButtonElement;
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
-  readonly #ended = createElement("section", roomCard, "", "p2p-ended");
-  readonly #endedTitle = createElement("h2", roomTitle);
+  readonly #ended = createRoomCard({ testId: "p2p-ended" });
   readonly #backToSetup: HTMLButtonElement;
   readonly #backToSolo: HTMLButtonElement;
 
@@ -139,18 +125,18 @@ export class HoldemRoomUi {
     this.#slots = slots;
     this.#labels = labels;
 
-    this.#modes.setAttribute("role", "group");
-    this.#solo = this.#button(
-      "mode-solo",
-      () => callbacks.onSwitchMode("solo"),
-      holdemButtons.segment,
-    );
-    this.#p2p = this.#button(
-      "mode-p2p",
-      () => callbacks.onSwitchMode("p2p"),
-      holdemButtons.segment,
-    );
-    this.#modes.append(this.#solo, this.#p2p);
+    this.#modes = createSegmentGroup<"solo" | "p2p">({
+      className: "holdem-mode-switch",
+      testId: "mode-switch",
+      label: labels.modeSwitch,
+      options: [
+        { value: "solo", label: labels.soloMode, testId: "mode-solo" },
+        { value: "p2p", label: labels.p2pMode, testId: "mode-p2p" },
+      ],
+      signal,
+      onSelect: (value) => callbacks.onSwitchMode(value),
+    });
+    this.#modes.element.classList.add("max-sm:w-full");
     this.#banner.setAttribute("role", "status");
     this.#alert.setAttribute("role", "alert");
     this.#status.setAttribute("role", "status");
@@ -171,7 +157,7 @@ export class HoldemRoomUi {
       `holdem-p2p-primary ${holdemButtons.primary}`,
     );
     this.#join = this.#button("join-room", callbacks.onJoinRoom);
-    const joinRow = createElement("div", roomRow);
+    const joinRow = createElement("div", holdemSurfaces.roomRow);
     joinRow.append(field(this.#codeLabel, this.#code), this.#join);
     this.#code.addEventListener(
       "keydown",
@@ -183,8 +169,7 @@ export class HoldemRoomUi {
       },
       { signal },
     );
-    this.#setup.append(
-      this.#setupTitle,
+    this.#setup.element.append(
       this.#subtitle,
       field(this.#nicknameLabel, this.#nickname),
       this.#create,
@@ -192,13 +177,7 @@ export class HoldemRoomUi {
       this.#trustNotice,
     );
 
-    this.#lobby = new HoldemRoomLobby({
-      callbacks,
-      signal,
-      cardClassName: roomCard,
-      titleClassName: roomTitle,
-      rowClassName: roomRow,
-    });
+    this.#lobby = new HoldemRoomLobby({ callbacks, signal });
     this.#invite.readOnly = true;
     this.#copy = this.#button("copy-invite", callbacks.onCopyInvite);
     this.#return = this.#button("return-lobby", callbacks.onReturnToLobby);
@@ -206,11 +185,11 @@ export class HoldemRoomUi {
 
     this.#backToSetup = this.#button("back-setup", callbacks.onLeaveRoom);
     this.#backToSolo = this.#button("back-solo", () => callbacks.onSwitchMode("solo"));
-    this.#ended.append(this.#endedTitle, this.#backToSetup, this.#backToSolo);
+    this.#ended.element.append(this.#backToSetup, this.#backToSolo);
 
     try {
       this.#applyLabels();
-      slots.toolbarExtra.append(this.#modes);
+      slots.toolbarExtra.append(this.#modes.element);
       this.setMode("solo");
     } catch (error) {
       this.dispose();
@@ -221,6 +200,8 @@ export class HoldemRoomUi {
   /** 방 문구를 바꾸고 사용자가 편집하지 않은 닉네임만 새 기본값으로 갱신합니다. */
   setLocale(labels: HoldemP2pLabels, defaultNickname?: string): void {
     this.#labels = labels;
+    this.#modes.setGroupLabel(labels.modeSwitch);
+    this.#modes.setLabels((mode) => (mode === "solo" ? labels.soloMode : labels.p2pMode));
 
     if (!this.#isNicknameCustomized && defaultNickname !== undefined) {
       this.#nickname.value = defaultNickname;
@@ -231,8 +212,7 @@ export class HoldemRoomUi {
 
   /** 컨트롤러의 모드를 반영하고 솔로로 돌아가면 방 UI가 쓰던 두 영역을 비웁니다. */
   setMode(mode: "solo" | "p2p"): void {
-    this.#solo.setAttribute("aria-pressed", String(mode === "solo"));
-    this.#p2p.setAttribute("aria-pressed", String(mode === "p2p"));
+    this.#modes.setSelected(mode);
 
     if (mode === "solo") {
       this.clearSessionUi();
@@ -299,7 +279,7 @@ export class HoldemRoomUi {
       this.#bar.remove();
     }
 
-    this.#showCard(this.#setup, isConnecting ? this.#labels.connecting : "", alert);
+    this.#showCard(this.#setup.element, isConnecting ? this.#labels.connecting : "", alert);
   }
 
   /** 방 초대 링크와 좌석, 호스트가 할 수 있는 행동을 표시합니다. */
@@ -333,7 +313,7 @@ export class HoldemRoomUi {
   /** 방 화면을 플레이 종료 사유와 이후에 할 수 있는 행동을 안내하는 화면으로 바꿉니다. */
   showEnded(status: string, alert = ""): void {
     this.clearSessionUi();
-    this.#showCard(this.#ended, status, alert);
+    this.#showCard(this.#ended.element, status, alert);
   }
 
   /** 오버레이를 다시 열지 않고 실시간으로 변경 사항을 알립니다. */
@@ -362,20 +342,17 @@ export class HoldemRoomUi {
     }
 
     this.#lifetime.abort();
-    this.#modes.remove();
+    this.#modes.element.remove();
     this.#bar.remove();
-    this.#setup.remove();
+    this.#setup.element.remove();
     this.#lobby.element.remove();
-    this.#ended.remove();
+    this.#ended.element.remove();
   }
 
   /** 처음 표시할 때와 언어를 변경할 때 같은 컨트롤에 현재 상태에 맞는 문구를 적용합니다. */
   #applyLabels() {
     const labels = this.#labels;
-    this.#modes.setAttribute("aria-label", labels.modeSwitch);
-    this.#solo.textContent = labels.soloMode;
-    this.#p2p.textContent = labels.p2pMode;
-    this.#setupTitle.textContent = labels.title;
+    this.#setup.title.textContent = labels.title;
     this.#subtitle.textContent = labels.subtitle;
     this.#nicknameLabel.data = labels.nickname;
     this.#nickname.placeholder = labels.nicknamePlaceholder;
@@ -390,7 +367,7 @@ export class HoldemRoomUi {
     this.setCopied(this.#isCopied);
     this.#return.textContent = labels.returnToLobby;
     this.#leave.textContent = labels.leaveRoom;
-    this.#endedTitle.textContent = labels.title;
+    this.#ended.title.textContent = labels.title;
     this.#backToSetup.textContent = labels.backToSetup;
     this.#backToSolo.textContent = labels.backToSolo;
     this.#renderBadge();
@@ -402,7 +379,7 @@ export class HoldemRoomUi {
       className: `holdem-${testId} ${classes}`,
       label: "",
       testId,
-      onClick: () => click(),
+      onClick: click,
       signal: this.#lifetime.signal,
     });
   }

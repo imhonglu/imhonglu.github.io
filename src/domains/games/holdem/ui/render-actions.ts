@@ -4,6 +4,7 @@ import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
 
 /** 현재 차례의 액션 영역과 단축키로 누를 수 있는 버튼입니다. */
 export interface RenderedActions {
@@ -31,10 +32,7 @@ export function renderActions(
   signal: AbortSignal,
 ): RenderedActions {
   const element = createElement("div", "holdem-actions grid grid-cols-1 gap-3 max-sm:gap-1.5");
-  const row = createElement(
-    "div",
-    "holdem-buttons flex flex-wrap items-center gap-2 max-sm:gap-1.5",
-  );
+  const row = createElement("div", `holdem-buttons ${holdemSurfaces.compactRow}`);
   const shortcuts: RenderedActions["shortcuts"] = {};
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
 
@@ -108,12 +106,8 @@ export function renderActions(
             "holdem-sizing-delta shrink-0 text-xs text-ink-muted tabular-nums max-sm:hidden",
           )
         : null;
-    const submitLabel = addAction(
-      "r",
-      type,
-      "",
-      `${holdemButtons.action} border border-ink bg-ink font-semibold text-canvas`,
-      () => onAction({ type, amount: slider.valueAsNumber }),
+    const submitLabel = addAction("r", type, "", holdemButtons.betOrRaise, () =>
+      onAction({ type, amount: slider.valueAsNumber }),
     );
     const update = () => {
       const total = slider.valueAsNumber;
@@ -164,11 +158,8 @@ export function renderActions(
   }
 
   if (canAllIn) {
-    const allIn = button(
-      "action-allin",
-      labels.actions["all-in"],
-      `${holdemButtons.action} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
-      () => onAction({ type: "all-in" }),
+    const allIn = button("action-allin", labels.actions["all-in"], holdemButtons.allIn, () =>
+      onAction({ type: "all-in" }),
     );
     attachActionTerm(allIn, "all-in");
     row.append(allIn);
