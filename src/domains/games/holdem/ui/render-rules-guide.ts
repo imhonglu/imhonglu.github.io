@@ -1,10 +1,10 @@
 // cspell:words labelledby
 import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
 import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
+import { createDialogHeader } from "./create-dialog-header.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
-import { holdemButtons } from "./holdem-buttons.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 import { renderHandExampleChips } from "./render-hand-example-chips.ts";
@@ -174,12 +174,15 @@ function renderGlossary({ rules, terms }: HoldemLabels) {
   return content;
 }
 
+let nextRulesGuideId = 0;
+
 /** 처음 홀덤을 접하는 사람이 주제별로 규칙을 찾아볼 수 있는 대화 상자를 반환합니다. */
 export function renderRulesGuide(
   labels: HoldemLabels,
   onClose: () => void,
   signal: AbortSignal,
 ): HTMLElement {
+  const guideId = nextRulesGuideId++;
   const { rules } = labels;
   const dialog = createElement(
     "section",
@@ -190,27 +193,22 @@ export function renderRulesGuide(
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
 
-  const header = createElement(
-    "header",
-    "flex items-center justify-between gap-2 border-b border-line px-4 py-3",
-  );
-  const title = createElement("h2", holdemTypography.cardTitle, rules.title);
-  title.id = "holdem-rules-title";
-  dialog.setAttribute("aria-labelledby", title.id);
-  const close = createHoldemButton({
-    className: `${holdemButtons.compactSecondary} shrink-0 text-sm`,
-    label: rules.close,
-    testId: "rules-close",
-    onClick: onClose,
+  const header = createDialogHeader({
+    titleId: `holdem-rules-title-${guideId}`,
+    titleText: rules.title,
+    className: "border-b border-line px-4 py-3",
+    closeLabel: rules.close,
+    closeTestId: "rules-close",
+    onClose,
     signal,
   });
-  header.append(title, close);
+  dialog.setAttribute("aria-labelledby", header.title.id);
 
   const bar = createElement("div", "flex gap-1 border-b border-line bg-panel px-3 py-2");
   bar.setAttribute("role", "tablist");
   bar.setAttribute("aria-label", rules.title);
   const panel = createElement("div", "flex-1 overflow-y-auto p-4");
-  panel.id = "holdem-rules-panel";
+  panel.id = `holdem-rules-panel-${guideId}`;
   panel.setAttribute("role", "tabpanel");
   panel.tabIndex = 0;
 
@@ -230,7 +228,7 @@ export function renderRulesGuide(
       onClick: () => select(index),
       signal,
     });
-    tab.id = `holdem-rules-tab-${key}`;
+    tab.id = `holdem-rules-tab-${key}-${guideId}`;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", panel.id);
     tab.addEventListener(
@@ -269,7 +267,7 @@ export function renderRulesGuide(
   }
 
   bar.append(...tabs);
-  dialog.append(header, bar, panel);
+  dialog.append(header.element, bar, panel);
   select(0);
 
   return dialog;

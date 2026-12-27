@@ -49,6 +49,10 @@ export interface HoldemP2pLabels {
   readonly connecting: string;
   readonly searchingHost: string;
   readonly leaveRoom: string;
+  readonly close: string;
+  readonly disbandConfirmMessage: string;
+  readonly disbandConfirmAction: string;
+  readonly disbandCancelAction: string;
   readonly returnToLobby: string;
   readonly backToSetup: string;
   readonly backToSolo: string;

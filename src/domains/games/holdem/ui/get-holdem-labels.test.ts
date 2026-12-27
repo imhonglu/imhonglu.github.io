@@ -18,6 +18,24 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels(locale).p2p).toMatchObject({ inviteQrLabel, inviteQrHint });
   });
 
+  it("방을 닫으면 호스트가 솔로 모드로 돌아간다고 안내한다", () => {
+    const { p2p } = getHoldemLabels("ko");
+
+    expect(p2p.close).toBe("닫기");
+    expect(p2p.disbandConfirmMessage).toContain("호스트는 솔로 모드로 돌아갑니다");
+    expect(p2p.disbandConfirmAction).toContain("방 닫");
+    expect(p2p.disbandCancelAction).toBe("로비에 남기");
+  });
+
+  it("tells the host that closing the room returns them to Solo mode", () => {
+    const { p2p } = getHoldemLabels("en");
+
+    expect(p2p.close).toBe("Close");
+    expect(p2p.disbandConfirmMessage).toContain("returns you to Solo mode");
+    expect(p2p.disbandConfirmAction).toContain("Close Room");
+    expect(p2p.disbandCancelAction).toBe("Stay in Lobby");
+  });
+
   it.each(["ko", "en"])(
     "offers conditional connection recovery steps without raw diagnostics in %s",
     (locale) => {

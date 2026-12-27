@@ -145,6 +145,11 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     searchingHost:
       "Looking for the host... If this takes a while, check the room code and make sure the host still has the room open.",
     leaveRoom: "Leave Room",
+    close: "Close",
+    disbandConfirmMessage:
+      "Closing this room disconnects other players and returns you to Solo mode.",
+    disbandConfirmAction: "Close Room",
+    disbandCancelAction: "Stay in Lobby",
     returnToLobby: "Lobby",
     backToSetup: "Back to Room Setup",
     backToSolo: "Switch to Solo",

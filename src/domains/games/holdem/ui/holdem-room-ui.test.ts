@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// cspell:words labelledby
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getHoldemLabels } from "./get-holdem-labels.ts";
@@ -41,8 +42,14 @@ function createCallbacks() {
 }
 
 /** 테이블 없이도 포커스와 텍스트 선택이 작동하도록 방 UI용 슬롯 두 개만 DOM에 추가합니다. */
-function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defaultNickname"> = {}) {
+function mountRoom({
+  isStandalone = false,
+  ...options
+}: Omit<HoldemRoomUiOptions, "labels" | "callbacks"> & { isStandalone?: boolean } = {}) {
   const container = document.createElement("div");
+  if (!isStandalone) {
+    container.className = "holdem-app";
+  }
   const toolbarExtra = document.createElement("div");
   const stageOverlay = document.createElement("div");
   container.append(toolbarExtra, stageOverlay);
@@ -73,10 +80,410 @@ function mountRoom(options: Pick<HoldemRoomUiOptions, "initialRoomCode" | "defau
     throw new Error(`Missing input: ${id}`);
   }
 
-  return { ui, callbacks, toolbarExtra, stageOverlay, find, button, input };
+  return { ui, callbacks, container, toolbarExtra, stageOverlay, find, button, input };
+}
+
+/** 비동기 응답을 기다리는 동안 다른 테이블에서 방 코드를 입력하는 상황을 만듭니다. */
+function focusOtherTable() {
+  const other = mountRoom();
+  other.ui.showSetup();
+  const code = other.input("room-code-input");
+  code.focus();
+  return code;
+}
+
+function pressEscape(target: EventTarget = window) {
+  const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
 }
 
 describe("HoldemRoomUi", () => {
+  it("세 카드에 진입하면 제목이 연결된 다이얼로그의 닫기 버튼에 포커스를 두고 제자리에서 번역한다", () => {
+    const { ui, find, button } = mountRoom();
+    const ko = getHoldemLabels("ko").p2p;
+    expect(document.activeElement).not.toBe(button("mode-solo"));
+
+    for (const id of ["p2p-lobby", "p2p-room", "p2p-ended"]) {
+      if (id === "p2p-lobby") {
+        ui.showSetup();
+      } else if (id === "p2p-room") {
+        ui.showRoom(lobby);
+      } else {
+        ui.showEnded(labels.hostDisconnected);
+      }
+
+      const card = find(id);
+      const close = button("p2p-close");
+      expect(card?.getAttribute("role")).toBe("dialog");
+      expect(card?.getAttribute("aria-labelledby")).toBe(card?.querySelector("h2")?.id);
+      expect(card?.hasAttribute("aria-modal")).toBe(false);
+      expect(card?.contains(close)).toBe(true);
+      expect(close.hidden).toBe(false);
+      expect(close.textContent).toBe(labels.close);
+      expect(document.activeElement).toBe(close);
+      ui.setLocale(ko);
+      expect(button("p2p-close")).toBe(close);
+      expect(close.textContent).toBe(ko.close);
+      ui.setLocale(labels);
+    }
+
+    ui.setMode("solo");
+    expect(document.activeElement).toBe(button("mode-solo"));
+    button("mode-p2p").focus();
+    ui.setMode("solo");
+    expect(document.activeElement).toBe(button("mode-p2p"));
+  });
+
+  it.each(["idle", "error", "connecting", "ended"])(
+    "%s에서 카드 내부 클릭은 무시하고 닫기, Escape, 배경 직접 클릭으로 솔로 복귀를 요청한다",
+    (phase) => {
+      const { ui, callbacks, button, stageOverlay } = mountRoom();
+      if (phase === "ended") {
+        ui.showEnded(labels.hostDisconnected);
+      } else {
+        ui.showSetup({
+          isConnecting: phase === "connecting",
+          alert: phase === "error" ? labels.connectFailed : "",
+        });
+      }
+
+      stageOverlay.querySelector("h2")?.click();
+      expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+      const close = button("p2p-close");
+      expect(close.disabled).toBe(false);
+      close.click();
+      expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+      expect(pressEscape().defaultPrevented).toBe(true);
+      expect(callbacks.onSwitchMode).toHaveBeenNthCalledWith(2, "solo");
+      stageOverlay.click();
+      expect(callbacks.onSwitchMode).toHaveBeenNthCalledWith(3, "solo");
+      expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+    },
+  );
+
+  it("두 테이블에서 설정을 열면 포커스가 있는 테이블만 Escape를 처리한다", () => {
+    const first = mountRoom();
+    const second = mountRoom();
+    second.ui.showSetup();
+    const code = second.input("room-code-input");
+    code.focus();
+    first.ui.showSetup();
+    expect(document.activeElement).toBe(code);
+
+    expect(pressEscape(code).defaultPrevented).toBe(true);
+    expect(first.callbacks.onSwitchMode).not.toHaveBeenCalled();
+    expect(second.callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+  });
+
+  it("다른 테이블의 모달이 열려 있으면 body에서 Escape를 누르거나 카드가 바뀌어도 개입하지 않는다", () => {
+    const { ui, callbacks, button } = mountRoom();
+    const other = mountRoom();
+    ui.showSetup();
+    const modal = document.createElement("div");
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    other.container.append(modal);
+    button("p2p-close").blur();
+    expect(document.activeElement).toBe(document.body);
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(false);
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+    ui.showRoom(lobby);
+    expect(document.activeElement).toBe(document.body);
+    ui.selectInviteInput();
+    expect(document.activeElement).toBe(document.body);
+    ui.setMode("solo");
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("앱 바의 선택 상자에서 누른 Escape를 가로채지 않는다", () => {
+    const { ui, callbacks } = mountRoom();
+    ui.showSetup();
+    const select = document.createElement("select");
+    document.body.append(select);
+    onTestFinished(() => select.remove());
+    select.focus();
+    expect(document.activeElement).toBe(select);
+
+    expect(pressEscape(select).defaultPrevented).toBe(false);
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+  });
+
+  it("body에서 Escape를 누르면 마지막으로 표시하거나 포커스를 받은 테이블만 닫기를 요청한다", () => {
+    const first = mountRoom();
+    const second = mountRoom();
+    first.ui.showSetup();
+    second.ui.showSetup();
+    first.button("p2p-close").blur();
+    expect(document.activeElement).toBe(document.body);
+
+    expect(pressEscape(document.body).defaultPrevented).toBe(true);
+    expect(first.callbacks.onSwitchMode).not.toHaveBeenCalled();
+    expect(second.callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+
+    const mode = first.button("mode-p2p");
+    mode.focus();
+    mode.blur();
+    expect(document.activeElement).toBe(document.body);
+    expect(pressEscape(document.body).defaultPrevented).toBe(true);
+    expect(first.callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+    expect(second.callbacks.onSwitchMode).toHaveBeenCalledOnce();
+  });
+
+  it("마지막 테이블을 dispose하면 body에서 누른 Escape를 이전 테이블이 처리한다", () => {
+    const first = mountRoom();
+    const second = mountRoom();
+    first.ui.showSetup();
+    second.ui.showSetup();
+    first.button("p2p-close").blur();
+    second.ui.dispose();
+
+    expect(document.activeElement).toBe(document.body);
+    expect(pressEscape(document.body).defaultPrevented).toBe(true);
+    expect(first.callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+    expect(second.callbacks.onSwitchMode).not.toHaveBeenCalled();
+  });
+
+  it.each(["solo", "live", "dispose"])(
+    "앱 없이 열린 두 카드 중 마지막 카드를 %s로 닫으면 남은 카드가 Escape를 처리한다",
+    (phase) => {
+      const first = mountRoom({ isStandalone: true });
+      const second = mountRoom({ isStandalone: true });
+      first.ui.showSetup();
+      second.ui.showSetup();
+      expect(pressEscape().defaultPrevented).toBe(true);
+      expect(first.callbacks.onSwitchMode).not.toHaveBeenCalled();
+      expect(second.callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+
+      if (phase === "solo") {
+        second.ui.setMode("solo");
+      } else if (phase === "live") {
+        second.ui.showLiveBar(lobby);
+      } else {
+        second.ui.dispose();
+      }
+
+      expect(pressEscape().defaultPrevented).toBe(true);
+      expect(first.callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+      expect(second.callbacks.onSwitchMode).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("다른 테이블에서 입력하는 동안 연결이 끝나면 포커스를 유지한 채 로비를 표시한다", () => {
+    const { ui, input } = mountRoom();
+    ui.showSetup({ isConnecting: true });
+    const code = focusOtherTable();
+
+    ui.showRoom(lobby);
+
+    expect(input("invite-url").value).toBe(lobby.inviteUrl);
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("다른 테이블에서 입력하는 동안 복사가 실패해도 초대 링크로 포커스나 선택을 옮기지 않는다", () => {
+    const { ui, input } = mountRoom();
+    ui.showRoom(lobby);
+    const invite = input("invite-url");
+    invite.setSelectionRange(0, 0);
+    const code = focusOtherTable();
+
+    ui.selectInviteInput();
+
+    expect(invite.selectionEnd).toBe(0);
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("솔로로 복귀해도 다른 테이블의 입력란에 포커스를 유지한다", () => {
+    const { ui } = mountRoom();
+    ui.showRoom(lobby);
+    const code = focusOtherTable();
+
+    ui.setMode("solo");
+
+    expect(ui.isOverlayOpen()).toBe(false);
+    expect(document.activeElement).toBe(code);
+  });
+
+  it("호스트가 로비에서 솔로를 선택하면 해산을 승인한 뒤에만 전환을 요청한다", () => {
+    const { ui, callbacks, button, find } = mountRoom();
+    ui.setMode("p2p");
+    ui.showRoom(lobby);
+    button("mode-solo").click();
+
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+    expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+    button("p2p-disband-confirm-action").click();
+    expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+  });
+
+  it("게스트가 로비에서 솔로를 선택하면 확인 없이 전환을 요청한다", () => {
+    const { ui, callbacks, button, find } = mountRoom();
+    ui.setMode("p2p");
+    ui.showRoom({ ...lobby, isHost: false });
+    button("mode-solo").click();
+
+    expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+    expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+  });
+
+  it.each(["setup", "ended", "live"])(
+    "호스트가 로비를 벗어나 %s에서 솔로를 선택하면 즉시 전환을 요청한다",
+    (phase) => {
+      const { ui, callbacks, button } = mountRoom();
+      ui.setMode("p2p");
+      ui.showRoom(lobby);
+      if (phase === "setup") {
+        ui.showSetup();
+      } else if (phase === "ended") {
+        ui.showEnded("");
+      } else {
+        ui.showLiveBar(lobby);
+      }
+
+      button("mode-solo").click();
+      expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+    },
+  );
+
+  it("게스트는 로비 배경 클릭을 무시하고 닫기와 Escape로 즉시 솔로로 돌아간다", () => {
+    const { ui, callbacks, button, stageOverlay } = mountRoom();
+    ui.showRoom({ ...lobby, isHost: false });
+    stageOverlay.click();
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+    button("p2p-close").click();
+    expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(callbacks.onSwitchMode).toHaveBeenNthCalledWith(2, "solo");
+    expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+  });
+
+  it("호스트는 배경 클릭을 무시하고 Escape나 계속 대기로 해산을 취소하며 승인해야 솔로로 돌아간다", () => {
+    const { ui, callbacks, button, find, stageOverlay } = mountRoom();
+    ui.showRoom(lobby);
+    const close = button("p2p-close");
+    const cancel = button("p2p-disband-cancel");
+    const banner = find("p2p-disband-confirm");
+    stageOverlay.click();
+    expect(banner?.hasAttribute("hidden")).toBe(true);
+
+    close.click();
+    expect(banner?.hasAttribute("hidden")).toBe(false);
+    expect(document.activeElement).toBe(cancel);
+    stageOverlay.click();
+    expect(banner?.hasAttribute("hidden")).toBe(false);
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(banner?.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(close);
+
+    expect(pressEscape().defaultPrevented).toBe(true);
+    expect(banner?.hasAttribute("hidden")).toBe(false);
+    expect(document.activeElement).toBe(cancel);
+    cancel.click();
+    expect(banner?.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(close);
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+
+    close.click();
+    button("p2p-disband-confirm-action").click();
+    expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+    expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+  });
+
+  it("규칙이 열려 있으면 카드 전환과 솔로 복귀 중 포커스와 Escape 처리를 규칙에 맡긴다", () => {
+    const { ui, callbacks, button } = mountRoom({ isRulesOpen: () => true });
+    const outside = button("mode-p2p");
+    outside.focus();
+    ui.showSetup();
+    expect(document.activeElement).toBe(outside);
+    expect(pressEscape().defaultPrevented).toBe(false);
+    ui.showRoom(lobby);
+    expect(document.activeElement).toBe(outside);
+    expect(pressEscape().defaultPrevented).toBe(false);
+    ui.showEnded("");
+    expect(document.activeElement).toBe(outside);
+    expect(pressEscape().defaultPrevented).toBe(false);
+    ui.setMode("solo");
+    expect(document.activeElement).toBe(outside);
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+  });
+
+  it.each(["solo", "live"])(
+    "%s로 이동하면 해산 확인을 초기화하고 닫기 입력을 무시한다",
+    (phase) => {
+      const { ui, callbacks, button, find, stageOverlay } = mountRoom();
+      ui.showRoom(lobby);
+      button("p2p-close").click();
+      if (phase === "solo") {
+        ui.setMode("solo");
+      } else {
+        ui.showLiveBar(lobby);
+      }
+      expect(pressEscape().defaultPrevented).toBe(false);
+      stageOverlay.click();
+      expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+      ui.showRoom(lobby);
+      expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+      expect(document.activeElement).toBe(button("p2p-close"));
+    },
+  );
+
+  it.each(["room-code-input", "join-room"])(
+    "설정 경고가 바뀌면 %s 포커스를 유지하고 연결 중 비활성화되면 닫기로 이동한다",
+    (id) => {
+      const { ui, button, input } = mountRoom();
+      ui.showSetup();
+      const control = id === "join-room" ? button(id) : input(id);
+      control.focus();
+      ui.showSetup({ alert: labels.connectFailed });
+      expect(document.activeElement).toBe(control);
+      ui.showSetup({ isConnecting: true });
+      expect(control.disabled).toBe(true);
+      expect(document.activeElement).toBe(button("p2p-close"));
+    },
+  );
+
+  it("연결 중 언어를 바꾸고 설정 화면을 갱신해도 도구 모음의 나가기 버튼에 포커스를 유지한다", () => {
+    const { ui, button } = mountRoom();
+    ui.showSetup({ isConnecting: true });
+    const leave = button("leave-room");
+    leave.focus();
+    ui.setLocale(getHoldemLabels("ko").p2p);
+    ui.showSetup({ isConnecting: true });
+    expect(document.activeElement).toBe(leave);
+  });
+
+  it("카드가 열린 채로 해제하면 포커스를 복원하지 않고 모든 닫기 입력을 무시한다", () => {
+    const { ui, callbacks, button, stageOverlay } = mountRoom();
+    ui.showSetup();
+    const close = button("p2p-close");
+    const focusSolo = vi.spyOn(button("mode-solo"), "focus");
+    onTestFinished(() => focusSolo.mockRestore());
+
+    ui.dispose();
+    expect(focusSolo).not.toHaveBeenCalled();
+    expect(pressEscape().defaultPrevented).toBe(false);
+    stageOverlay.click();
+    close.click();
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+  });
+
+  it("솔로로 돌아갈 때 자동 입력된 초대 코드만 지우고 직접 편집한 값은 유지한다", () => {
+    const { ui, input } = mountRoom({ initialRoomCode: roomCode });
+    ui.showSetup();
+    expect(input("room-code-input").value).toBe(roomCode);
+    ui.setMode("solo");
+    ui.showSetup();
+    const code = input("room-code-input");
+    expect(code.value).toBe("");
+    code.value = " USER42 ";
+    code.dispatchEvent(new Event("input"));
+    ui.setMode("solo");
+    ui.showSetup();
+    expect(input("room-code-input").value).toBe(" USER42 ");
+  });
+
   it("오버레이 초기화에 실패하면 모드 버튼과 리스너를 제거하고 기존 슬롯 내용을 보존한다", () => {
     const toolbarExtra = document.createElement("div");
     const stageOverlay = document.createElement("div");
@@ -379,7 +786,10 @@ describe("HoldemRoomUi", () => {
     button("add-bot").click();
     expect(callbacks.onAddBot).toHaveBeenCalledOnce();
 
+    const copy = button("lobby-copy");
+    copy.focus();
     ui.showRoom(lobby);
+    expect(document.activeElement).toBe(copy);
     const seats = find("lobby-seats");
     expect(seats?.children).toHaveLength(2);
     expect(seats?.firstElementChild?.querySelector("strong")?.textContent).toBe("Alice");
@@ -402,6 +812,36 @@ describe("HoldemRoomUi", () => {
     }
     button("lobby-leave").click();
     expect(callbacks.onLeaveRoom).toHaveBeenCalledOnce();
+  });
+
+  it("해산 확인 중 초대 링크 복사가 실패해도 취소 버튼에 포커스를 유지한다", () => {
+    const { ui, button, input } = mountRoom();
+    ui.showRoom(lobby);
+    button("p2p-close").click();
+    const cancel = button("p2p-disband-cancel");
+    expect(document.activeElement).toBe(cancel);
+    const invite = input("invite-url");
+    invite.setSelectionRange(0, 0);
+
+    ui.selectInviteInput();
+
+    expect(document.activeElement).toBe(cancel);
+    expect(invite.selectionEnd).toBe(0);
+  });
+
+  it("규칙이 열린 채 초대 링크 복사가 실패하면 입력란만 도구 모음에 표시한다", () => {
+    const { ui, button, input, toolbarExtra } = mountRoom({ isRulesOpen: () => true });
+    ui.showRoom(lobby);
+    ui.showLiveBar({ roomCode, isHost: true });
+    const focused = button("mode-p2p");
+    focused.focus();
+
+    ui.selectInviteInput();
+
+    const invite = input("invite-url");
+    expect(toolbarExtra.contains(invite)).toBe(true);
+    expect(document.activeElement).toBe(focused);
+    expect(invite.selectionStart).toBe(invite.selectionEnd);
   });
 
   it("경기와 종료 화면으로 전환하면 로비 QR을 비우고 두 화면에 표시하지 않는다", () => {

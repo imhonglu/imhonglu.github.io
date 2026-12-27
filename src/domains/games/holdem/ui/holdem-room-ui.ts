@@ -1,3 +1,4 @@
+import { bindDialogDismiss } from "./bind-dialog-dismiss.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createRoomCard } from "./create-room-card.ts";
@@ -31,7 +32,10 @@ export interface HoldemRoomUiOptions {
   readonly callbacks: HoldemRoomUiCallbacks;
   /** 사용자가 직접 편집할 수 있는 초기 닉네임입니다. 생략하면 비워 둡니다. */
   readonly defaultNickname?: string;
+  /** 자동으로 참가하지 않고 설정 화면에 미리 채울 초대 코드입니다. 생략하거나 null이면 비워 둡니다. */
   readonly initialRoomCode?: string | null;
+  /** 규칙 모달이 열려 있으면 포커스와 Escape 처리를 모달에 맡깁니다. */
+  readonly isRulesOpen?: () => boolean;
 }
 
 /** 경기 중에 표시할 방 정보와 필요할 때 표시할 알림을 정의합니다. */
@@ -39,6 +43,23 @@ export interface HoldemRoomLiveBarState {
   readonly roomCode: string;
   readonly isHost: boolean;
   readonly notice?: string;
+}
+
+type RoomCardKind = "setup" | "room" | "ended";
+
+/** 문서 본문에서 Escape를 처리할 방 오버레이를 활성화 순서대로 보관합니다. */
+const activeOverlays: HTMLElement[] = [];
+
+function activateOverlay(overlay: HTMLElement) {
+  deactivateOverlay(overlay);
+  activeOverlays.push(overlay);
+}
+
+function deactivateOverlay(overlay: HTMLElement) {
+  const index = activeOverlays.indexOf(overlay);
+  if (index !== -1) {
+    activeOverlays.splice(index, 1);
+  }
 }
 
 const roomInput =
@@ -61,6 +82,9 @@ export class HoldemRoomUi {
   #labels: HoldemP2pLabels;
   #isCopied = false;
   #isNicknameCustomized = false;
+  #isRoomCodeCustomized = false;
+  #activeCard: RoomCardKind | null = null;
+  readonly #isRulesOpen: () => boolean;
   #lastBadge: Pick<HoldemRoomLiveBarState, "roomCode" | "isHost"> | undefined;
   readonly #lifetime = new AbortController();
   readonly #modes;
@@ -84,7 +108,7 @@ export class HoldemRoomUi {
     "",
     "p2p-live-banner",
   );
-  readonly #setup = createRoomCard({ testId: "p2p-lobby" });
+  readonly #setup;
   readonly #subtitle = createElement("p", "holdem-p2p-subtitle break-keep text-ink-muted");
   readonly #nicknameLabel = document.createTextNode("");
   readonly #nickname = createElement("input", roomInput, "", "p2p-nickname");
@@ -108,7 +132,7 @@ export class HoldemRoomUi {
   readonly #copy: HTMLButtonElement;
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
-  readonly #ended = createRoomCard({ testId: "p2p-ended" });
+  readonly #ended;
   readonly #backToSetup: HTMLButtonElement;
   readonly #backToSolo: HTMLButtonElement;
 
@@ -119,11 +143,22 @@ export class HoldemRoomUi {
    */
   constructor(
     slots: HoldemRoomUiSlots,
-    { labels, callbacks, defaultNickname, initialRoomCode }: HoldemRoomUiOptions,
+    {
+      labels,
+      callbacks,
+      defaultNickname,
+      initialRoomCode,
+      isRulesOpen = () => false,
+    }: HoldemRoomUiOptions,
   ) {
     const { signal } = this.#lifetime;
     this.#slots = slots;
     this.#labels = labels;
+    this.#isRulesOpen = isRulesOpen;
+    const onCloseToSolo = () => callbacks.onSwitchMode("solo");
+    const cardOptions = { closeLabel: labels.close, onClose: onCloseToSolo, signal };
+    this.#setup = createRoomCard({ testId: "p2p-lobby", ...cardOptions });
+    this.#ended = createRoomCard({ testId: "p2p-ended", ...cardOptions });
 
     this.#modes = createSegmentGroup<"solo" | "p2p">({
       className: "holdem-mode-switch",
@@ -134,7 +169,14 @@ export class HoldemRoomUi {
         { value: "p2p", label: labels.p2pMode, testId: "mode-p2p" },
       ],
       signal,
-      onSelect: (value) => callbacks.onSwitchMode(value),
+      onSelect: (value) => {
+        if (value === "solo" && this.#activeCard === "room") {
+          this.#lobby.requestClose();
+          return;
+        }
+
+        callbacks.onSwitchMode(value);
+      },
     });
     this.#modes.element.classList.add("max-sm:w-full");
     this.#banner.setAttribute("role", "status");
@@ -150,7 +192,13 @@ export class HoldemRoomUi {
       },
       { signal },
     );
-    this.#code.value = initialRoomCode ?? "";
+    this.#code.addEventListener(
+      "input",
+      () => {
+        this.#isRoomCodeCustomized = true;
+      },
+      { signal },
+    );
     this.#create = this.#button(
       "create-room",
       callbacks.onCreateRoom,
@@ -177,20 +225,55 @@ export class HoldemRoomUi {
       this.#trustNotice,
     );
 
-    this.#lobby = new HoldemRoomLobby({ callbacks, signal });
+    this.#lobby = new HoldemRoomLobby({
+      callbacks,
+      signal,
+      onCloseToSolo,
+      isRulesOpen: () => this.#isModalOpen(),
+    });
     this.#invite.readOnly = true;
     this.#copy = this.#button("copy-invite", callbacks.onCopyInvite);
     this.#return = this.#button("return-lobby", callbacks.onReturnToLobby);
     this.#leave = this.#button("leave-room", callbacks.onLeaveRoom);
 
     this.#backToSetup = this.#button("back-setup", callbacks.onLeaveRoom);
-    this.#backToSolo = this.#button("back-solo", () => callbacks.onSwitchMode("solo"));
+    this.#backToSolo = this.#button("back-solo", onCloseToSolo);
     this.#ended.element.append(this.#backToSetup, this.#backToSolo);
 
     try {
       this.#applyLabels();
       slots.toolbarExtra.append(this.#modes.element);
       this.setMode("solo");
+      this.#code.value = initialRoomCode ?? "";
+
+      const focusRoot = slots.stageOverlay.closest(".holdem-app") ?? slots.stageOverlay;
+      focusRoot.addEventListener(
+        "focusin",
+        () => {
+          if (this.#activeCard !== null) {
+            activateOverlay(slots.stageOverlay);
+          }
+        },
+        { signal },
+      );
+
+      bindDialogDismiss({
+        backdrop: slots.stageOverlay,
+        signal,
+        canDismissEscape: () => this.#canDismissEscape(),
+        canDismissBackdrop: () => this.#activeCard === "setup" || this.#activeCard === "ended",
+        onDismiss: (reason) => {
+          if (this.#activeCard !== "room") {
+            onCloseToSolo();
+          } else if (reason === "escape") {
+            if (this.#lobby.isDisbandConfirmOpen()) {
+              this.#lobby.dismissDisbandConfirm();
+            } else {
+              this.#lobby.requestClose();
+            }
+          }
+        },
+      });
     } catch (error) {
       this.dispose();
       throw error;
@@ -215,8 +298,19 @@ export class HoldemRoomUi {
     this.#modes.setSelected(mode);
 
     if (mode === "solo") {
+      const isOverlayPreviouslyOpen = this.#activeCard !== null;
+      const previousActive = document.activeElement;
+      const canRestoreFocus = isOverlayPreviouslyOpen && this.#canManageFocus(previousActive);
+      this.#resetOverlay();
+      if (!this.#isRoomCodeCustomized) {
+        this.#code.value = "";
+      }
+
       this.clearSessionUi();
       this.#slots.stageOverlay.replaceChildren();
+      if (canRestoreFocus) {
+        this.#modes.buttons.get("solo")?.focus();
+      }
     }
   }
 
@@ -246,8 +340,13 @@ export class HoldemRoomUi {
 
   /** 클립보드 복사에 실패하면 직접 복사할 수 있도록 읽기 전용 초대 링크를 표시합니다. */
   selectInviteInput(): void {
+    const previousActive = document.activeElement;
     if (!this.isOverlayOpen() && this.#inviteField.parentElement !== this.#bar) {
       this.#bar.append(this.#inviteField);
+    }
+
+    if (this.#lobby.isDisbandConfirmOpen() || !this.#canManageFocus(previousActive)) {
+      return;
     }
 
     this.#invite.focus();
@@ -267,19 +366,41 @@ export class HoldemRoomUi {
     alert = "",
     isConnecting = false,
   }: { readonly alert?: string; readonly isConnecting?: boolean } = {}): void {
+    // 브라우저가 비활성화된 컨트롤에서 즉시 포커스를 해제할 수 있습니다.
+    const focused = document.activeElement;
     this.#create.disabled = isConnecting;
     this.#join.disabled = isConnecting;
     this.#nickname.disabled = isConnecting;
     this.#code.disabled = isConnecting;
 
     if (isConnecting) {
-      this.#bar.replaceChildren(this.#leave);
-      this.#slots.toolbarExtra.append(this.#bar);
+      if (
+        this.#activeCard === "setup" &&
+        (focused instanceof HTMLButtonElement || focused instanceof HTMLInputElement) &&
+        this.#setup.element.contains(focused) &&
+        focused.disabled &&
+        this.#canManageFocus(focused)
+      ) {
+        this.#setup.closeButton.focus();
+      }
+
+      if (this.#bar.firstElementChild !== this.#leave) {
+        this.#bar.replaceChildren(this.#leave);
+      }
+      if (this.#bar.parentElement !== this.#slots.toolbarExtra) {
+        this.#slots.toolbarExtra.append(this.#bar);
+      }
     } else {
       this.#bar.remove();
     }
 
-    this.#showCard(this.#setup.element, isConnecting ? this.#labels.connecting : "", alert);
+    this.#showCard(
+      "setup",
+      this.#setup.element,
+      this.#setup.closeButton,
+      isConnecting ? this.#labels.connecting : "",
+      alert,
+    );
   }
 
   /** 방 초대 링크와 좌석, 호스트가 할 수 있는 행동을 표시합니다. */
@@ -293,11 +414,18 @@ export class HoldemRoomUi {
     this.#invite.value = state.inviteUrl;
     this.#lobby.attachInviteField(this.#inviteField);
     this.#lobby.render(state, this.#labels);
-    this.#showCard(this.#lobby.element, state.status, state.alert ?? "");
+    this.#showCard(
+      "room",
+      this.#lobby.element,
+      this.#lobby.closeButton,
+      state.status,
+      state.alert ?? "",
+    );
   }
 
   /** 경기를 위해 테이블 위의 오버레이를 비우고 화면을 갱신해도 경기 컨트롤을 유지합니다. */
   showLiveBar({ roomCode, isHost, notice = "" }: HoldemRoomLiveBarState): void {
+    this.#resetOverlay();
     this.#lobby.setInviteUrl("");
     this.#showBar(roomCode, isHost);
     this.#return.hidden = !isHost;
@@ -313,7 +441,7 @@ export class HoldemRoomUi {
   /** 방 화면을 플레이 종료 사유와 이후에 할 수 있는 행동을 안내하는 화면으로 바꿉니다. */
   showEnded(status: string, alert = ""): void {
     this.clearSessionUi();
-    this.#showCard(this.#ended.element, status, alert);
+    this.#showCard("ended", this.#ended.element, this.#ended.closeButton, status, alert);
   }
 
   /** 오버레이를 다시 열지 않고 실시간으로 변경 사항을 알립니다. */
@@ -342,6 +470,7 @@ export class HoldemRoomUi {
     }
 
     this.#lifetime.abort();
+    this.#resetOverlay();
     this.#modes.element.remove();
     this.#bar.remove();
     this.#setup.element.remove();
@@ -349,10 +478,66 @@ export class HoldemRoomUi {
     this.#ended.element.remove();
   }
 
+  /** 다른 테이블의 모달도 포커스와 Escape를 우선 처리합니다. */
+  #isModalOpen() {
+    return (
+      this.#isRulesOpen() || document.querySelector('[role="dialog"][aria-modal="true"]') !== null
+    );
+  }
+
+  /** 앱 밖의 컨트롤을 보호하고 포커스가 없는 경우 마지막 활성 오버레이에 Escape를 맡깁니다. */
+  #canDismissEscape() {
+    if (this.#activeCard === null || this.#isModalOpen()) {
+      return false;
+    }
+
+    const lastActiveOverlay = activeOverlays.at(-1) ?? null;
+    const app = this.#slots.stageOverlay.closest(".holdem-app");
+    if (app === null) {
+      return lastActiveOverlay === null || lastActiveOverlay === this.#slots.stageOverlay;
+    }
+
+    const active = document.activeElement;
+    const activeApp = active instanceof Element ? active.closest(".holdem-app") : null;
+    if (activeApp !== null) {
+      return activeApp === app;
+    }
+
+    if (active !== null && active !== document.body && active !== document.documentElement) {
+      return false;
+    }
+
+    return lastActiveOverlay === this.#slots.stageOverlay;
+  }
+
+  /** 비동기 작업이 끝나도 다른 테이블이나 앱 밖의 포커스를 유지합니다. */
+  #canManageFocus(active: Element | null = document.activeElement) {
+    if (this.#isModalOpen()) {
+      return false;
+    }
+
+    const app = this.#slots.stageOverlay.closest(".holdem-app");
+    return (
+      app === null ||
+      active === null ||
+      active === document.body ||
+      active === document.documentElement ||
+      app.contains(active)
+    );
+  }
+
+  /** 방 카드를 닫을 때 이 테이블의 해산 확인 상태와 Escape 처리 권한을 해제합니다. */
+  #resetOverlay() {
+    this.#activeCard = null;
+    this.#lobby.resetDisbandConfirm();
+    deactivateOverlay(this.#slots.stageOverlay);
+  }
+
   /** 처음 표시할 때와 언어를 변경할 때 같은 컨트롤에 현재 상태에 맞는 문구를 적용합니다. */
   #applyLabels() {
     const labels = this.#labels;
     this.#setup.title.textContent = labels.title;
+    this.#setup.closeButton.textContent = labels.close;
     this.#subtitle.textContent = labels.subtitle;
     this.#nicknameLabel.data = labels.nickname;
     this.#nickname.placeholder = labels.nicknamePlaceholder;
@@ -368,6 +553,7 @@ export class HoldemRoomUi {
     this.#return.textContent = labels.returnToLobby;
     this.#leave.textContent = labels.leaveRoom;
     this.#ended.title.textContent = labels.title;
+    this.#ended.closeButton.textContent = labels.close;
     this.#backToSetup.textContent = labels.backToSetup;
     this.#backToSolo.textContent = labels.backToSolo;
     this.#renderBadge();
@@ -404,8 +590,21 @@ export class HoldemRoomUi {
     }
   }
 
-  /** 활성 카드가 바뀔 때만 상태와 경고를 알리는 영역을 옮깁니다. */
-  #showCard(card: HTMLElement, status: string, alert: string) {
+  /** 카드가 바뀔 때만 포커스를 옮기고 같은 카드의 상태와 경고는 제자리에서 갱신합니다. */
+  #showCard(
+    kind: RoomCardKind,
+    card: HTMLElement,
+    closeButton: HTMLButtonElement,
+    status: string,
+    alert: string,
+  ) {
+    const isCardChanged = this.#activeCard !== kind;
+    const previousActive = document.activeElement;
+    const canFocusCard = isCardChanged && this.#canManageFocus(previousActive);
+    if (isCardChanged && this.#activeCard === "room") {
+      this.#lobby.resetDisbandConfirm();
+    }
+    this.#activeCard = kind;
     this.#status.textContent = status;
     this.#alert.textContent = alert;
 
@@ -417,6 +616,11 @@ export class HoldemRoomUi {
 
     if (card.parentElement !== overlay) {
       overlay.replaceChildren(card);
+      activateOverlay(overlay);
+    }
+
+    if (canFocusCard) {
+      closeButton.focus();
     }
   }
 }

@@ -1,4 +1,5 @@
 // cspell:words haspopup
+import { bindDialogDismiss } from "./bind-dialog-dismiss.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
@@ -42,15 +43,6 @@ export class HoldemRulesDialog {
     });
     this.toggleButton.setAttribute("aria-haspopup", "dialog");
     this.toggleButton.setAttribute("aria-expanded", "false");
-    this.#dialog.addEventListener(
-      "click",
-      (event) => {
-        if (event.target === this.#dialog) {
-          this.toggle(false);
-        }
-      },
-      { signal },
-    );
   }
 
   /** 테이블의 마지막 자식으로 배치할 가이드 배경입니다. */
@@ -110,6 +102,11 @@ export class HoldemRulesDialog {
 
     this.#dialog.replaceChildren(guide);
     this.toggleButton.setAttribute("aria-expanded", "true");
+    bindDialogDismiss({
+      backdrop: this.#dialog,
+      signal,
+      onDismiss: () => this.toggle(false),
+    });
     window.addEventListener("keydown", (event) => this.#handleKeydown(event), { signal });
 
     if (focusedRole === "tabpanel") {
@@ -131,33 +128,25 @@ export class HoldemRulesDialog {
     this.toggleButton.remove();
   }
 
-  /** Escape로 가이드를 닫고 Tab과 Shift+Tab이 가이드 양 끝을 넘을 때 포커스를 순환합니다. */
+  /** Tab과 Shift+Tab이 가이드 양 끝을 넘을 때 포커스를 순환합니다. */
   #handleKeydown(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
       event.isComposing ||
       event.ctrlKey ||
       event.metaKey ||
-      event.altKey
+      event.altKey ||
+      event.key !== "Tab"
     ) {
       return;
     }
 
-    if (event.key === "Escape") {
-      if (event.repeat) {
-        return;
-      }
+    const first = this.#dialog.querySelector("button");
+    const last = this.#dialog.querySelector<HTMLElement>('[role="tabpanel"]');
 
+    if (document.activeElement === (event.shiftKey ? first : last)) {
       event.preventDefault();
-      this.toggle(false);
-    } else if (event.key === "Tab") {
-      const first = this.#dialog.querySelector("button");
-      const last = this.#dialog.querySelector<HTMLElement>('[role="tabpanel"]');
-
-      if (document.activeElement === (event.shiftKey ? first : last)) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      }
+      (event.shiftKey ? last : first)?.focus();
     }
   }
 }

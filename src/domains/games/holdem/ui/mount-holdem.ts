@@ -4,6 +4,7 @@ import {
   HOLDEM_STORAGE_KEYS,
   type HoldemSpeed,
 } from "../constants/pacing.ts";
+import { ROOM_QUERY_PARAM } from "../constants/room-query-param.ts";
 import type { SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { isHoldemSpeed } from "../engine/is-holdem-speed.ts";
@@ -59,6 +60,37 @@ export interface HoldemMountOptions extends Pick<
   readonly locationSearch?: string;
 }
 
+/** 브라우저 주소에 초기 초대 코드가 남아 있을 때만 해당 쿼리를 지웁니다. */
+function clearRoomQueryParam(expectedRoomCode: string) {
+  const { pathname, search, hash } = window.location;
+
+  if (parseRoomCodeFromSearch(search) !== expectedRoomCode) {
+    return;
+  }
+
+  // 다른 쿼리의 인코딩과 값 없는 키를 보존하기 위해 키만 디코딩합니다.
+  const pairs = search
+    .slice(1)
+    .split("&")
+    .filter((pair) => {
+      const [rawKey] = pair.split("=", 1);
+
+      try {
+        return decodeURIComponent(rawKey.replace(/\+/g, " ")) !== ROOM_QUERY_PARAM;
+      } catch {
+        return true;
+      }
+    });
+  const nextSearch = pairs.length > 0 ? `?${pairs.join("&")}` : "";
+  const nextUrl = `${pathname}${nextSearch}${hash}`;
+
+  try {
+    window.history.replaceState(window.history.state, "", nextUrl);
+  } catch {
+    // 브라우저가 주소 변경을 거부해도 솔로 복귀와 세션 정리를 계속합니다.
+  }
+}
+
 /** 저장한 설정이 없거나 저장소에 접근할 수 없으면 `null`을 반환합니다. */
 function readPreference(key: string) {
   try {
@@ -95,15 +127,17 @@ function savePreference(key: string, value: string) {
  * 오류가 하나뿐이면 그대로 다시 던집니다.
  */
 export function mountHoldem(container: HTMLElement, options: HoldemMountOptions = {}): () => void {
-  const { locale, initialSeatCount, botDelayMs, rng, now, onEvent } = options;
+  const { locale, initialSeatCount, botDelayMs, rng, now, onEvent, locationSearch } = options;
   const speed = options.initialSpeed ?? readPreference(HOLDEM_STORAGE_KEYS.speed);
   const initialSpeed = isHoldemSpeed(speed) ? speed : DEFAULT_HOLDEM_SPEED;
   const mutePreference = options.isInitiallyMuted ?? readPreference(HOLDEM_STORAGE_KEYS.muted);
   const isInitiallyMuted =
     mutePreference === true || mutePreference === "1" || mutePreference === "true";
   const diagnostics = options.diagnostics ?? new HoldemDiagnostics();
-  const initialRoomCode = parseRoomCodeFromSearch(options.locationSearch ?? window.location.search);
+  const isBrowserSearch = locationSearch === undefined;
+  const initialRoomCode = parseRoomCodeFromSearch(locationSearch ?? window.location.search);
 
+  let pendingBrowserInviteCode = isBrowserSearch ? initialRoomCode : null;
   let ui: HoldemTableUi | undefined;
   let solo: SoloMatchSession | undefined;
   let p2p: HoldemP2pController | undefined;
@@ -243,7 +277,14 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
       labels: getHoldemLabels(locale),
       initialRoomCode,
       speed: initialSpeed,
-      onModeChange: (mode) => solo?.setPaused(mode === "p2p"),
+      onModeChange: (mode) => {
+        solo?.setPaused(mode === "p2p");
+
+        if (mode === "solo" && pendingBrowserInviteCode !== null) {
+          clearRoomQueryParam(pendingBrowserInviteCode);
+          pendingBrowserInviteCode = null;
+        }
+      },
       diagnostics,
       onEvent,
       now,

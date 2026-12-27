@@ -36,11 +36,12 @@ describe("renderRulesGuide", () => {
         'section.holdem-rules-dialog[data-testid="holdem-rules-dialog"][role="dialog"][aria-modal="true"]',
       ),
     ).toBe(true);
-    expect(dialog.getAttribute("aria-labelledby")).toBe("holdem-rules-title");
-    const title = dialog.querySelector("h2#holdem-rules-title");
-    expect(title?.textContent).toBe(labels.rules.title);
-    expect(title?.classList).toContain("text-xl");
-    expect(title?.classList).toContain("leading-[1.32]");
+    const title = dialog.querySelector("h2");
+    expect.assert(title);
+    expect(dialog.getAttribute("aria-labelledby")).toBe(title.id);
+    expect(title.textContent).toBe(labels.rules.title);
+    expect(title.classList).toContain("text-xl");
+    expect(title.classList).toContain("leading-[1.32]");
     const close = button("close");
     expect(close.classList).toContain("min-h-[44px]");
     expect(close.classList).toContain("px-3");
@@ -55,6 +56,30 @@ describe("renderRulesGuide", () => {
     button("tab-flow").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(button("tab-flow").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps title, panel and tab IDs unique across two guides", () => {
+    const ids = new Set<string>();
+
+    for (const { dialog, button } of [guide(), guide()]) {
+      const title = dialog.querySelector("h2");
+      const panel = dialog.querySelector('[role="tabpanel"]');
+      expect.assert(title);
+      expect.assert(panel);
+      expect(dialog.getAttribute("aria-labelledby")).toBe(title.id);
+      expect(panel.getAttribute("aria-labelledby")).toBe(button("tab-flow").id);
+
+      const tabs = dialog.querySelectorAll('[role="tab"]');
+      for (const tab of tabs) {
+        expect(tab.getAttribute("aria-controls")).toBe(panel.id);
+      }
+
+      for (const element of [title, panel, ...tabs]) {
+        expect(element.id).not.toBe("");
+        expect(ids.has(element.id)).toBe(false);
+        ids.add(element.id);
+      }
+    }
   });
 
   it("opens on four steps and keeps the panel linked to the clicked tab", () => {
