@@ -15,11 +15,12 @@ function mountToolbar() {
   const labels = getHoldemLabels("en");
   const rules = new HoldemRulesDialog({
     labels,
-    toggleClassName: HoldemToolbar.toggleClassName,
     onOpen: vi.fn<() => void>(),
   });
   onTestFinished(() => rules.dispose());
   const onSeatCountChange = vi.fn<(count: number) => void>();
+  const onSpeedChange = vi.fn<(speed: string) => void>();
+  const playClick = vi.fn<() => void>();
   const onNewMatch = vi.fn<() => void>();
   const onHintChange = vi.fn<(isEnabled: boolean) => void>();
   const toolbar = new HoldemToolbar({
@@ -27,8 +28,8 @@ function mountToolbar() {
     signal: lifetime.signal,
     rules,
     preferences: { initialSeatCount: 4 },
-    callbacks: { onSeatCountChange, onNewMatch, onHintChange },
-    playClick: vi.fn<() => void>(),
+    callbacks: { onSeatCountChange, onSpeedChange, onNewMatch, onHintChange },
+    playClick,
     applySpeed: vi.fn<(speed: string) => void>(),
     readMuted: () => undefined,
     applyMuted: vi.fn<(isMuted: boolean) => void>(),
@@ -55,6 +56,8 @@ function mountToolbar() {
     lifetime,
     onNewMatch,
     onSeatCountChange,
+    onSpeedChange,
+    playClick,
     onHintChange,
   };
 }
@@ -88,6 +91,36 @@ describe("HoldemToolbar", () => {
     }
   });
 
+  it("언어 변경 시 선택 버튼을 유지하고 인원은 매치 갱신 후에만 선택한다", () => {
+    const { toolbar, button, lifetime, onSeatCountChange, onSpeedChange, playClick } =
+      mountToolbar();
+    const seat = button("seat-count-6");
+    const speed = button("speed-fast");
+    expect(seat.matches(".holdem-seat-6.holdem-seat-count-6")).toBe(true);
+    expect(speed.classList).toContain("holdem-speed-fast");
+    expect(speed.parentElement?.dataset.testid).toBe("holdem-speed");
+
+    seat.click();
+    speed.click();
+    const labels = getHoldemLabels("ko");
+    toolbar.setLocale(labels);
+    expect(button("seat-count-6")).toBe(seat);
+    expect(button("speed-fast")).toBe(speed);
+    expect(seat.textContent).toBe(labels.seats[6]);
+    expect(speed.textContent).toBe(labels.speeds.fast);
+    expect(seat.getAttribute("aria-pressed")).toBe("false");
+    expect(button("seat-count-4").getAttribute("aria-pressed")).toBe("true");
+    expect(speed.getAttribute("aria-pressed")).toBe("true");
+    expect(playClick).toHaveBeenCalledTimes(2);
+
+    lifetime.abort();
+    seat.click();
+    speed.click();
+    expect(onSeatCountChange.mock.calls).toEqual([[6]]);
+    expect(onSpeedChange.mock.calls).toEqual([["fast"]]);
+    expect(playClick).toHaveBeenCalledTimes(2);
+  });
+
   it("인원과 속도 선택 그룹의 곡률을 유지하고 P2P 전환 중에도 확장 요소를 보존한다", () => {
     const { toolbar, button, container, onNewMatch, onSeatCountChange } = mountToolbar();
     const view = projectTableView(
@@ -109,6 +142,7 @@ describe("HoldemToolbar", () => {
       expect(group?.getAttribute("role")).toBe("group");
       expect(group?.classList).toContain("rounded-lg");
       expect(group?.classList).toContain("p-1");
+      expect(group?.classList).toContain("max-sm:flex-auto");
       expect(group?.children).toHaveLength(3);
       for (const control of group?.children ?? []) {
         expect(control.classList).toContain("rounded-sm");

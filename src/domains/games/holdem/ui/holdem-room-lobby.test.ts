@@ -32,13 +32,7 @@ function createLobby() {
     onLeaveRoom: vi.fn<() => void>(),
     onCopyInvite: vi.fn<() => void>(),
   };
-  const lobby = new HoldemRoomLobby({
-    callbacks,
-    signal: controller.signal,
-    cardClassName: "",
-    titleClassName: "",
-    rowClassName: "",
-  });
+  const lobby = new HoldemRoomLobby({ callbacks, signal: controller.signal });
   lobby.render(state, labels);
 
   function button(id: string) {
@@ -65,6 +59,32 @@ function createLobby() {
 }
 
 describe("HoldemRoomLobby", () => {
+  it("로비 카드와 초대 행에 공통 스타일을 적용하고 방 제목과 좌석 제목을 구분한다", () => {
+    const { lobby, button } = createLobby();
+    const card = lobby.element;
+    const title = card.querySelector("h2.holdem-p2p-title");
+    const heading = card.querySelector(".holdem-p2p-heading");
+
+    expect(card.dataset.testid).toBe("holdem-p2p-room");
+    expect([...card.classList]).toEqual(
+      expect.arrayContaining([
+        "holdem-p2p-card",
+        "bg-elevated",
+        "w-[min(100%,32rem)]",
+        "grid-cols-1",
+        "shadow-modal",
+      ]),
+    );
+    expect(card.firstElementChild).toBe(title);
+    expect(title?.textContent).toBe(labels.roomCode);
+    expect(title?.classList).toContain("text-xl");
+    expect(button("lobby-copy").parentElement?.classList).toContain("holdem-p2p-row");
+    expect(heading?.textContent).toBe(labels.seatsHeading);
+    expect(heading?.classList).toContain("text-sm");
+    expect(heading?.classList).toContain("leading-snug");
+    expect(heading?.classList).toContain("font-bold");
+  });
+
   it("초대 행과 좌석 제목 사이에 QR 코드와 스캔 안내를 표시한다", () => {
     const { lobby, button, inviteSvg } = createLobby();
     const qr = lobby.element.querySelector<HTMLElement>('figure[data-testid="holdem-invite-qr"]');
@@ -152,7 +172,6 @@ describe("HoldemRoomLobby", () => {
     const card = lobby.element;
     const seats = card.querySelector('[data-testid="holdem-lobby-seats"]');
 
-    expect(card.dataset.testid).toBe("holdem-p2p-room");
     expect(card.querySelector('[data-testid="holdem-lobby-room-code"]')?.textContent).toBe(
       state.roomCode,
     );

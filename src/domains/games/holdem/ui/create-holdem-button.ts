@@ -21,7 +21,7 @@ export function createHoldemButton({
 }: CreateHoldemButtonOptions) {
   const button = createElement("button", className, label, testId);
   button.type = "button";
-  button.addEventListener("click", onClick, { signal });
+  button.addEventListener("click", () => onClick(), { signal });
 
   return button;
 }

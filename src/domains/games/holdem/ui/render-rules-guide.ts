@@ -2,8 +2,11 @@
 import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
 import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
 import { createElement } from "./create-element.ts";
+import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 import { renderHandExampleChips } from "./render-hand-example-chips.ts";
 
 const glossaryGroups = [
@@ -42,7 +45,7 @@ function renderFlow({ rules }: HoldemLabels) {
     const copy = createElement("div", "space-y-1");
 
     copy.append(
-      createElement("h3", "font-semibold text-ink", term),
+      createElement("h3", "font-semibold text-ink break-keep", term),
       createElement("p", "text-sm text-ink-muted", summary),
     );
     row.append(
@@ -68,7 +71,7 @@ function renderHands({ categories, rules }: HoldemLabels) {
     const copy = createElement("div", "space-y-1.5");
 
     copy.append(
-      createElement("h3", "font-semibold text-ink", categories[category]),
+      createElement("h3", "font-semibold text-ink break-keep", categories[category]),
       createElement("p", "text-xs text-ink-muted", rules.handDescriptions[category]),
       renderHandExampleChips({ cards, coreCount, chipPaddingClasses: "py-1" }),
     );
@@ -86,20 +89,42 @@ function renderHands({ categories, rules }: HoldemLabels) {
   return list;
 }
 
+/** 액션 이름과 용어집의 표제어에 붙일 설명입니다. */
+interface RuleDefinition {
+  readonly term: string;
+  readonly summary: string;
+  readonly badge?: string;
+}
+
+/** 용어집 항목에는 표제어 옆에 분류 배지를 함께 표시합니다. */
+function renderDefinitions(items: readonly RuleDefinition[]) {
+  const list = createElement("dl", "space-y-3");
+
+  for (const { term, summary, badge } of items) {
+    const entry = createElement("div", "space-y-0.5");
+    const title = createElement("dt", "font-semibold text-ink", term);
+
+    if (badge !== undefined) {
+      title.classList.add("flex", "flex-wrap", "items-center", "gap-1.5");
+      title.append(
+        createElement(
+          "span",
+          `${holdemTypography.microLabel} rounded-full bg-panel px-1.5 py-0.5 text-ink-muted`,
+          badge,
+        ),
+      );
+    }
+
+    entry.append(title, createElement("dd", "text-sm text-ink-muted", summary));
+    list.append(entry);
+  }
+
+  return list;
+}
+
 /** 베팅할 때 선택할 수 있는 액션과 단축키를 안내합니다. */
 function renderActions({ rules }: HoldemLabels) {
   const content = createElement("div", "space-y-4");
-  const actions = createElement("dl", "space-y-3");
-
-  for (const { term, summary } of rules.actionItems) {
-    const entry = createElement("div", "space-y-0.5");
-    entry.append(
-      createElement("dt", "font-semibold text-ink", term),
-      createElement("dd", "text-sm text-ink-muted", summary),
-    );
-    actions.append(entry);
-  }
-
   const shortcuts = createElement(
     "ul",
     "grid grid-cols-2 gap-1.5 border-t border-line pt-4 max-sm:grid-cols-1",
@@ -118,7 +143,7 @@ function renderActions({ rules }: HoldemLabels) {
     shortcuts.append(row);
   }
 
-  content.append(actions, shortcuts);
+  content.append(renderDefinitions(rules.actionItems), shortcuts);
 
   return content;
 }
@@ -129,34 +154,19 @@ function renderGlossary({ rules, terms }: HoldemLabels) {
 
   for (const [group, keys] of glossaryGroups) {
     const section = createElement("section", "space-y-3");
-    const list = createElement("dl", "space-y-3");
-
-    for (const key of keys) {
+    const definitions = keys.map((key) => {
       const { title, badge, summary } = terms[key];
-      const term = createElement(
-        "dt",
-        "flex flex-wrap items-center gap-1.5 font-semibold text-ink",
-        title,
-      );
-      term.append(
-        createElement(
-          "span",
-          "rounded-full bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
-          badge,
-        ),
-      );
-      const row = createElement("div", "space-y-0.5");
-      row.append(term, createElement("dd", "text-sm text-ink-muted", summary));
-      list.append(row);
-    }
+
+      return { term: title, badge, summary };
+    });
 
     section.append(
       createElement(
         "h3",
-        "border-b border-line pb-1 text-sm leading-snug font-bold",
+        `${holdemTypography.panelTitle} border-b border-line pb-1.5 text-ink break-keep`,
         rules.glossaryGroups[group],
       ),
-      list,
+      renderDefinitions(definitions),
     );
     content.append(section);
   }
@@ -173,7 +183,7 @@ export function renderRulesGuide(
   const { rules } = labels;
   const dialog = createElement(
     "section",
-    "holdem-rules-dialog flex max-h-[min(82dvh,36rem)] w-[min(100%,34rem)] flex-col overflow-hidden rounded-2xl border border-line-strong bg-elevated text-left text-sm leading-normal text-ink shadow-modal",
+    `holdem-rules-dialog ${holdemSurfaces.modalCard} flex max-h-[min(82dvh,36rem)] w-[min(100%,34rem)] flex-col overflow-hidden text-left text-sm leading-normal`,
     "",
     "rules-dialog",
   );
@@ -184,21 +194,16 @@ export function renderRulesGuide(
     "header",
     "flex items-center justify-between gap-2 border-b border-line px-4 py-3",
   );
-  const title = createElement(
-    "h2",
-    "text-xl leading-[1.32] font-semibold tracking-[-0.02em] text-balance break-keep",
-    rules.title,
-  );
+  const title = createElement("h2", holdemTypography.cardTitle, rules.title);
   title.id = "holdem-rules-title";
   dialog.setAttribute("aria-labelledby", title.id);
-  const close = createElement(
-    "button",
-    `${holdemButtons.secondary} shrink-0 px-3 text-sm`,
-    rules.close,
-    "rules-close",
-  );
-  close.type = "button";
-  close.addEventListener("click", () => onClose(), { signal });
+  const close = createHoldemButton({
+    className: `${holdemButtons.compactSecondary} shrink-0 text-sm`,
+    label: rules.close,
+    testId: "rules-close",
+    onClick: onClose,
+    signal,
+  });
   header.append(title, close);
 
   const bar = createElement("div", "flex gap-1 border-b border-line bg-panel px-3 py-2");
@@ -217,12 +222,17 @@ export function renderRulesGuide(
   };
   const keys = ["flow", "hands", "actions", "glossary"] as const;
   const tabs = keys.map((key, index) => {
-    const tab = createElement("button", "", rules.tabs[key], `rules-tab-${key}`);
-    tab.type = "button";
+    const tab = createHoldemButton({
+      className:
+        "min-h-[44px] flex-1 rounded-md px-1.5 text-xs font-semibold text-ink-muted aria-selected:bg-ink aria-selected:text-canvas aria-[selected=false]:hover:text-ink sm:px-2.5 sm:text-sm",
+      label: rules.tabs[key],
+      testId: `rules-tab-${key}`,
+      onClick: () => select(index),
+      signal,
+    });
     tab.id = `holdem-rules-tab-${key}`;
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", panel.id);
-    tab.addEventListener("click", () => select(index), { signal });
     tab.addEventListener(
       "keydown",
       (event) => {
@@ -248,8 +258,6 @@ export function renderRulesGuide(
       const isActive = index === activeIndex;
       tab.setAttribute("aria-selected", String(isActive));
       tab.tabIndex = isActive ? 0 : -1;
-      const colors = isActive ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink";
-      tab.className = `min-h-[44px] flex-1 rounded-md px-1.5 text-xs font-semibold sm:px-2.5 sm:text-sm ${colors}`;
       const key = keys[index];
 
       if (isActive && key) {

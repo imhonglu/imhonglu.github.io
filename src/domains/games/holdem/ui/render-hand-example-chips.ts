@@ -1,3 +1,4 @@
+import { createCardChip } from "./create-card-chip.ts";
 import { createElement } from "./create-element.ts";
 
 /** 족보 예시의 카드와 강조 범위, 칩 배치와 여백을 지정합니다. */
@@ -25,14 +26,13 @@ export function renderHandExampleChips(options: HandExampleChipsOptions): HTMLEl
       index < coreCount
         ? "border-caution bg-caution-surface dark:bg-canvas dark:ring-1 dark:ring-caution/50"
         : "border-line bg-canvas";
-    const color = /[♥♦]/u.test(card) ? "text-danger" : "text-ink";
-    const chip = createElement(
-      "span",
-      `rounded-sm border px-1.5 ${padding} font-mono text-xs leading-none font-semibold ${surface} ${color}`,
-      card,
+    chips.append(
+      createCardChip({
+        text: card,
+        isRed: /[♥♦]/u.test(card),
+        className: `px-1.5 ${padding} ${surface}`,
+      }),
     );
-    chip.lang = "en";
-    chips.append(chip);
   }
 
   return chips;

@@ -14,16 +14,17 @@ const segmentButton = [
   "max-md:min-h-[44px] max-md:min-w-[44px] max-sm:flex-auto",
 ].join(" ");
 
-/** 홀덤 조작 버튼과 스택 및 팟 금액 옆의 칩 모양 테두리에 쓰는 공통 스타일을 정의합니다. */
+/** 홀덤 조작 버튼, 설정 토글, 세그먼트 트랙에 쓰는 공통 스타일을 정의합니다. */
 export const holdemButtons = {
   base: buttonBase,
   secondary: `${standardButton} border-control bg-elevated text-ink`,
+  compactSecondary: `${buttonBase} min-h-[44px] min-w-0 rounded-lg border border-control bg-elevated px-3 font-semibold text-ink`,
+  preferenceToggle: `${buttonBase} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas`,
   primary: `${standardButton} border-ink bg-ink text-canvas`,
   ghost: `${actionButton} border border-control bg-transparent font-semibold text-ink-muted`,
-  action: actionButton,
   checkOrCall: `${actionButton} border border-control bg-elevated font-semibold text-ink`,
+  betOrRaise: `${actionButton} border border-ink bg-ink font-semibold text-canvas`,
+  allIn: `${actionButton} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
   segment: segmentButton,
   track: "flex flex-wrap items-center gap-0.5 rounded-lg bg-panel p-1",
-  chipAmount:
-    "inline-flex items-center gap-[0.4em] before:m-[2px] before:size-[0.7em] before:flex-none before:rounded-full before:border before:border-dashed before:border-current before:outline before:outline-offset-1 before:outline-current",
 };

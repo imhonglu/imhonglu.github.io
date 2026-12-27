@@ -3,11 +3,12 @@ import type { PublicSeatView, SeatTableView } from "../types/game.ts";
 import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
+import { createTermButton } from "./create-term-button.ts";
 import type { TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatDecisionText } from "./format-decision-text.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
-import { holdemButtons } from "./holdem-buttons.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 
 const badgeTarget =
   "relative max-sm:after:absolute max-sm:after:-inset-2.5 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px] max-sm:after:content-['']";
@@ -37,12 +38,9 @@ function createMarker(
   title: string,
   termKey: HoldemTermKey,
 ) {
-  const badge = createElement("button", classes, label);
-  badge.type = "button";
-  badge.dataset.term = termKey;
+  const badge = createTermButton(termKey, classes, label);
   badge.dataset.focusKey = `seat:${seat.id}:${termKey}`;
   badge.setAttribute("aria-label", title);
-  badge.setAttribute("aria-expanded", "false");
 
   return badge;
 }
@@ -167,7 +165,7 @@ export function renderSeat(
 
   const stack = createElement(
     "strong",
-    `holdem-stack h-5 w-full justify-center whitespace-nowrap max-sm:h-4.5 ${holdemButtons.chipAmount}`,
+    `holdem-stack h-5 w-full justify-center whitespace-nowrap max-sm:h-4.5 ${holdemTypography.chipAmount}`,
     String(seat.stack),
   );
   stack.setAttribute("aria-label", `${labels.stack} ${seat.stack}`);
@@ -281,16 +279,13 @@ export function renderSeat(
       const classes = `holdem-hand-badge inline-block max-w-full rounded-full border px-2 py-0.5 text-xs leading-none ${badgeStyle}`;
 
       if (hint.handTermKey) {
-        const badge = createElement(
-          "button",
+        const badge = createTermButton(
+          hint.handTermKey,
           `${classes} ${badgeTarget} cursor-help underline decoration-dotted underline-offset-[2px]`,
           "",
           "hand-badge",
         );
-        badge.type = "button";
-        badge.dataset.term = hint.handTermKey;
         badge.dataset.focusKey = "viewer:hand-badge";
-        badge.setAttribute("aria-expanded", "false");
         // 버튼에 말줄임을 적용하면 바깥으로 확장한 터치 영역도 잘립니다.
         badge.append(createElement("span", "block truncate", hint.handBadge));
         hintSlot.append(badge);

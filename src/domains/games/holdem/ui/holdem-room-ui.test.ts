@@ -127,6 +127,8 @@ describe("HoldemRoomUi", () => {
     ui.setMode("p2p");
     ui.showSetup();
     const setup = find("p2p-lobby");
+    const solo = button("mode-solo");
+    const p2p = button("mode-p2p");
     const name = input("p2p-nickname");
     const code = input("room-code-input");
     name.value = " 지민 ";
@@ -138,15 +140,21 @@ describe("HoldemRoomUi", () => {
     ui.setLocale(ko, "훌륭한사자482");
 
     expect(stageOverlay.firstElementChild).toBe(setup);
+    expect(setup?.classList).toContain("w-[min(100%,32rem)]");
+    expect(setup?.classList).toContain("grid-cols-1");
     expect(find("mode-switch")?.getAttribute("aria-label")).toBe(ko.modeSwitch);
-    expect(button("mode-solo").textContent).toBe(ko.soloMode);
-    expect(button("mode-p2p").textContent).toBe(ko.p2pMode);
-    expect(button("mode-p2p").getAttribute("aria-pressed")).toBe("true");
+    expect(button("mode-solo")).toBe(solo);
+    expect(button("mode-p2p")).toBe(p2p);
+    expect(solo.textContent).toBe(ko.soloMode);
+    expect(p2p.textContent).toBe(ko.p2pMode);
+    expect(p2p.getAttribute("aria-pressed")).toBe("true");
     const title = setup?.querySelector("h2");
     expect(title?.textContent).toBe(ko.title);
     expect(title?.classList).toContain("text-xl");
     expect(title?.classList).toContain("leading-[1.32]");
-    expect(setup?.querySelector(".holdem-p2p-subtitle")?.textContent).toBe(ko.subtitle);
+    const subtitle = setup?.querySelector(".holdem-p2p-subtitle");
+    expect(subtitle?.textContent).toBe(ko.subtitle);
+    expect(subtitle?.classList).toContain("break-keep");
     expect(setup?.querySelector(".holdem-p2p-notice")?.textContent).toBe(ko.trustNotice);
     expect(input("p2p-nickname").value).toBe(" 지민 ");
     expect(name.closest("label")?.textContent).toBe(ko.nickname);
@@ -156,6 +164,7 @@ describe("HoldemRoomUi", () => {
     expect(document.activeElement).toBe(code);
     expect(code.closest("label")?.textContent).toBe(ko.roomCode);
     expect(code.placeholder).toBe(ko.roomCodePlaceholder);
+    expect(button("join-room").parentElement?.classList).toContain("holdem-p2p-row");
     expect(button("join-room").textContent).toBe(ko.joinRoom);
   });
 
@@ -251,6 +260,8 @@ describe("HoldemRoomUi", () => {
 
     ui.showEnded("");
     ui.setLocale(ko);
+    expect(find("p2p-ended")?.classList).toContain("w-[min(100%,32rem)]");
+    expect(find("p2p-ended")?.classList).toContain("grid-cols-1");
     expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.title);
     expect(button("back-setup").textContent).toBe(ko.backToSetup);
     expect(button("back-solo").textContent).toBe(ko.backToSolo);
@@ -270,6 +281,9 @@ describe("HoldemRoomUi", () => {
 
     p2p.click();
     expect(callbacks.onSwitchMode).toHaveBeenCalledWith("p2p");
+    expect(solo.getAttribute("aria-pressed")).toBe("true");
+    expect(p2p.getAttribute("aria-pressed")).toBe("false");
+
     ui.setMode("p2p");
     ui.showSetup();
     expect(solo.getAttribute("aria-pressed")).toBe("false");
@@ -277,6 +291,9 @@ describe("HoldemRoomUi", () => {
 
     solo.click();
     expect(callbacks.onSwitchMode).toHaveBeenLastCalledWith("solo");
+    expect(solo.getAttribute("aria-pressed")).toBe("false");
+    expect(p2p.getAttribute("aria-pressed")).toBe("true");
+
     ui.setMode("solo");
     expect(solo.getAttribute("aria-pressed")).toBe("true");
     expect(p2p.getAttribute("aria-pressed")).toBe("false");

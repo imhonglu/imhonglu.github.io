@@ -2,6 +2,7 @@
 import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 import { createElement } from "./create-element.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
+import { holdemTypography } from "./holdem-typography.ts";
 import {
   renderHandExampleChips,
   type HandExampleChipsOptions,
@@ -94,10 +95,10 @@ function renderContent(
 ) {
   const header = createElement("div", "flex flex-wrap items-center gap-1.5");
   header.append(
-    createElement("strong", "text-sm leading-snug font-bold break-keep", title),
+    createElement("strong", `${holdemTypography.panelTitle} break-keep text-ink`, title),
     createElement(
       "span",
-      "rounded-md bg-panel px-1.5 py-0.5 text-xs font-medium text-ink-muted",
+      `${holdemTypography.microLabel} rounded-md bg-panel px-2 py-0.5 text-ink-muted`,
       badge,
     ),
   );
