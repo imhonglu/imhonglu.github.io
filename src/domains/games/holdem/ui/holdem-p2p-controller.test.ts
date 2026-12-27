@@ -519,6 +519,8 @@ describe("HoldemP2pController", () => {
     expect(host.connectTransport).toHaveBeenCalledOnce();
 
     host.click("leave-room");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
     host.controller.setLocale("en");
     expect(host.input("p2p-nickname").disabled).toBe(false);
     expect(host.find("p2p-room")).toBeNull();
@@ -1003,6 +1005,36 @@ describe("HoldemP2pController", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it("호스트가 나가기를 취소하면 연결을 유지하고 해산을 확인하면 게스트에게 알리고 P2P 설정으로 돌아간다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    await host.enter();
+    const guest = new GuestMatchSession({
+      transport: hub.connect("guest"),
+      playerName: "Guest",
+      onUpdate: () => {},
+    });
+    onTestFinished(() => guest.close());
+
+    host.click("lobby-leave");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-cancel");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+    expect(host.find("p2p-room")).not.toBeNull();
+    expect(host.find("lobby-seats")?.children).toHaveLength(2);
+    expect(guest.getSnapshot().connectionState).toBe("connected");
+    expect(hub.departures).toEqual([]);
+
+    host.click("lobby-leave");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
+    expect(host.controller.getMode()).toBe("p2p");
+    expect(host.find("p2p-room")).toBeNull();
+    expect(host.find("p2p-lobby")).not.toBeNull();
+    await vi.waitFor(() => expect(hub.departures).toEqual(["host"]));
+    expect(guest.getSnapshot().connectionState).toBe("host-disconnected");
+  });
+
   it("호스트는 로비 닫기를 취소할 수 있고 해산을 확인해야 게스트에게 알리고 솔로로 돌아간다", async () => {
     const hub = new MockP2pHub();
     const host = mountPeer(hub, "host");
@@ -1086,6 +1118,8 @@ describe("HoldemP2pController", () => {
     expect(host.input("invite-url").selectionEnd).toBe(invitation.length);
 
     host.click("leave-room");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
     await vi.waitFor(() =>
       expect(host.diagnostics.getRecent().at(-1)).toMatchObject({ code: "close-failed" }),
     );
@@ -1211,6 +1245,8 @@ describe("HoldemP2pController", () => {
     expect(peer.diagnostics.getRecent().some(({ type }) => type === "bot-acted")).toBe(false);
     expect(peer.find("lobby-seats")?.children).toHaveLength(2);
     peer.click("lobby-leave");
+    expect(peer.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    peer.click("p2p-disband-confirm-action");
     expect(peer.find("p2p-lobby")).not.toBeNull();
   });
 
