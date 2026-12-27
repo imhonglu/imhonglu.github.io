@@ -248,7 +248,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - **Ghost** (`폴드`, 보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
   - 다이얼로그 닫기에만 **무테 고스트 아이콘 버튼**(`rounded-lg border-transparent bg-transparent text-ink-muted hover:bg-panel hover:text-ink`)을 씁니다. `44×44px` 터치 영역 중앙에 `20px` 크기의 `×` SVG를 놓고 `aria-label`에 `닫기`처럼 문자 `X`가 아닌 행동을 적습니다.
   - **High-Emphasis Special** (`올인`)에는 단일 `2px` 크림슨 테두리와 강조 배경, 굵은 글자(`border-2 border-danger bg-danger-surface text-danger`)를 적용합니다. 이중 inset 그림자는 쓰지 않습니다. 호버 시 `bg-danger text-canvas`로 바꿉니다.
-  - **위험 확인 실행 버튼**(`방 닫고 나가기` 등)은 크림슨으로 채웁니다(`border-danger bg-danger text-canvas`). 호버 시 임의의 `box-shadow`를 추가하지 않고 테두리와 표면의 명도만 바꿉니다.
+  - **위험 확인 실행 버튼**(`방 닫고 나가기` 등)은 크림슨으로 채웁니다(`border-danger bg-danger text-canvas`). 호버 시 임의의 `box-shadow`를 추가하지 않고 표면의 명도만 바꿉니다.
 - **홀덤 상태 표시**에서 승리는 에메랄드, 현재 차례와 딜러, 팟은 앰버, 올인과 경고는 크림슨으로 강조합니다.
   - 덱 트래커 확률은 현재 차례·딜러·팟의 앰버 표시와 경쟁하지 않도록 모노톤으로 표시하고 글자 굵기와 명도로 구분합니다.
   - 툴바의 `힌트`와 `트래커`는 기본으로 켜 둡니다. 켜진 토글은 활성 세그먼트와 같이 `bg-ink text-canvas`로 배경색과 글자색을 반전합니다.

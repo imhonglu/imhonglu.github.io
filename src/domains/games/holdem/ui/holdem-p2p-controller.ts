@@ -504,7 +504,7 @@ export class HoldemP2pController {
     if (screen.kind === "ended") {
       this.#inviteCopy.reset();
       this.#table.cancelPendingAudio();
-      this.#room.showEnded("", screen.message);
+      this.#room.showEnded("", screen.message, screen.reason);
 
       return;
     }

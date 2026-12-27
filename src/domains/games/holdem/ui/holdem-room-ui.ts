@@ -46,6 +46,7 @@ export interface HoldemRoomLiveBarState {
 }
 
 type RoomCardKind = "setup" | "room" | "ended";
+type EndedReason = "host-disconnected" | "rejected";
 
 /** 문서 본문에서 Escape를 처리할 방 오버레이를 활성화 순서대로 보관합니다. */
 const activeOverlays: HTMLElement[] = [];
@@ -130,6 +131,7 @@ export class HoldemRoomUi {
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
   readonly #ended;
+  #endedReason: EndedReason = "host-disconnected";
   readonly #endedActions = createElement("div", "flex flex-wrap gap-2 *:flex-auto");
   readonly #backToSetup: HTMLButtonElement;
   readonly #backToSolo: HTMLButtonElement;
@@ -444,9 +446,11 @@ export class HoldemRoomUi {
     this.showLiveNotice(notice);
   }
 
-  /** 방 화면을 플레이 종료 사유와 이후에 할 수 있는 행동을 안내하는 화면으로 바꿉니다. */
-  showEnded(status: string, alert = ""): void {
+  /** 참가 거절 또는 호스트 연결 종료를 알리고 복귀 방법을 안내합니다. */
+  showEnded(status: string, alert = "", reason: EndedReason = "host-disconnected"): void {
     this.clearSessionUi();
+    this.#endedReason = reason;
+    this.#renderEndedTitle();
     this.#showCard("ended", this.#ended.element, this.#ended.closeButton, status, alert);
   }
 
@@ -558,11 +562,16 @@ export class HoldemRoomUi {
     this.setCopied(this.#isCopied);
     this.#return.textContent = labels.returnToLobby;
     this.#leave.textContent = labels.leaveRoom;
-    this.#ended.title.textContent = labels.endedTitle;
+    this.#renderEndedTitle();
     this.#ended.setCloseLabel(labels.close);
     this.#backToSetup.textContent = labels.backToSetup;
     this.#backToSolo.textContent = labels.backToSolo;
     this.#renderBadge();
+  }
+
+  #renderEndedTitle() {
+    this.#ended.title.textContent =
+      this.#endedReason === "rejected" ? this.#labels.title : this.#labels.endedTitle;
   }
 
   /** 테스트 ID와 스타일에 같은 접두사를 붙이고 클릭 이벤트는 컨트롤러에 전달하지 않습니다. */

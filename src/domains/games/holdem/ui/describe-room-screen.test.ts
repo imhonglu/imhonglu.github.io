@@ -68,7 +68,7 @@ describe("describeRoomScreen", () => {
           labels,
           inviteUrl,
         ),
-      ).toEqual({ kind: "ended", message });
+      ).toEqual({ kind: "ended", reason: "rejected", message });
     },
   );
 
@@ -83,7 +83,7 @@ describe("describeRoomScreen", () => {
         labels,
         inviteUrl,
       ),
-    ).toEqual({ kind: "ended", message: labels.hostDisconnected });
+    ).toEqual({ kind: "ended", reason: "host-disconnected", message: labels.hostDisconnected });
   });
 
   it("keeps the invite and empty seat controls while searching for a host", () => {

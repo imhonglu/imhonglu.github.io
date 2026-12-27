@@ -363,6 +363,39 @@ describe("HoldemRoomUi", () => {
     },
   );
 
+  it.each([
+    { from: "solo", to: "setup" },
+    { from: "setup", to: "solo" },
+  ] as const)(
+    "해산 확인 중 $from에서 $to로 바꾸면 언어 전환 후에도 마지막 목적지로만 이동한다",
+    ({ from, to }) => {
+      const { ui, callbacks, button, find } = mountRoom();
+      const ko = getHoldemLabels("ko").p2p;
+      ui.showRoom(lobby);
+      const banner = find("p2p-disband-confirm");
+      const buttons = { solo: button("p2p-close"), setup: button("lobby-leave") };
+      const messages = { solo: labels.disbandConfirmMessage, setup: labels.disbandLeaveMessage };
+
+      buttons[from].click();
+      expect(banner?.hasAttribute("hidden")).toBe(false);
+      expect(banner?.querySelector("p")?.textContent).toBe(messages[from]);
+      buttons[to].click();
+      expect(banner?.querySelector("p")?.textContent).toBe(messages[to]);
+      ui.setLocale(ko);
+      expect(banner?.hasAttribute("hidden")).toBe(false);
+      expect(banner?.querySelector("p")?.textContent).toBe(
+        to === "setup" ? ko.disbandLeaveMessage : ko.disbandConfirmMessage,
+      );
+      expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+      expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+
+      button("p2p-disband-confirm-action").click();
+      expect(banner?.hasAttribute("hidden")).toBe(true);
+      expect(callbacks.onLeaveRoom.mock.calls).toEqual(to === "setup" ? [[]] : []);
+      expect(callbacks.onSwitchMode.mock.calls).toEqual(to === "solo" ? [["solo"]] : []);
+    },
+  );
+
   it("방 나가기를 Escape로 취소한 뒤 다시 Escape를 누르면 솔로 복귀를 확인한다", () => {
     const { ui, callbacks, button, find } = mountRoom();
     ui.showRoom(lobby);
@@ -954,6 +987,23 @@ describe("HoldemRoomUi", () => {
     expect(button("leave-room")).toBe(leave);
     leave.click();
     expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it.each([
+    ["room-full", labels.roomFull],
+    ["match-in-progress", labels.matchInProgress],
+  ])("%s 참가 거절과 호스트 연결 종료를 언어 전환 후에도 제목으로 구분한다", (_, message) => {
+    const { ui, find } = mountRoom();
+    const ko = getHoldemLabels("ko").p2p;
+    ui.showEnded("", message, "rejected");
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(labels.title);
+    ui.setLocale(ko);
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.title);
+
+    ui.showEnded("", ko.hostDisconnected, "host-disconnected");
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.endedTitle);
+    ui.setLocale(labels);
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(labels.endedTitle);
   });
 
   it("종료 카드에서만 상태와 경고를 헤더와 복귀 버튼 행 사이에 배치한다", () => {
