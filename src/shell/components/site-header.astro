@@ -25,11 +25,11 @@ const activeSection = isNotFound ? null : resolveActiveSection(Astro.url.pathnam
 
 <header class="relative z-1 box-border h-14 border-b border-line max-md:h-auto max-md:min-h-14 max-md:content-center">
   <nav class="flex h-full items-center justify-between max-md:flex-wrap max-md:gap-y-1">
-    <h2 class="flex h-full flex-1 items-center text-base/(--leading-body) font-bold tracking-[-0.02em] max-md:flex-none">
+    <div class="flex h-full flex-1 items-center text-base leading-tight font-bold tracking-[-0.02em] max-md:flex-none">
       <InternalLink class={linkClasses} href="/">
         {t("title")}
       </InternalLink>
-    </h2>
+    </div>
     <div class="nav-links flex h-full flex-1 items-center justify-center max-md:justify-end">
       {SITE_SECTIONS.map((section) => (
         <HeaderLink

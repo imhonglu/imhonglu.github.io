@@ -1,20 +1,5 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="robots" content="noindex" />
-    <noscript>
-      <meta http-equiv="refresh" content="0; url=/en/holdem/" />
-    </noscript>
-    <link rel="canonical" href={new URL("/en/holdem/", Astro.site)} />
-    <title>Texas Hold'em | imhonglu</title>
-    <script is:inline>
-      window.location.replace(`/en/holdem/${window.location.search}${window.location.hash}`);
-    </script>
-  </head>
-  <body>
-    <a href="/en/holdem/" data-astro-reload>
-      Texas Hold'em
-    </a>
-  </body>
-</html>
+---
+import HoldemLegacyRedirect from "../../../domains/games/layouts/holdem-legacy-redirect.astro";
+---
+
+<HoldemLegacyRedirect locale="en" />

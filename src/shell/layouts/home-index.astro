@@ -3,8 +3,11 @@ import { getCatalogApps } from "../../catalog/get-catalog-apps";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
 import { isValidLocale } from "../../i18n/utils/is-valid-locale";
 import { useTranslations } from "../../i18n/utils/use-translations";
+import CatalogAppLink from "../components/catalog-app-link.astro";
 import FormattedDate from "../components/formatted-date.astro";
+import HomeSection from "../components/home-section.astro";
 import InternalLink from "../components/internal-link.astro";
+import PageHeading from "../components/page-heading.astro";
 import ArticleShell from "./article-shell.astro";
 
 interface HomeWritingItem {
@@ -22,82 +25,57 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 const locale = isValidLocale(currentLocale) ? currentLocale : DEFAULT_LOCALE;
 const t = useTranslations(locale);
 const games = getCatalogApps("game");
+const rowClass =
+  "-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1";
 ---
 
 <ArticleShell title={t("title")} description={t("description")}>
-  <header>
-    <h1 class="text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep">
-      {t("home.name")}
-    </h1>
-    <p class="mt-3 max-w-[55ch] leading-(--leading-body) text-pretty break-keep text-ink-muted">
-      {t("home.intro")}
-    </p>
-  </header>
+  <PageHeading
+    title={t("home.name")}
+    description={t("home.intro")}
+    descriptionClass="max-w-[55ch] leading-(--leading-body)"
+  />
 
-  <section class="mt-12 max-md:mt-8">
-    <header class="flex items-baseline justify-between gap-6 border-b border-line">
-      <h2 class="text-h4 leading-[1.35] font-semibold tracking-[-0.015em] text-balance break-keep">
-        {t("home.writingHeading")}
-      </h2>
-      <InternalLink class="inline-block py-2.5 text-sm leading-[inherit]" href="/blog/">
-        {t("home.viewAll")}
-      </InternalLink>
-    </header>
+  <HomeSection title={t("home.writingHeading")} href="/blog/" linkLabel={t("home.viewAll")}>
     <ul class="list-none divide-y divide-line">
       {writingItems.map((item) => (
         <li>
-          <InternalLink
-            class="-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
-            href={item.href}
-          >
-            <span>{item.title}</span>
-            <span class="shrink-0 text-sm leading-[inherit] text-ink-muted tabular-nums">
+          <InternalLink class={rowClass} href={item.href}>
+            <span class="text-base leading-normal font-semibold tracking-[-0.01em] break-keep">
+              {item.title}
+            </span>
+            <span class="shrink-0 text-sm leading-normal tracking-normal text-ink-muted tabular-nums">
               <FormattedDate date={item.date} />
             </span>
           </InternalLink>
         </li>
       ))}
     </ul>
-  </section>
+  </HomeSection>
 
-  <section class="mt-12 max-md:mt-8">
-    <header class="flex items-baseline justify-between gap-6 border-b border-line">
-      <h2 class="text-h4 leading-[1.35] font-semibold tracking-[-0.015em] text-balance break-keep">
-        {t("home.playHeading")}
-      </h2>
-      <InternalLink class="inline-block py-2.5 text-sm leading-[inherit]" href="/play/">
-        {t("home.viewAll")}
-      </InternalLink>
-    </header>
+  <HomeSection title={t("home.playHeading")} href="/play/" linkLabel={t("home.viewAll")}>
     {games.length === 0 ? (
       <p class="py-2.5 text-ink-muted">{t("home.emptyPlay")}</p>
     ) : (
       <ul class="list-none divide-y divide-line">
-        {games.map((app) => {
-          const appLocale =
-            app.locales?.length && !app.locales.includes(locale) ? app.locales[0] : locale;
-
-          return (
-            <li>
-              <a
-                class="-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1"
-                href={app.isExternal ? app.href : `/${appLocale}${app.href}`}
-                data-astro-reload={app.isExternal ? undefined : true}
-                target={app.isExternal ? "_blank" : undefined}
-                rel={app.isExternal ? "noopener noreferrer" : undefined}
-              >
-                <span class="min-w-0 max-md:flex-1">
+        {games.map((app) => (
+          <li>
+            <CatalogAppLink class={rowClass} app={app} locale={locale}>
+              <span class="min-w-0 max-md:flex-1">
+                <span class="block text-base leading-normal font-semibold tracking-[-0.01em] break-keep">
                   {app.title[locale]}
-                  <span class="block truncate text-sm leading-[inherit] text-ink-muted">
-                    {app.summary[locale]}
-                  </span>
                 </span>
-                <span class="shrink-0 text-sm leading-[inherit]">{t("home.openApp")}</span>
-              </a>
-            </li>
-          );
-        })}
+                <span class="block truncate text-sm leading-normal tracking-normal text-ink-muted">
+                  {app.summary[locale]}
+                </span>
+              </span>
+              <span class="shrink-0 text-sm leading-normal tracking-normal">
+                {t("home.openApp")}
+              </span>
+            </CatalogAppLink>
+          </li>
+        ))}
       </ul>
     )}
-  </section>
+  </HomeSection>
 </ArticleShell>
