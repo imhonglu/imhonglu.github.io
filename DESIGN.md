@@ -246,8 +246,11 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - **Secondary** (`체크/콜`, `새 매치`, 일반 버튼)에 `border border-control bg-elevated`를 적용합니다.
   - 솔로 플레이에서 탈락한 뒤 새 매치를 시작할 수 있으면 `다시 플레이하기`를 **Primary**로, `다음 핸드`를 **Secondary**로 표시합니다.
   - **Ghost** (`폴드`, 보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
-  - **High-Emphasis Special** (`올인`)에는 크림슨 테두리와 굵은 글자를 적용합니다(`border-danger bg-danger-surface text-danger`).
+  - 다이얼로그 닫기에만 **무테 고스트 아이콘 버튼**(`rounded-lg border-transparent bg-transparent text-ink-muted hover:bg-panel hover:text-ink`)을 씁니다. `44×44px` 터치 영역 중앙에 `20px` 크기의 `×` SVG를 놓고 `aria-label`에 `닫기`처럼 문자 `X`가 아닌 행동을 적습니다.
+  - **High-Emphasis Special** (`올인`)에는 단일 `2px` 크림슨 테두리와 강조 배경, 굵은 글자(`border-2 border-danger bg-danger-surface text-danger`)를 적용합니다. 이중 inset 그림자는 쓰지 않습니다. 호버 시 `bg-danger text-canvas`로 바꿉니다.
+  - **위험 확인 실행 버튼**(`방 닫고 나가기` 등)은 크림슨으로 채웁니다(`border-danger bg-danger text-canvas`). 호버 시 임의의 `box-shadow`를 추가하지 않고 테두리와 표면의 명도만 바꿉니다.
 - **홀덤 상태 표시**에서 승리는 에메랄드, 현재 차례와 딜러, 팟은 앰버, 올인과 경고는 크림슨으로 강조합니다.
+  - 덱 트래커 확률은 현재 차례·딜러·팟의 앰버 표시와 경쟁하지 않도록 모노톤으로 표시하고 글자 굵기와 명도로 구분합니다.
   - 툴바의 `힌트`와 `트래커`는 기본으로 켜 둡니다. 켜진 토글은 활성 세그먼트와 같이 `bg-ink text-canvas`로 배경색과 글자색을 반전합니다.
   - 팟 옆에 `프리플롭 -> 플롭 -> 턴 -> 리버 -> 쇼다운` 다섯 단계를 한 줄로 표시합니다. 현재 단계는 색을 반전하고 `aria-current="step"`으로 알립니다. 각 단계를 누르면 해당 용어 설명이 열립니다.
   - 용어 툴팁은 뷰포트에 고정하고(`fixed z-30`) 글자는 최소 12px로 표시합니다. 데스크톱에서는 용어 버튼이나 액션 버튼에 마우스를 올리거나 키보드로 포커스를 옮기면 설명이 열립니다. 용어 버튼을 탭하면 설명이 열린 채로 유지됩니다. 액션 버튼을 클릭하거나 탭하면 즉시 액션을 실행합니다.

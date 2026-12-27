@@ -19,6 +19,8 @@ export interface HoldemRoomCard {
   readonly element: HTMLElement;
   readonly title: HTMLHeadingElement;
   readonly closeButton: HTMLButtonElement;
+  /** 언어를 전환할 때 닫기 아이콘을 유지하고 버튼 이름과 툴팁을 바꿉니다. */
+  readonly setCloseLabel: (label: string) => void;
 }
 
 /** 상단 도구 모음도 사용할 수 있는 P2P 설정·대기실·종료 다이얼로그를 만듭니다. */
@@ -41,5 +43,10 @@ export function createRoomCard({
   element.setAttribute("aria-labelledby", header.title.id);
   element.append(header.element);
 
-  return { element, title: header.title, closeButton: header.closeButton };
+  return {
+    element,
+    title: header.title,
+    closeButton: header.closeButton,
+    setCloseLabel: header.setCloseLabel,
+  };
 }

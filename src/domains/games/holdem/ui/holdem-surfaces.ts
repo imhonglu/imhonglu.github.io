@@ -6,10 +6,10 @@ const modalCard = `${elevated} text-ink shadow-modal`;
 export const holdemSurfaces = {
   frame,
   elevated,
-  railPanel: `${elevated} p-3 max-sm:p-2.5`,
+  railPanel: `${elevated} p-3`,
   modalCard,
-  roomCard: `${modalCard} holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-3.5 p-[clamp(1rem,3vw,1.75rem)] max-sm:gap-2.5 max-sm:p-3.5`,
+  roomCard: `${modalCard} holdem-p2p-card grid w-[min(100%,32rem)] grid-cols-1 gap-4 p-[clamp(1rem,3vw,1.75rem)] max-sm:gap-3 max-sm:p-4`,
   roomRow: "holdem-p2p-row flex flex-wrap items-end gap-2",
-  compactRow: "flex flex-wrap items-center gap-2 max-sm:gap-1.5",
+  compactRow: "flex flex-wrap items-center gap-2",
   hideInLobby: "group-has-[.holdem-overlay:not(:empty)]/app:hidden",
 } as const;

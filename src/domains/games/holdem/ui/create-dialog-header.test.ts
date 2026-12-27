@@ -30,11 +30,7 @@ describe("createDialogHeader", () => {
     expect(title.textContent).toBe("Rules");
     expect(title.classList).toContain("text-xl");
     expect(title.classList).toContain("font-semibold");
-    expect(closeButton.classList).toContain("min-h-[44px]");
-    expect(closeButton.classList).toContain("px-3");
-    expect(closeButton.classList).not.toContain("px-3.5");
     expect(closeButton.type).toBe("button");
-    expect(closeButton.textContent).toBe(labels.closeLabel);
     expect(closeButton.getAttribute("data-testid")).toBe("holdem-rules-close");
 
     closeButton.click();
@@ -43,6 +39,31 @@ describe("createDialogHeader", () => {
     controller.abort();
     closeButton.click();
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the close icon when the accessible name and tooltip change", () => {
+    const { closeButton, setCloseLabel } = createDialogHeader({
+      ...labels,
+      onClose: vi.fn<() => void>(),
+    });
+    const icon = closeButton.querySelector("svg");
+
+    expect(closeButton.classList).toContain("size-11");
+    expect(closeButton.classList).toContain("shrink-0");
+    expect(closeButton.textContent).toBe("");
+    expect(closeButton.getAttribute("aria-label")).toBe(labels.closeLabel);
+    expect(closeButton.title).toBe(labels.closeLabel);
+    expect(icon).toBeInstanceOf(SVGSVGElement);
+    expect(icon?.getAttribute("aria-hidden")).toBe("true");
+    expect(icon?.getAttribute("focusable")).toBe("false");
+    expect(icon?.querySelectorAll("path")).toHaveLength(2);
+
+    setCloseLabel("닫기");
+
+    expect(closeButton.getAttribute("aria-label")).toBe("닫기");
+    expect(closeButton.title).toBe("닫기");
+    expect(closeButton.querySelector("svg")).toBe(icon);
+    expect(closeButton.textContent).toBe("");
   });
 
   it("extends the header and title classes without requiring initial title text", () => {

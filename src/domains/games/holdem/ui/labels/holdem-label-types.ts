@@ -27,6 +27,7 @@ export interface HoldemP2pLabels {
   readonly nicknamePlaceholder: string;
   readonly createRoom: string;
   readonly joinRoom: string;
+  readonly lobbyTitle: string;
   readonly roomCode: string;
   readonly roomCodePlaceholder: string;
   readonly copyInvite: string;
@@ -45,12 +46,14 @@ export interface HoldemP2pLabels {
   readonly needMorePlayers: string;
   readonly waitingForHost: string;
   readonly waitingForNextHand: string;
+  readonly endedTitle: string;
   readonly waitingForRematch: string;
   readonly connecting: string;
   readonly searchingHost: string;
   readonly leaveRoom: string;
   readonly close: string;
   readonly disbandConfirmMessage: string;
+  readonly disbandLeaveMessage: string;
   readonly disbandConfirmAction: string;
   readonly disbandCancelAction: string;
   readonly returnToLobby: string;

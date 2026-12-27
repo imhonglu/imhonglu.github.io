@@ -122,6 +122,7 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     nicknamePlaceholder: "Player",
     createRoom: "Create Room",
     joinRoom: "Join Room",
+    lobbyTitle: "Waiting Lobby",
     roomCode: "Room Code",
     roomCodePlaceholder: "PLAY23",
     copyInvite: "Copy Link",
@@ -140,6 +141,7 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     needMorePlayers: "At least 2 players are needed to start.",
     waitingForHost: "Waiting for host to start the match...",
     waitingForNextHand: "Waiting for host to deal next hand...",
+    endedTitle: "Match Ended",
     waitingForRematch: "Waiting for host to start a rematch or return to lobby...",
     connecting: "Connecting to room...",
     searchingHost:
@@ -148,6 +150,8 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     close: "Close",
     disbandConfirmMessage:
       "Closing this room disconnects other players and returns you to Solo mode.",
+    disbandLeaveMessage:
+      "Leaving this room disconnects other players and returns you to Room Setup.",
     disbandConfirmAction: "Close Room",
     disbandCancelAction: "Stay in Lobby",
     returnToLobby: "Lobby",

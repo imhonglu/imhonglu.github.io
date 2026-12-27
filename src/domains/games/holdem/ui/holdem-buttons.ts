@@ -1,31 +1,38 @@
 const buttonBase = [
-  "cursor-pointer py-[0.45rem] wrap-anywhere",
-  "[transition-property:translate,scale,color,background-color,border-color,box-shadow] [transition-duration:var(--duration-fast),var(--duration-fast),var(--duration-normal),var(--duration-normal),var(--duration-normal),var(--duration-normal)] ease-[ease]",
+  "cursor-pointer",
+  "[transition-property:translate,scale,color,background-color,border-color] [transition-duration:var(--duration-fast),var(--duration-fast),var(--duration-normal),var(--duration-normal),var(--duration-normal)] ease-out",
   "motion-safe:enabled:active:translate-y-px motion-safe:enabled:active:scale-[0.975] motion-reduce:transition-none",
   "disabled:cursor-default disabled:border-line disabled:bg-panel disabled:text-ink-muted",
 ].join(" ");
-const neutralHover = "enabled:hover:border-ink enabled:hover:shadow-[inset_0_0_0_1px_currentColor]";
-const neutralButton = `${buttonBase} ${neutralHover}`;
-const standardButton = `${neutralButton} min-h-[44px] min-w-0 rounded-lg border px-3.5 font-semibold`;
-const actionButton = `${buttonBase} min-h-[48px] min-w-0 flex-auto rounded-lg px-2.5 max-sm:px-1.5 max-sm:text-xs`;
+const textButton = `${buttonBase} py-2 wrap-anywhere`;
+const standardButton = `${textButton} min-h-[44px] min-w-0 rounded-lg border px-3 font-semibold`;
+const actionButton = `${textButton} min-h-[48px] min-w-0 flex-auto rounded-lg px-3 max-sm:px-2 max-sm:text-xs`;
+const neutralHover = "enabled:hover:border-ink enabled:hover:bg-panel";
+const secondaryButton = `${standardButton} border-control bg-elevated text-ink ${neutralHover}`;
+const primaryColors = "border-ink bg-ink text-canvas enabled:hover:bg-ink/90";
+const pressedColors =
+  "aria-pressed:bg-ink aria-pressed:text-canvas aria-pressed:enabled:hover:bg-ink/90 aria-pressed:enabled:hover:text-canvas";
 const segmentButton = [
-  neutralButton,
+  textButton,
   "min-h-[38px] min-w-[42px] rounded-sm border border-transparent bg-transparent px-2 font-semibold text-ink-muted",
-  "aria-pressed:bg-ink aria-pressed:text-canvas",
+  "enabled:hover:bg-elevated enabled:hover:text-ink",
+  pressedColors,
   "max-md:min-h-[44px] max-md:min-w-[44px] max-sm:flex-auto",
 ].join(" ");
 
 /** 홀덤 조작 버튼, 설정 토글, 세그먼트 트랙에 쓰는 공통 스타일을 정의합니다. */
 export const holdemButtons = {
-  base: neutralButton,
-  secondary: `${standardButton} border-control bg-elevated text-ink`,
-  compactSecondary: `${neutralButton} min-h-[44px] min-w-0 rounded-lg border border-control bg-elevated px-3 font-semibold text-ink`,
-  preferenceToggle: `${neutralButton} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-canvas`,
-  primary: `${standardButton} border-ink bg-ink text-canvas`,
-  ghost: `${actionButton} ${neutralHover} border border-control bg-transparent font-semibold text-ink-muted`,
-  checkOrCall: `${actionButton} ${neutralHover} border border-control bg-elevated font-semibold text-ink`,
-  betOrRaise: `${actionButton} ${neutralHover} border border-ink bg-ink font-semibold text-canvas`,
-  allIn: `${actionButton} border-2 border-danger bg-danger-surface font-extrabold text-danger shadow-[inset_0_0_0_2px_var(--danger-surface),inset_0_0_0_3px_var(--danger)] enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas enabled:hover:shadow-none`,
+  base: textButton,
+  secondary: secondaryButton,
+  compactSecondary: secondaryButton,
+  preferenceToggle: `${textButton} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink aria-pressed:border-ink aria-pressed:enabled:hover:border-ink ${pressedColors}`,
+  primary: `${standardButton} ${primaryColors}`,
+  iconClose: `${buttonBase} inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-ink-muted enabled:hover:bg-panel enabled:hover:text-ink`,
+  dangerSolid: `${standardButton} border-danger bg-danger text-canvas enabled:hover:bg-danger/90`,
+  ghost: `${actionButton} border border-control bg-transparent font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink`,
+  checkOrCall: `${actionButton} border border-control bg-elevated font-semibold text-ink ${neutralHover}`,
+  betOrRaise: `${actionButton} border font-semibold ${primaryColors}`,
+  allIn: `${actionButton} border-2 border-danger bg-danger-surface font-extrabold text-danger enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas`,
   segment: segmentButton,
   track: "flex flex-wrap items-center gap-0.5 rounded-lg bg-panel p-1",
 };
