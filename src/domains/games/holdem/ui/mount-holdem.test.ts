@@ -9,12 +9,26 @@ import { generateNickname } from "../net/generate-nickname.ts";
 import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { HoldemEvent } from "../types/observability.ts";
+import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemP2pController } from "./holdem-p2p-controller.ts";
 import { HoldemTableUi } from "./holdem-table-ui.ts";
+import { HoldemTermTooltip } from "./holdem-term-tooltip.ts";
 import type { HoldemMountOptions } from "./mount-holdem.ts";
 import { mountHoldem } from "./mount-holdem.ts";
 
 const botDelayMs = 100;
+
+/** 초대 링크로 진입한 뒤 테스트가 끝나면 원래 주소와 방문 기록 상태를 복원합니다. */
+function openInvitation(search = "?room=PLAY23&source=qr") {
+  const originalUrl = window.location.href;
+  const originalState: unknown = window.history.state;
+  onTestFinished(() => window.history.replaceState(originalState, "", originalUrl));
+
+  const state = { entry: "invitation" };
+  window.history.replaceState(state, "", `/games/holdem/${search}#table`);
+
+  return { href: window.location.href, state };
+}
 
 /** 테스트가 끝나면 홀덤 설정만 원래 값으로 되돌립니다. */
 function isolatePreferences() {
@@ -622,6 +636,159 @@ describe("mountHoldem", () => {
     ]) {
       expect(container.querySelector<HTMLElement>(selector)?.style.animationName).toBe("none");
     }
+  });
+
+  it("초대 링크에서 Escape를 누를 때마다 툴팁, 규칙, 방 설정을 차례로 닫는다", () => {
+    const { href, state } = openInvitation();
+    const { container, click } = mountTable();
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+
+    const setup = container.querySelector('[data-testid="holdem-p2p-lobby"]');
+    const solo = container.querySelector('[data-testid="holdem-mode-solo"]');
+    expect(
+      setup?.querySelector<HTMLInputElement>('[data-testid="holdem-room-code-input"]')?.value,
+    ).toBe("PLAY23");
+    click('[data-testid="holdem-rules-toggle"]');
+    const dialog = container.querySelector<HTMLElement>('[data-testid="holdem-rules-dialog"]');
+    expect.assert(dialog);
+
+    // 규칙을 열면 테이블 툴팁은 닫히므로 모달 안에 용어 버튼과 툴팁을 연결합니다.
+    const term = document.createElement("button");
+    term.dataset.term = "table:pot";
+    dialog.append(term);
+    const tooltip = new HoldemTermTooltip({
+      root: dialog,
+      resolve: () => getHoldemLabels("en").terms["table:pot"],
+    });
+    onTestFinished(() => tooltip.dispose());
+    term.focus();
+    expect(document.activeElement).toBe(term);
+    expect(tooltip.isOpen()).toBe(true);
+
+    function pressEscape() {
+      const target = document.activeElement;
+      expect.assert(target && container.contains(target));
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    }
+
+    const onTarget = vi.fn<(event: KeyboardEvent) => void>();
+    term.addEventListener("keydown", onTarget);
+    pressEscape();
+
+    expect(onTarget).not.toHaveBeenCalled();
+    expect(tooltip.isOpen()).toBe(false);
+    expect(dialog.isConnected).toBe(true);
+    expect(container.querySelector('[data-testid="holdem-p2p-lobby"]')).toBe(setup);
+    expect(window.location.href).toBe(href);
+
+    pressEscape();
+
+    expect(container.querySelector('[data-testid="holdem-rules-dialog"]')).toBeNull();
+    expect(container.querySelector('[data-testid="holdem-p2p-lobby"]')).toBe(setup);
+    expect(window.location.href).toBe(href);
+
+    pressEscape();
+
+    expect(container.querySelector('[data-testid="holdem-p2p-lobby"]')).toBeNull();
+    expect(solo?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(solo);
+    expect(window.location.pathname).toBe("/games/holdem/");
+    expect(window.location.search).toBe("?source=qr");
+    expect(window.location.hash).toBe("#table");
+    expect(window.history.state).toEqual(state);
+  });
+
+  it("removes only the room query when returning to solo from a browser invitation", () => {
+    const { state } = openInvitation("?room=PLAY23&src=x%20y&blank&x=~");
+    const { container, click } = mountTable();
+    const code = container.querySelector<HTMLInputElement>(
+      '[data-testid="holdem-room-code-input"]',
+    );
+    expect(code?.value).toBe("PLAY23");
+
+    click(".holdem-mode-solo");
+
+    expect(window.location.pathname).toBe("/games/holdem/");
+    expect(window.location.search).toBe("?src=x%20y&blank&x=~");
+    expect(window.location.hash).toBe("#table");
+    expect(window.history.state).toEqual(state);
+  });
+
+  it("removes encoded room keys and preserves malformed and unrelated keys", () => {
+    openInvitation("?r%6Fom=play23&%ZZ=1&ro+om=2&room=PLAY23");
+    const { click } = mountTable();
+
+    click(".holdem-mode-solo");
+
+    expect(window.location.search).toBe("?%ZZ=1&ro+om=2");
+  });
+
+  it("preserves a replacement invitation and never retries cleanup on later returns", () => {
+    const { href, state } = openInvitation();
+    const { click } = mountTable();
+    window.history.replaceState(state, "", "?room=NEXT42&arg=4#t");
+    const nextHref = window.location.href;
+
+    click(".holdem-mode-solo");
+    expect(window.location.href).toBe(nextHref);
+
+    click(".holdem-mode-p2p");
+    window.history.replaceState(state, "", href);
+    click(".holdem-mode-solo");
+    expect(window.location.href).toBe(href);
+  });
+
+  it("reads locationSearch once and uses the first invitation", () => {
+    const container = document.createElement("div");
+    let reads = 0;
+    const dispose = mountHoldem(container, {
+      get locationSearch() {
+        reads += 1;
+        return reads === 1 ? "?room=PLAY23" : "?room=NEXT42";
+      },
+    });
+    onTestFinished(dispose);
+
+    expect(reads).toBe(1);
+    expect(
+      container.querySelector<HTMLInputElement>('[data-testid="holdem-room-code-input"]')?.value,
+    ).toBe("PLAY23");
+  });
+
+  it("resumes solo play even when replacing the invitation URL fails", () => {
+    openInvitation();
+    const { click, events } = mountTable();
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    onTestFinished(() => replaceState.mockRestore());
+    replaceState.mockImplementation(() => {
+      throw new Error("Cannot replace history state");
+    });
+
+    expect(() => click(".holdem-mode-solo")).not.toThrow();
+    expect(replaceState).toHaveBeenCalled();
+    click(".holdem-action-call");
+    expect(events.at(-1)).toMatchObject({ scope: "solo", type: "action-applied" });
+  });
+
+  it("keeps the browser invitation when disposing without returning to solo", () => {
+    const { href } = openInvitation();
+    const { dispose } = mountTable();
+
+    dispose();
+
+    expect(window.location.href).toBe(href);
+  });
+
+  it("keeps the browser invitation when locationSearch is supplied", () => {
+    const { href } = openInvitation();
+    const { click } = mountTable({ locationSearch: "?room=PLAY23" });
+
+    click(".holdem-mode-solo");
+
+    expect(window.location.href).toBe(href);
   });
 
   it("opens multiplayer setup with the invitation code and no pending bots", () => {

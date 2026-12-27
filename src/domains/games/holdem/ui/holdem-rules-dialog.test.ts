@@ -135,10 +135,24 @@ describe("HoldemRulesDialog", () => {
     expect(document.activeElement).toBe(panel);
   });
 
+  it.each([{ isComposing: true }, { keyCode: 229 }])(
+    "keeps the dialog open and focused on IME Escape with %o",
+    (options) => {
+      const { dialog, element } = mountDialog();
+      dialog.toggle(true);
+      const close = element('[data-testid="holdem-rules-close"]');
+
+      expect(press("Escape", options)).toBe(false);
+      expect(dialog.isOpen()).toBe(true);
+      expect(document.activeElement).toBe(close);
+    },
+  );
+
   it("dismisses only on a direct backdrop click or an unmodified Escape", () => {
     const { dialog, backdrop, toggleButton, element } = mountDialog();
     dialog.toggle(true);
     element("h2").click();
+    expect(dialog.isOpen()).toBe(true);
     expect(press("Escape", { ctrlKey: true })).toBe(false);
     expect(dialog.isOpen()).toBe(true);
     backdrop.click();

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// cspell:words labelledby
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getHoldemLabels } from "./get-holdem-labels.ts";
@@ -22,7 +23,7 @@ const state: HoldemRoomLobbyState = {
 };
 
 /** 로비 카드만 만들어 각 테스트가 끝나면 버튼 리스너를 해제합니다. */
-function createLobby() {
+function createLobby(isRulesOpen?: () => boolean) {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
   const callbacks = {
@@ -32,7 +33,15 @@ function createLobby() {
     onLeaveRoom: vi.fn<() => void>(),
     onCopyInvite: vi.fn<() => void>(),
   };
-  const lobby = new HoldemRoomLobby({ callbacks, signal: controller.signal });
+  const onCloseToSolo = vi.fn<() => void>();
+  const lobby = new HoldemRoomLobby({
+    callbacks,
+    signal: controller.signal,
+    onCloseToSolo,
+    isRulesOpen,
+  });
+  document.body.append(lobby.element);
+  onTestFinished(() => lobby.element.remove());
   lobby.render(state, labels);
 
   function button(id: string) {
@@ -55,7 +64,7 @@ function createLobby() {
     return svg;
   }
 
-  return { lobby, callbacks, button, inviteSvg };
+  return { lobby, callbacks, onCloseToSolo, button, inviteSvg };
 }
 
 describe("HoldemRoomLobby", () => {
@@ -75,7 +84,9 @@ describe("HoldemRoomLobby", () => {
         "shadow-modal",
       ]),
     );
-    expect(card.firstElementChild).toBe(title);
+    expect(card.firstElementChild).toBe(title?.closest("header"));
+    expect(lobby.closeButton).toBe(button("p2p-close"));
+    expect(lobby.closeButton.textContent).toBe(labels.close);
     expect(title?.textContent).toBe(labels.roomCode);
     expect(title?.classList).toContain("text-xl");
     expect(button("lobby-copy").parentElement?.classList).toContain("holdem-p2p-row");
@@ -83,6 +94,135 @@ describe("HoldemRoomLobby", () => {
     expect(heading?.classList).toContain("text-sm");
     expect(heading?.classList).toContain("leading-snug");
     expect(heading?.classList).toContain("font-bold");
+  });
+
+  it("호스트가 해산을 요청하면 헤더 아래에 확인창을 열고 언어와 좌석이 바뀌어도 유지한다", () => {
+    const { lobby, button, onCloseToSolo } = createLobby();
+    const host = { ...state, isHost: true, selfPeerId: "host" };
+    lobby.render(host, labels);
+    const banner = lobby.element.querySelector<HTMLElement>(
+      '[data-testid="holdem-p2p-disband-confirm"]',
+    );
+    const message = banner?.querySelector("p");
+    const confirm = button("p2p-disband-confirm-action");
+    const cancel = button("p2p-disband-cancel");
+    expect(banner?.hidden).toBe(true);
+    expect(banner?.getAttribute("role")).toBe("group");
+    expect(banner?.getAttribute("aria-labelledby")).toBe(message?.id);
+    expect(banner?.previousElementSibling).toBe(lobby.element.firstElementChild);
+    expect(banner?.nextElementSibling).toBe(
+      lobby.element.querySelector('[data-testid="holdem-lobby-room-code"]'),
+    );
+
+    lobby.closeButton.click();
+    expect(lobby.isDisbandConfirmOpen()).toBe(true);
+    expect(banner?.hidden).toBe(false);
+    expect(message?.textContent).toBe(labels.disbandConfirmMessage);
+    expect(confirm.textContent).toBe(labels.disbandConfirmAction);
+    expect(cancel.textContent).toBe(labels.disbandCancelAction);
+    expect(document.activeElement).toBe(cancel);
+
+    const ko = getHoldemLabels("ko").p2p;
+    confirm.focus();
+    lobby.render({ ...host, seats: host.seats.slice(0, 1) }, labels);
+    lobby.setLocale(ko);
+    expect(lobby.closeButton.textContent).toBe(ko.close);
+    expect(message?.textContent).toBe(ko.disbandConfirmMessage);
+    expect(confirm.textContent).toBe(ko.disbandConfirmAction);
+    expect(cancel.textContent).toBe(ko.disbandCancelAction);
+    expect(banner?.hidden).toBe(false);
+    expect(document.activeElement).toBe(confirm);
+    expect(onCloseToSolo).not.toHaveBeenCalled();
+
+    confirm.click();
+    expect(lobby.isDisbandConfirmOpen()).toBe(false);
+    expect(banner?.hidden).toBe(true);
+    expect(onCloseToSolo).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("두 로비가 각각 고유한 제목과 해산 메시지를 참조한다", () => {
+    const ids = new Set<string>();
+    for (const { lobby } of [createLobby(), createLobby()]) {
+      const banner = lobby.element.querySelector('[role="group"]');
+      const title = lobby.element.querySelector("h2");
+      const message = banner?.querySelector("p");
+      if (!title || !message) {
+        throw new Error("로비 제목이나 해산 메시지를 찾을 수 없습니다.");
+      }
+
+      expect(lobby.element.getAttribute("aria-labelledby")).toBe(title.id);
+      expect(banner?.getAttribute("aria-labelledby")).toBe(message.id);
+      ids.add(title.id);
+      ids.add(message.id);
+    }
+    expect(ids.size).toBe(4);
+  });
+
+  it.each(["p2p-disband-cancel", "p2p-disband-confirm-action"])(
+    "%s에 포커스가 있을 때 호스트 권한을 잃으면 닫기 버튼으로 포커스를 복원한다",
+    (id) => {
+      const { lobby, button } = createLobby();
+      lobby.render({ ...state, isHost: true }, labels);
+      lobby.requestClose();
+      button(id).focus();
+      expect(document.activeElement).toBe(button(id));
+
+      lobby.render(state, labels);
+
+      expect(lobby.isDisbandConfirmOpen()).toBe(false);
+      expect(document.activeElement).toBe(lobby.closeButton);
+    },
+  );
+
+  it("규칙이 열린 채 호스트 권한을 잃으면 닫기 버튼으로 포커스를 옮기지 않는다", () => {
+    const { lobby, button } = createLobby(() => true);
+    lobby.render({ ...state, isHost: true }, labels);
+    lobby.requestClose();
+    const cancel = button("p2p-disband-cancel");
+    cancel.focus();
+    expect(document.activeElement).toBe(cancel);
+
+    lobby.render(state, labels);
+
+    expect(lobby.isDisbandConfirmOpen()).toBe(false);
+    expect(document.activeElement).not.toBe(lobby.closeButton);
+  });
+
+  it("게스트로 바뀌면 확인창을 초기화하고 닫기로 바로 솔로 복귀를 요청한다", () => {
+    const { lobby, button, onCloseToSolo } = createLobby();
+    lobby.render({ ...state, isHost: true }, labels);
+    lobby.requestClose();
+    expect(lobby.isDisbandConfirmOpen()).toBe(true);
+    const copy = button("lobby-copy");
+    copy.focus();
+    expect(document.activeElement).toBe(copy);
+    lobby.render(state, labels);
+    expect(lobby.isDisbandConfirmOpen()).toBe(false);
+    expect(lobby.element.querySelector('[role="group"]')?.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(copy);
+    expect(onCloseToSolo).not.toHaveBeenCalled();
+    lobby.closeButton.click();
+    expect(onCloseToSolo).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("규칙이 열렸거나 포커스 복원을 생략하면 닫기 버튼으로 이동하지 않는다", () => {
+    let isRulesOpen = true;
+    const { lobby, button } = createLobby(() => isRulesOpen);
+    lobby.render({ ...state, isHost: true }, labels);
+    const copy = button("lobby-copy");
+    copy.focus();
+    lobby.requestClose();
+    expect(document.activeElement).toBe(copy);
+    lobby.dismissDisbandConfirm();
+    expect(document.activeElement).toBe(copy);
+
+    isRulesOpen = false;
+    lobby.requestClose();
+    copy.focus();
+    lobby.dismissDisbandConfirm({ canRestoreFocus: false });
+    expect(lobby.isDisbandConfirmOpen()).toBe(false);
+    lobby.dismissDisbandConfirm();
+    expect(document.activeElement).toBe(copy);
   });
 
   it("초대 행과 좌석 제목 사이에 QR 코드와 스캔 안내를 표시한다", () => {

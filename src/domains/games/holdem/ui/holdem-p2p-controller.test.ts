@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { setImmediate } from "node:timers/promises";
+
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine } from "../audio/holdem-sound-engine.ts";
@@ -6,6 +8,7 @@ import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { generateNickname } from "../net/generate-nickname.ts";
 import { GuestMatchSession } from "../net/guest-match-session.ts";
 import { HostMatchSession } from "../net/host-match-session.ts";
+import { parseHostToClientMessage } from "../net/parse-host-to-client-message.ts";
 import { parseRoomCodeFromSearch } from "../net/parse-room-code-from-search.ts";
 import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
@@ -96,6 +99,16 @@ function mountPeer(
     throw new Error(`Expected an enabled button for ${name}`);
   }
 
+  function dismiss(control: string) {
+    if (control === "Escape") {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    } else if (control === "overlay") {
+      ui.getStageOverlaySlot().click();
+    } else {
+      click(control);
+    }
+  }
+
   function input(name: string) {
     const control = find(name);
     if (control instanceof HTMLInputElement) {
@@ -129,6 +142,7 @@ function mountPeer(
     onEvent,
     onModeChange,
     click,
+    dismiss,
     input,
     editNickname,
     find,
@@ -785,6 +799,87 @@ describe("HoldemP2pController", () => {
     expect(peer.onEvent).toHaveBeenLastCalledWith(peer.diagnostics.getRecent().at(-1));
   });
 
+  it("연결 중 Escape로 취소하고 같은 방에 재입장하면 늦게 연결된 피어의 퇴장까지 기다린다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const transport = hub.connect("host");
+    const connecting = Promise.withResolvers<P2pTransport>();
+    const leaving = Promise.withResolvers<void>();
+    const leave = vi.fn<P2pTransport["leave"]>(async () => {
+      await leaving.promise;
+      await transport.leave();
+    });
+    const first = { ...transport, leave };
+    host.connectTransport.mockReturnValueOnce(connecting.promise);
+
+    try {
+      host.click("mode-p2p");
+      host.click("create-room");
+      expect(host.connectTransport).toHaveBeenCalledOnce();
+      host.dismiss("Escape");
+      expect(host.controller.getMode()).toBe("solo");
+
+      host.click("mode-p2p");
+      host.click("create-room");
+      expect(host.connectTransport).toHaveBeenCalledOnce();
+
+      connecting.resolve(first);
+      await vi.waitFor(() => expect(leave).toHaveBeenCalledOnce());
+      expect(host.connectTransport).toHaveBeenCalledOnce();
+    } finally {
+      connecting.resolve(first);
+      leaving.resolve();
+      await connecting.promise;
+      await Promise.allSettled(leave.mock.results.map(({ value }) => value));
+    }
+
+    await vi.waitFor(() => expect(host.find("p2p-room")).not.toBeNull());
+    expect(hub.departures).toEqual(["host"]);
+    expect(host.connectTransport.mock.calls.map(([code]) => code)).toEqual(["PLAY23", "PLAY23"]);
+  });
+
+  it("같은 방의 이전 연결을 기다리던 재입장을 취소하면 퇴장 후에도 다시 연결하지 않는다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const transport = hub.connect("host");
+    const connecting = Promise.withResolvers<P2pTransport>();
+    const leaving = Promise.withResolvers<void>();
+    const leave = vi.fn<P2pTransport["leave"]>(async () => {
+      await leaving.promise;
+      await transport.leave();
+    });
+    host.connectTransport.mockReturnValueOnce(connecting.promise);
+
+    try {
+      host.click("mode-p2p");
+      host.click("create-room");
+      host.dismiss("Escape");
+      expect(host.controller.getMode()).toBe("solo");
+
+      host.click("mode-p2p");
+      host.click("create-room");
+      expect(host.find("p2p-lobby")?.querySelector('[role="status"]')?.textContent).toBe(
+        labels.p2p.connecting,
+      );
+      expect(host.connectTransport).toHaveBeenCalledOnce();
+      host.dismiss("Escape");
+      expect(host.controller.getMode()).toBe("solo");
+    } finally {
+      connecting.resolve({ ...transport, leave });
+      leaving.resolve();
+      await connecting.promise;
+      await Promise.all(leave.mock.results.map(({ value }) => value));
+    }
+
+    // 퇴장 뒤 이전 연결을 기다리던 재입장 작업까지 실행되도록 합니다.
+    await setImmediate();
+    expect(hub.departures).toEqual(["host"]);
+    expect(host.connectTransport).toHaveBeenCalledOnce();
+    expect(host.controller.getMode()).toBe("solo");
+    expect(host.find("p2p-room")).toBeNull();
+    expect(host.find("p2p-lobby")).toBeNull();
+  });
+
   it("같은 방에 즉시 재입장하면 이전 전송과 퇴장이 끝난 뒤 연결한다", async () => {
     const hub = new MockP2pHub();
     const host = mountPeer(hub, "host");
@@ -821,31 +916,141 @@ describe("HoldemP2pController", () => {
     expect(guest.connectTransport.mock.calls.map(([code]) => code)).toEqual(["PLAY23", "PLAY23"]);
   });
 
-  it.each(["mode-solo", "leave-room", "dispose"])(
-    "leaves a transport that resolves after %s without creating a session",
-    async (cancel) => {
+  it.each([
+    { cancel: "mode-solo", mode: "solo" },
+    { cancel: "p2p-close", mode: "solo" },
+    { cancel: "Escape", mode: "solo" },
+    { cancel: "leave-room", mode: "p2p" },
+    { cancel: "dispose", mode: "p2p" },
+  ])(
+    "연결 중 $cancel 이후 늦게 도착한 전송 객체를 한 번만 닫고 방을 열지 않는다",
+    async ({ cancel, mode }) => {
       const hub = new MockP2pHub();
       const peer = mountPeer(hub, "host");
       const pending = Promise.withResolvers<P2pTransport>();
+      const transport = hub.connect("late");
+      const leave = vi.fn<P2pTransport["leave"]>(transport.leave);
       peer.connectTransport.mockReturnValueOnce(pending.promise);
-      peer.click("mode-p2p");
-      peer.click("create-room");
-      expect(peer.connectTransport).toHaveBeenCalledOnce();
-      if (cancel === "dispose") {
-        peer.controller.dispose();
-      } else {
-        peer.click(cancel);
+      try {
+        peer.click("mode-p2p");
+        peer.click("create-room");
+        expect(peer.connectTransport).toHaveBeenCalledOnce();
+        expect(peer.find("p2p-lobby")?.querySelector('[role="status"]')?.textContent).toBe(
+          labels.p2p.connecting,
+        );
+        if (cancel === "dispose") {
+          peer.controller.dispose();
+        } else {
+          peer.dismiss(cancel);
+        }
+        expect(peer.onModeChange).toHaveBeenLastCalledWith(mode);
+        expect(peer.find("p2p-lobby") !== null).toBe(cancel === "leave-room");
+      } finally {
+        pending.resolve({ ...transport, leave });
+        await pending.promise;
       }
 
-      pending.resolve(hub.connect("late"));
-      await pending.promise;
       expect(hub.departures).toEqual(["late"]);
+      expect(peer.controller.getMode()).toBe(mode);
       expect(peer.find("p2p-room")).toBeNull();
       expect(peer.find("room-badge")).toBeNull();
       expect(peer.find("p2p-lobby") !== null).toBe(cancel === "leave-room");
       expect(peer.diagnostics.getRecent()).toEqual([]);
+      peer.controller.dispose();
+      expect(leave).toHaveBeenCalledOnce();
     },
   );
+
+  it.each([
+    ["p2p-room", "p2p-close"],
+    ["p2p-room", "Escape"],
+    ["p2p-ended", "p2p-close"],
+    ["p2p-ended", "Escape"],
+    ["p2p-ended", "overlay"],
+  ])("게스트가 %s에서 %s로 닫으면 즉시 솔로로 돌아가고 세션을 정리한다", async (card, control) => {
+    const hub = new MockP2pHub();
+    const host = new HostMatchSession({
+      transport: hub.connect("host"),
+      hostName: "Host",
+      onUpdate: () => {},
+    });
+    onTestFinished(() => host.close());
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    const close = vi.spyOn(GuestMatchSession.prototype, "close");
+    onTestFinished(() => close.mockRestore());
+    await guest.enter();
+    expect(guest.find("lobby-seats")?.children).toHaveLength(2);
+    if (card === "p2p-ended") {
+      hub.disconnect("host");
+    }
+    expect(guest.find(card)?.textContent).toContain(
+      card === "p2p-ended" ? labels.p2p.hostDisconnected : labels.p2p.waitingForHost,
+    );
+    expect(close).not.toHaveBeenCalled();
+
+    guest.dismiss(control);
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(guest.controller.getMode()).toBe("solo");
+    expect(guest.onModeChange.mock.calls).toEqual([["p2p"], ["solo"]]);
+    expect(guest.find("overlay")?.childElementCount).toBe(0);
+    expect(guest.find("room-badge")).toBeNull();
+    await vi.waitFor(() =>
+      expect(guest.diagnostics.getRecent().at(-1)?.type).toBe("session-closed"),
+    );
+    expect(hub.departures).toEqual(["guest"]);
+    guest.controller.dispose();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("호스트는 로비 닫기를 취소할 수 있고 해산을 확인해야 게스트에게 알리고 솔로로 돌아간다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    await host.enter();
+    const guest = new GuestMatchSession({
+      transport: hub.connect("guest"),
+      playerName: "Guest",
+      onUpdate: () => {},
+    });
+    onTestFinished(() => guest.close());
+    const close = vi.spyOn(HostMatchSession.prototype, "close");
+    onTestFinished(() => close.mockRestore());
+    const confirm = host.find("p2p-disband-confirm");
+    expect(confirm?.hasAttribute("hidden")).toBe(true);
+
+    for (const [open, cancel] of [
+      ["p2p-close", "Escape"],
+      ["Escape", "p2p-disband-cancel"],
+    ]) {
+      host.dismiss(open);
+      expect(confirm?.hasAttribute("hidden")).toBe(false);
+      expect(close).not.toHaveBeenCalled();
+
+      host.dismiss(cancel);
+      expect(confirm?.hasAttribute("hidden")).toBe(true);
+      expect(host.controller.getMode()).toBe("p2p");
+      expect(host.find("lobby-seats")?.children).toHaveLength(2);
+      expect(guest.getSnapshot().connectionState).toBe("connected");
+      expect(close).not.toHaveBeenCalled();
+      expect(hub.departures).toEqual([]);
+    }
+
+    host.click("p2p-close");
+    expect(confirm?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(host.controller.getMode()).toBe("solo");
+    expect(host.onModeChange.mock.calls).toEqual([["p2p"], ["solo"]]);
+    expect(host.find("overlay")?.childElementCount).toBe(0);
+    await vi.waitFor(() => expect(hub.departures).toEqual(["host"]));
+    const notices = hub.packets
+      .filter(({ from, to }) => from === "host" && to === "guest")
+      .map(({ payload }) => parseHostToClientMessage(payload))
+      .filter((message) => message?.type === "notice");
+    expect(notices).toMatchObject([{ code: "host-closed" }]);
+    expect(guest.getSnapshot().connectionState).toBe("host-disconnected");
+  });
 
   it("실패 알림 관찰자가 예외를 던져도 연결 재시도와 수동 복사, 퇴장을 마친다", async () => {
     const hub = new MockP2pHub();

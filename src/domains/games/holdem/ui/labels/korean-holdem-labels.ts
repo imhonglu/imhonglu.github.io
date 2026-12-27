@@ -140,6 +140,11 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
     searchingHost:
       "호스트를 찾는 중입니다. 오래 걸리면 방 코드가 맞는지, 호스트가 방을 계속 열어 두었는지 확인하세요.",
     leaveRoom: "방 나가기",
+    close: "닫기",
+    disbandConfirmMessage:
+      "방을 닫으면 다른 플레이어와의 연결이 끊기고 호스트는 솔로 모드로 돌아갑니다.",
+    disbandConfirmAction: "방 닫고 나가기",
+    disbandCancelAction: "로비에 남기",
     returnToLobby: "로비로",
     backToSetup: "방 설정으로",
     backToSolo: "솔로로 전환",

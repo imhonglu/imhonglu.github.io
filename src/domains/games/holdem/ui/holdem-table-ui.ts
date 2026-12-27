@@ -333,6 +333,11 @@ export class HoldemTableUi {
     return this.#overlay;
   }
 
+  /** 규칙 대화상자가 열려 있는지 반환합니다. */
+  isRulesDialogOpen(): boolean {
+    return this.#rules.isOpen();
+  }
+
   /**
    * 현재 플레이어가 볼 수 있는 카드와 선택할 수 있는 액션을 표시합니다.
    *

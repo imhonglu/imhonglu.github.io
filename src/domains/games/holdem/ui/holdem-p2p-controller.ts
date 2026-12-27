@@ -20,7 +20,8 @@ import type { HoldemTableUi } from "./holdem-table-ui.ts";
 export type HoldemP2pTable = Pick<
   HoldemTableUi,
   "getToolbarExtraSlot" | "getStageOverlaySlot" | "cancelPendingAudio" | "setLocale" | "render"
->;
+> &
+  Partial<Pick<HoldemTableUi, "isRulesDialogOpen">>;
 
 /** 공유 테이블과 방 관련 서비스, 공개 이벤트 관찰자를 제공합니다. */
 export interface HoldemP2pControllerOptions {
@@ -152,6 +153,7 @@ export class HoldemP2pController {
   #isDisposed = false;
   #mode: "solo" | "p2p" = "solo";
   #activeRoom: ActiveRoom | undefined;
+  readonly #pendingConnections = new Map<string, Promise<void>>();
   readonly #closingRooms = new Map<string, Promise<void>>();
   #lastSnapshot: RoomSnapshot | undefined;
   #lastSetupState: SetupState = { status: "idle" };
@@ -191,6 +193,7 @@ export class HoldemP2pController {
           labels: this.#labels,
           defaultNickname: this.#defaultNickname[options.labels.locale],
           initialRoomCode,
+          isRulesOpen: () => this.#table.isRulesDialogOpen?.() ?? false,
           callbacks: {
             onSwitchMode: (mode) => this.#switchMode(mode),
             onCreateRoom: () => void this.#connect("host"),
@@ -414,6 +417,14 @@ export class HoldemP2pController {
       }
 
       this.#showSetup({ status: "connecting", roomCode: code });
+      const previousAttempt = this.#pendingConnections.get(code);
+      if (previousAttempt) {
+        await previousAttempt;
+        if (generation !== this.#generation || this.#isDisposed) {
+          return;
+        }
+      }
+
       const pendingClose = this.#closingRooms.get(code);
       if (pendingClose) {
         await pendingClose.catch(() => {});
@@ -423,12 +434,21 @@ export class HoldemP2pController {
       }
 
       const observers = { now: this.#now, onEvent: this.#emit };
-      transport = await this.#connectTransport(code, observers);
+      const { promise: pending, resolve } = Promise.withResolvers<void>();
+      this.#pendingConnections.set(code, pending);
+      try {
+        transport = await this.#connectTransport(code, observers);
 
-      if (generation !== this.#generation) {
-        await this.#close(transport);
+        if (generation !== this.#generation) {
+          await this.#close(transport);
 
-        return;
+          return;
+        }
+      } finally {
+        if (this.#pendingConnections.get(code) === pending) {
+          this.#pendingConnections.delete(code);
+        }
+        resolve();
       }
 
       const onUpdate = (snapshot: RoomSnapshot) => {
