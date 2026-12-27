@@ -41,7 +41,9 @@ const { isCompactOnMobile = false, width, label, icon, options } = Astro.props;
     autocomplete="off"
   >
     {options.map(({ value, isSelected, label }) => (
-      <option class="bg-panel text-ink" value={value} selected={isSelected} set:html={label} />
+      <option class="bg-panel text-ink" value={value} selected={isSelected}>
+        {label}
+      </option>
     ))}
   </select>
   <Icon

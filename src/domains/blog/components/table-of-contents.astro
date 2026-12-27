@@ -125,7 +125,7 @@ const { headings, class: className, ...props } = Astro.props;
     }
 
     readonly #handleKeyDown = (event: KeyboardEvent) => {
-      if (!event.key.startsWith("Esc")) {
+      if (!this.#isTablet || !event.key.startsWith("Esc")) {
         return;
       }
       this.#toggleDetails(false);
