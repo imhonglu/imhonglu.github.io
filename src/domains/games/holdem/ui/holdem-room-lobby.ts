@@ -39,8 +39,7 @@ export interface HoldemRoomLobbyOptions {
 
 type SeatTagKey = "roleHost" | "botBadge" | "youBadge";
 
-const seatTag =
-  "holdem-p2p-tag rounded-full bg-panel px-2.5 font-bold text-ink border border-line-strong py-1 text-xs/[1.4]";
+const seatTag = `holdem-p2p-tag rounded-full bg-panel px-2.5 text-ink border border-line-strong py-1 ${holdemTypography.microLabel}`;
 
 /** 방 코드와 초대 행, 참가자 목록, 호스트와 게스트의 조작 버튼을 관리합니다. */
 export class HoldemRoomLobby {
@@ -93,7 +92,7 @@ export class HoldemRoomLobby {
       ...common,
       className: `holdem-lobby-copy ${holdemButtons.secondary}`,
       testId: "lobby-copy",
-      onClick: () => onCopyInvite(),
+      onClick: onCopyInvite,
     });
     this.#inviteRow.append(this.#copy);
     this.#qr.hidden = true;
@@ -103,25 +102,25 @@ export class HoldemRoomLobby {
       ...common,
       className: `holdem-add-bot ${holdemButtons.secondary}`,
       testId: "add-bot",
-      onClick: () => onAddBot(),
+      onClick: onAddBot,
     });
     this.#remove = createHoldemButton({
       ...common,
       className: `holdem-remove-bot ${holdemButtons.secondary}`,
       testId: "remove-bot",
-      onClick: () => onRemoveBot(),
+      onClick: onRemoveBot,
     });
     this.#start = createHoldemButton({
       ...common,
       className: `holdem-start-match holdem-p2p-primary ${holdemButtons.primary}`,
       testId: "start-match",
-      onClick: () => onStartMatch(),
+      onClick: onStartMatch,
     });
     this.#leave = createHoldemButton({
       ...common,
       className: `holdem-lobby-leave ${holdemButtons.secondary}`,
       testId: "lobby-leave",
-      onClick: () => onLeaveRoom(),
+      onClick: onLeaveRoom,
     });
 
     const actions = createElement(

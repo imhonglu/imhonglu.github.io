@@ -9,6 +9,37 @@ const options = [
 ];
 
 describe("createSegmentGroup", () => {
+  it("rejects duplicate option values", () => {
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+
+    expect(() =>
+      createSegmentGroup({
+        label: "Players",
+        options: [...options, { value: 2, label: "Pair", testId: "pair" }],
+        signal: controller.signal,
+        onSelect: vi.fn<(value: number) => void>(),
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it("requests the original value after the source option changes", () => {
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const option = { value: 2, label: "Two", testId: "two" };
+    const onSelect = vi.fn<(value: number) => void>();
+    const group = createSegmentGroup({
+      label: "Players",
+      options: [option],
+      signal: controller.signal,
+      onSelect,
+    });
+
+    option.value = 4;
+    group.buttons.get(2)?.click();
+    expect(onSelect).toHaveBeenCalledWith(2);
+  });
+
   it("requests selection without changing the confirmed value and stops after abort", () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
@@ -59,13 +90,13 @@ describe("createSegmentGroup", () => {
     onTestFinished(() => controller.abort());
     const group = createSegmentGroup({
       label: "Players",
-      options,
+      options: [...options, { value: NaN, label: "Auto", testId: "auto" }],
       signal: controller.signal,
       onSelect: vi.fn<(value: number) => void>(),
     });
 
-    group.setSelected(4);
-    expect(group.buttons.get(4)?.getAttribute("aria-pressed")).toBe("true");
+    group.setSelected(NaN);
+    expect(group.buttons.get(NaN)?.getAttribute("aria-pressed")).toBe("true");
 
     group.setSelected(null);
     for (const button of group.buttons.values()) {

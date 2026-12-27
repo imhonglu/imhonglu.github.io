@@ -96,7 +96,7 @@ describe("HoldemToolbar", () => {
       mountToolbar();
     const seat = button("seat-count-6");
     const speed = button("speed-fast");
-    expect(seat.matches(".holdem-seat-6.holdem-seat-count-6")).toBe(true);
+    expect(seat.classList).toContain("holdem-seat-count-6");
     expect(speed.classList).toContain("holdem-speed-fast");
     expect(speed.parentElement?.dataset.testid).toBe("holdem-speed");
 
@@ -119,6 +119,30 @@ describe("HoldemToolbar", () => {
     expect(onSeatCountChange.mock.calls).toEqual([[6]]);
     expect(onSpeedChange.mock.calls).toEqual([["fast"]]);
     expect(playClick).toHaveBeenCalledTimes(2);
+  });
+
+  it("4인에서 3인으로 바뀌면 인원 선택을 해제하고 2인으로 돌아오면 다시 선택한다", () => {
+    const { toolbar, container, button } = mountToolbar();
+    const view = projectTableView(
+      createMatch(
+        [
+          { id: "a", kind: "human", name: "Alice" },
+          { id: "b", kind: "human", name: "Bob" },
+          { id: "c", kind: "human", name: "Carol" },
+        ],
+        undefined,
+        () => 0.5,
+      ),
+      "a",
+    );
+    const selectedSeats = () =>
+      Array.from(container.querySelectorAll('.holdem-seat-count button[aria-pressed="true"]'));
+
+    expect(selectedSeats()).toEqual([button("seat-count-4")]);
+    toolbar.updateState(view);
+    expect(selectedSeats()).toHaveLength(0);
+    toolbar.updateState({ ...view, seats: view.seats.slice(0, 2) });
+    expect(selectedSeats()).toEqual([button("seat-count-2")]);
   });
 
   it("인원과 속도 선택 그룹의 곡률을 유지하고 P2P 전환 중에도 확장 요소를 보존한다", () => {

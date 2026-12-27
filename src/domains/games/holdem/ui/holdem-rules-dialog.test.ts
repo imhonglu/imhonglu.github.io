@@ -3,7 +3,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { getHoldemLabels } from "./get-holdem-labels.ts";
-import { holdemButtons } from "./holdem-buttons.ts";
 import { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 
 const en = getHoldemLabels("en");
@@ -44,7 +43,9 @@ describe("HoldemRulesDialog", () => {
       ),
     ).toBe(true);
     expect(toggleButton.type).toBe("button");
-    expect(toggleButton.className).toContain(holdemButtons.preferenceToggle);
+    expect(toggleButton.classList).toContain("min-h-[44px]");
+    expect(toggleButton.classList).toContain("aria-pressed:bg-ink");
+    expect(toggleButton.classList).toContain("aria-pressed:text-canvas");
     expect(toggleButton.getAttribute("aria-haspopup")).toBe("dialog");
     expect(toggleButton.getAttribute("aria-expanded")).toBe("false");
     expect(backdrop.matches('.holdem-dialog-backdrop[data-testid="holdem-dialog-backdrop"]')).toBe(
@@ -61,6 +62,7 @@ describe("HoldemRulesDialog", () => {
       ),
     ).toBe(true);
     const close = element('[data-testid="holdem-rules-close"]');
+    expect(close.classList).toContain("min-h-[44px]");
     expect(close.classList).toContain("px-3");
     expect(close.classList).not.toContain("px-3.5");
     expect(document.activeElement).toBe(close);

@@ -3,7 +3,7 @@ import { createHoldemButton } from "./create-holdem-button.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 
 /** 세그먼트 버튼 하나에 대응하는 값과 표시 정보입니다. */
-interface SegmentOption<T> {
+interface SegmentOption<T extends string | number> {
   readonly value: T;
   readonly label: string;
   /** `holdem-` 접두사를 제외한 테스트 ID입니다. */
@@ -13,7 +13,7 @@ interface SegmentOption<T> {
 }
 
 /** 선택 그룹의 표시 정보와 선택 요청을 처리할 콜백입니다. */
-export interface CreateSegmentGroupOptions<T> {
+export interface CreateSegmentGroupOptions<T extends string | number> {
   /** 트랙 컨테이너에 추가할 클래스입니다. */
   readonly className?: string;
   /** `holdem-` 접두사를 제외한 트랙 테스트 ID입니다. */
@@ -25,7 +25,7 @@ export interface CreateSegmentGroupOptions<T> {
 }
 
 /** 기존 버튼을 유지하면서 확정된 선택과 레이블을 반영하는 그룹입니다. */
-export interface SegmentGroup<T> {
+export interface SegmentGroup<T extends string | number> {
   readonly element: HTMLDivElement;
   readonly buttons: ReadonlyMap<T, HTMLButtonElement>;
   /** `null`을 전달하면 모든 버튼의 선택을 해제합니다. */
@@ -35,7 +35,7 @@ export interface SegmentGroup<T> {
 }
 
 /** 클릭 시 선택을 요청하고 호출자가 `setSelected`로 확정한 값만 표시합니다. */
-export function createSegmentGroup<T>({
+export function createSegmentGroup<T extends string | number>({
   className,
   testId,
   label,
@@ -54,15 +54,20 @@ export function createSegmentGroup<T>({
 
   const buttons = new Map<T, HTMLButtonElement>();
   for (const option of options) {
+    const { value } = option;
+    if (buttons.has(value)) {
+      throw new RangeError(`Duplicate segment option value: ${String(value)}`);
+    }
+
     const button = createHoldemButton({
       className: `${option.className ?? `holdem-${option.testId}`} ${holdemButtons.segment}`,
       label: option.label,
       testId: option.testId,
       signal,
-      onClick: () => onSelect(option.value),
+      onClick: () => onSelect(value),
     });
     button.setAttribute("aria-pressed", "false");
-    buttons.set(option.value, button);
+    buttons.set(value, button);
     element.append(button);
   }
 
@@ -70,8 +75,9 @@ export function createSegmentGroup<T>({
     element,
     buttons,
     setSelected(value) {
-      for (const [key, button] of buttons) {
-        button.setAttribute("aria-pressed", String(value !== null && key === value));
+      const selected = value === null ? undefined : buttons.get(value);
+      for (const button of buttons.values()) {
+        button.setAttribute("aria-pressed", String(button === selected));
       }
     },
     setLabels(resolveLabel) {

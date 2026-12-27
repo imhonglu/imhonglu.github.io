@@ -379,7 +379,7 @@ export class HoldemRoomUi {
       className: `holdem-${testId} ${classes}`,
       label: "",
       testId,
-      onClick: () => click(),
+      onClick: click,
       signal: this.#lifetime.signal,
     });
   }

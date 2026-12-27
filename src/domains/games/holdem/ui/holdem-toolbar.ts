@@ -182,7 +182,6 @@ export class HoldemToolbar {
       options: SOLO_SEAT_COUNTS.map((count) => ({
         value: count,
         label: labels.seats[count],
-        className: `holdem-seat-count-${count} holdem-seat-${count}`,
         testId: `seat-count-${count}`,
       })),
       signal,

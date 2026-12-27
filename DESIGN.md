@@ -185,7 +185,8 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 | 패널 제목(트래커·액션 기록·로비 참가자·툴팁·용어집 그룹) | `text-sm leading-snug font-bold`                                                                                          |
 | 팟 금액                                                  | `text-2xl/tight`(모바일 `max-sm:text-xl/tight`)                                                                           |
 | 모달·P2P 카드 제목                                       | `text-xl leading-[1.32] font-semibold tracking-[-0.02em]`                                                                 |
-| 방 코드                                                  | `font-mono text-h1 leading-tight font-bold tracking-widest`                                                               |
+| 로비 방 코드                                             | `font-mono text-h1 leading-tight font-bold tracking-widest`                                                               |
+| 경기 중 방 코드 배지                                     | `font-mono text-xs font-bold tracking-widest`                                                                             |
 | 액션 기록 항목                                           | `text-xs/[1.4]`                                                                                                           |
 | 원형 마커(딜러·블라인드)                                 | `text-xs leading-none font-bold`                                                                                          |
 | 문자 카드 칩                                             | `text-xs leading-none font-semibold`                                                                                      |

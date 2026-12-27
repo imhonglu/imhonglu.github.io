@@ -133,7 +133,7 @@ export class HoldemTableUi {
   readonly #tracker = createElement("div", "holdem-tracker-slot empty:hidden", "", "tracker-slot");
   readonly #logTitle = createElement(
     "strong",
-    `holdem-log-title holdem-log-heading block ${holdemTypography.panelTitle}`,
+    `holdem-log-title block ${holdemTypography.panelTitle}`,
   );
   readonly #history = createElement(
     "ol",
