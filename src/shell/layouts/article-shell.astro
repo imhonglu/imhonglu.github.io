@@ -45,7 +45,7 @@ const mainClasses =
   </head>
   <body class="bg-canvas font-sans text-base/(--leading-body) tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
     <a
-      href="#_main-content"
+      href="#MainContent"
       class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-canvas"
     >
       {t("a11y.skipToContent")}
@@ -55,7 +55,7 @@ const mainClasses =
       <div class="article-frame flex *:min-w-0 max-xl:flex-col max-xl:items-center">
         <slot name="aside" />
         <main
-          id="_main-content"
+          id="MainContent"
           tabindex="-1"
           class:list={[
             mainClasses,
@@ -66,7 +66,7 @@ const mainClasses =
         </main>
       </div>
     ) : (
-      <main id="_main-content" tabindex="-1" class:list={[mainClasses, "mx-auto"]}>
+      <main id="MainContent" tabindex="-1" class:list={[mainClasses, "mx-auto"]}>
         <slot />
       </main>
     )}

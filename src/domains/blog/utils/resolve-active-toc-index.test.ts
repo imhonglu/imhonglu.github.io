@@ -1,10 +1,12 @@
 /// <reference types="astro/client" />
+// cspell:words maincontent
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 
 import { transform } from "@astrojs/compiler-rs";
+import { satteri } from "@astrojs/markdown-satteri";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { Window } from "happy-dom";
 import ts from "typescript";
@@ -100,17 +102,16 @@ const { outputText } = ts.transpileModule(script.code, {
 const container = await AstroContainer.create({
   astroConfig: { site: "https://imhonglu.github.io" },
 });
+const renderer = await satteri({ features: { smartPunctuation: false } }).createRenderer({});
+const { code, metadata } = await renderer.render("## 한글 제목\n\n## MainContent");
 const html = await container.renderToString(BlogPost, {
   props: {
     title: "목차",
     description: "목차 테스트",
     createdAt: new Date(),
-    headings: [
-      { slug: "한글-제목", text: "한글 제목", depth: 2 },
-      { slug: "main-content", text: "Main content", depth: 2 },
-    ],
+    headings: metadata.headings,
   },
-  slots: { default: '<h2 id="한글-제목">한글 제목</h2><h2 id="main-content">Main content</h2>' },
+  slots: { default: code },
 });
 
 /** 각 창에서 서버가 렌더링한 본문을 먼저 붙이고 목차 스크립트를 실행합니다. */
@@ -175,17 +176,20 @@ function mountToc(width = 600, beforeMain = "") {
 }
 
 describe("table-of-contents", () => {
-  test("바로가기와 Main content 제목을 구분한다", () => {
+  test("바로가기와 MainContent 제목을 구분한다", () => {
     const { window, document, main, toc, last } = mountToc();
-    expect(main.id).toBe("_main-content");
-    expect(document.querySelector('a[href="#_main-content"]')).not.toBeNull();
-    expect(document.getElementById("main-content")).toBe(last);
+    expect(main.id).toBe("MainContent");
+    expect(document.querySelector('a[href="#MainContent"]')).not.toBeNull();
+    expect(document.getElementById("MainContent")).toBe(main);
+    expect(last.tagName).toBe("H2");
+    expect(last.id).toBe("maincontent");
+    expect(document.getElementById("maincontent")).toBe(last);
     expect(toc.querySelector('[aria-current="true"]')?.getAttribute("href")).toBe("#Overview");
 
     vi.spyOn(last, "getBoundingClientRect").mockReturnValue(new window.DOMRect(0, 80));
     window.dispatchEvent(new window.Event("scroll"));
-    expect(toc.querySelector('[aria-current="true"]')?.getAttribute("href")).toBe("#main-content");
-    expect(toc.querySelector(".mobile-label")?.textContent).toBe("Main content");
+    expect(toc.querySelector('[aria-current="true"]')?.getAttribute("href")).toBe("#maincontent");
+    expect(toc.querySelector(".mobile-label")?.textContent).toBe("MainContent");
   });
 
   test("제목의 스크롤 여백이 바뀌면 앵커가 가리키는 한글 제목을 표시한다", () => {
