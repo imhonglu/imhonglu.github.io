@@ -1,6 +1,7 @@
 ---
 import type { Locale } from "../../i18n/consts";
 import { DEFAULT_LOCALE } from "../../i18n/consts";
+import { useTranslations } from "../../i18n/utils/use-translations";
 import BaseHead from "../components/base-head.astro";
 import SiteFooter from "../components/site-footer.astro";
 import SiteHeader from "../components/site-header.astro";
@@ -21,6 +22,7 @@ interface Props {
 
 const { lang, isNotFound, alternateLocales, ...headProps } = Astro.props;
 const locale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const t = useTranslations(locale);
 const hasAside = Astro.slots.has("aside");
 const mainClasses =
   "box-border w-[min(100%,calc(var(--content-width)+2rem))] px-4 pt-12 pb-16 max-md:pt-8 max-md:pb-12";
@@ -42,21 +44,29 @@ const mainClasses =
     <slot name="head" />
   </head>
   <body class="bg-canvas font-sans text-base/(--leading-body) tracking-[-0.01em] wrap-break-word text-ink antialiased max-md:text-[0.9375rem]">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-ink focus:px-4 focus:py-2 focus:text-canvas"
+    >
+      {t("a11y.skipToContent")}
+    </a>
     <SiteHeader isNotFound={isNotFound} alternateLocales={alternateLocales} />
     {hasAside ? (
       <div class="article-frame flex *:min-w-0 max-xl:flex-col max-xl:items-center">
+        <slot name="aside" />
         <main
+          id="main-content"
+          tabindex="-1"
           class:list={[
             mainClasses,
-            "order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 max-xl:ms-0",
+            "order-1 ms-[max(0px,calc((100%-var(--content-width)-2rem)/2))] shrink-0 max-xl:ms-0 max-xl:scroll-mt-20",
           ]}
         >
           <slot />
         </main>
-        <slot name="aside" />
       </div>
     ) : (
-      <main class:list={[mainClasses, "mx-auto"]}>
+      <main id="main-content" tabindex="-1" class:list={[mainClasses, "mx-auto"]}>
         <slot />
       </main>
     )}

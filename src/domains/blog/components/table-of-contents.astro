@@ -19,18 +19,18 @@ const { headings, class: className, ...props } = Astro.props;
 
 <div
   class:list={[
-    "sticky top-0 order-2 box-border h-full max-h-dvh w-64 flex-none overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-none max-xl:w-full max-xl:overflow-visible max-xl:border-b max-xl:border-line max-xl:p-0",
+    "sticky top-0 order-2 box-border h-full max-h-dvh w-64 flex-none overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-[70dvh] max-xl:w-full max-xl:scroll-pt-15 max-xl:border-b max-xl:border-line max-xl:p-0",
     className,
   ]}
   {...props}
 >
-  <nav>
+  <nav aria-label={t("blog.tableOfContents")}>
     <table-of-contents>
       <details class="group">
-        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal max-xl:sticky max-xl:top-0 max-xl:z-10 max-xl:flex max-xl:items-center max-xl:gap-2 max-xl:bg-canvas max-xl:px-4 max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
           <h2
             class:list={[
-              "relative inline-flex items-center text-xs leading-[1.4] font-semibold break-keep text-ink-subtle max-xl:ml-3 max-xl:box-border max-xl:min-h-[44px] max-xl:min-w-28 max-xl:rounded-lg max-xl:border max-xl:border-control max-xl:py-2 max-xl:ps-2 max-xl:pe-8 max-xl:text-sm max-xl:leading-normal max-xl:font-medium max-xl:tracking-normal max-xl:text-ink-muted max-xl:normal-case max-xl:hover:border-current max-xl:hover:text-ink",
+              "relative inline-flex shrink-0 items-center text-xs leading-[1.4] font-semibold break-keep text-ink-subtle max-xl:ml-0 max-xl:box-border max-xl:min-h-[44px] max-xl:min-w-28 max-xl:rounded-lg max-xl:border max-xl:border-control max-xl:py-2 max-xl:ps-2 max-xl:pe-8 max-xl:text-sm max-xl:leading-normal max-xl:font-medium max-xl:tracking-normal max-xl:text-ink-muted max-xl:normal-case max-xl:hover:border-current max-xl:hover:text-ink",
               isEnglish ? "tracking-[0.08em] uppercase" : "tracking-[0.02em]",
             ]}
           >
@@ -40,7 +40,9 @@ const { headings, class: className, ...props } = Astro.props;
               class="hidden max-xl:pointer-events-none max-xl:absolute max-xl:top-1/2 max-xl:right-1 max-xl:block max-xl:-translate-y-1/2 max-xl:text-xl max-xl:transition-transform max-xl:duration-(--duration-normal) max-xl:ease-out max-xl:group-open:rotate-90 motion-reduce:max-xl:transition-none"
             />
           </h2>
-          <span class="mobile-label hidden max-xl:inline max-xl:ps-2">{t("blog.overview")}</span>
+          <span class="mobile-label hidden max-xl:block max-xl:min-w-0 max-xl:truncate">
+            {t("blog.overview")}
+          </span>
         </summary>
         <TableOfContentList items={createTocItems(headings)} />
       </details>
@@ -55,160 +57,112 @@ const { headings, class: className, ...props } = Astro.props;
     readonly #tabletMedia = matchMedia("(width < 80rem)");
 
     #observer?: IntersectionObserver;
+    #resizeObserver?: ResizeObserver;
     #isOpen = false;
-    #resizeTimer?: NodeJS.Timeout;
+    #activeLink?: HTMLAnchorElement;
 
-    #el = {
-      summary: unwrap(this.querySelector("summary")),
+    readonly #el = {
+      summary: unwrap(this.querySelector<HTMLElement>("summary")),
       details: unwrap(this.querySelector("details")),
       mobileLabel: unwrap(this.querySelector(".mobile-label")),
-      anchors: Array.from(this.querySelectorAll("a")),
-      headings: Array.from(document.querySelectorAll("article :is(h1, h2, h3, h4, h5, h6)")),
     };
 
+    readonly #sections = Array.from(this.querySelectorAll("a")).flatMap((link) => {
+      const slug = link.getAttribute("href")?.slice(1);
+      const heading = slug && document.getElementById(slug);
+      return heading && heading.matches("article :is(h1, h2, h3, h4, h5, h6)")
+        ? [{ link, heading }]
+        : [];
+    });
+
     connectedCallback() {
-      this.#observe();
       this.#el.details.addEventListener("toggle", this.#handleToggle);
       window.addEventListener("click", this.#handleClick);
       window.addEventListener("resize", this.#handleWindowResize);
       window.addEventListener("keydown", this.#handleKeyDown);
+      window.addEventListener("scroll", this.#updateActiveHeading, { passive: true });
 
-      if (!this.#isTablet) {
-        this.#toggleDetails(true);
+      this.#observer = new IntersectionObserver(this.#updateActiveHeading);
+      for (const { heading } of this.#sections) {
+        this.#observer.observe(heading);
       }
+
+      if (typeof ResizeObserver !== "undefined") {
+        this.#resizeObserver = new ResizeObserver(this.#updateActiveHeading);
+        this.#resizeObserver.observe(this.#el.summary);
+      }
+
+      this.#handleWindowResize();
     }
 
     disconnectedCallback() {
-      clearTimeout(this.#resizeTimer);
-      this.#unobserve();
+      this.#observer?.disconnect();
+      this.#resizeObserver?.disconnect();
       this.#el.details.removeEventListener("toggle", this.#handleToggle);
       window.removeEventListener("click", this.#handleClick);
       window.removeEventListener("resize", this.#handleWindowResize);
       window.removeEventListener("keydown", this.#handleKeyDown);
-    }
-
-    #observe() {
-      if (this.#observer) {
-        return;
-      }
-
-      this.#observer = new IntersectionObserver(this.#handleIntersection.bind(this), {
-        rootMargin: this.#rootMargin,
-      });
-
-      for (const heading of this.#el.headings) {
-        this.#observer.observe(heading);
-      }
-    }
-
-    #unobserve() {
-      if (!this.#observer) {
-        return;
-      }
-      this.#observer.disconnect();
-      this.#observer = undefined;
-    }
-
-    /** 목차를 열거나 닫습니다.
-     *
-     * @param isOpen - 참이면 열고 거짓이면 닫습니다. 생략하면 현재 상태를 반전합니다.
-     */
-    #toggleDetails(isOpen?: boolean) {
-      if (isOpen === undefined) {
-        this.#el.details.open = !this.#el.details.open;
-        return;
-      }
-      if (isOpen === this.#el.details.open) {
-        return;
-      }
-      this.#el.details.open = isOpen;
+      window.removeEventListener("scroll", this.#updateActiveHeading);
     }
 
     readonly #handleKeyDown = (event: KeyboardEvent) => {
-      if (!this.#isTablet || !event.key.startsWith("Esc")) {
+      if (!this.#isTablet || !this.#el.details.open || event.key !== "Escape") {
         return;
       }
-      this.#toggleDetails(false);
+
+      const hasFocus = this.contains(document.activeElement);
+      this.#el.details.open = false;
+      if (hasFocus) {
+        this.#el.summary.focus();
+      }
     };
 
-    readonly #handleClick = (event: Event) => {
-      const { target } = event;
-
-      if (!this.#isTablet || !(target instanceof Node)) {
-        return;
-      }
-
+    readonly #handleClick = ({ target }: Event) => {
       // summary를 클릭하면 브라우저가 직접 details를 여닫습니다.
-      if (!this.#el.summary.contains(target)) {
-        this.#toggleDetails(false);
-      }
-
-      if (!(target instanceof HTMLAnchorElement)) {
-        return;
-      }
-
-      const heading = this.#el.headings.find(
-        (heading) => encodeURIComponent(heading.id) === target.hash.slice(1),
-      );
-
-      if (heading) {
-        this.#setActiveHeading(heading);
+      if (this.#isTablet && target instanceof Node && !this.#el.summary.contains(target)) {
+        this.#el.details.open = false;
       }
     };
 
     readonly #handleToggle = () => {
-      if (!this.#isTablet) {
-        return;
-      }
-
       // 데스크톱에서 자동으로 열린 상태가 태블릿에서의 선택을 덮어쓰지 않도록 합니다.
-      this.#isOpen = this.#el.details.open;
+      if (this.#isTablet) {
+        this.#isOpen = this.#el.details.open;
+      }
+      this.#updateActiveHeading();
     };
 
     readonly #handleWindowResize = () => {
-      // rootMargin은 관찰자를 생성한 뒤 변경할 수 없습니다.
-      this.#unobserve();
-      clearTimeout(this.#resizeTimer);
-      this.#resizeTimer = setTimeout(() => {
-        this.#observe();
-      }, 200);
-
-      this.#toggleDetails(this.#isTablet ? this.#isOpen : true);
+      this.#el.details.open = this.#isTablet ? this.#isOpen : true;
+      this.#updateActiveHeading();
     };
 
-    #handleIntersection(entries: IntersectionObserverEntry[]) {
-      for (const { isIntersecting, target } of entries) {
-        if (!isIntersecting) {
-          continue;
-        }
+    /** 교차 알림 순서와 관계없이 기준선을 지난 마지막 목차 항목을 표시합니다. */
+    readonly #updateActiveHeading = () => {
+      const summaryHeight = this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0;
+      // 모바일의 scroll-mt-20에 맞추고 앵커 이동 시 생기는 픽셀 반올림 오차를 허용합니다.
+      const baseline = summaryHeight + 20;
+      const isAtBottom =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+      const active = isAtBottom
+        ? this.#sections.at(-1)
+        : (this.#sections.findLast(
+            ({ heading }) => Math.floor(heading.getBoundingClientRect().top) <= baseline,
+          ) ?? this.#sections[0]);
 
-        this.#setActiveHeading(target);
-      }
-    }
-
-    #setActiveHeading(target: Element) {
-      const targetHash = `#${encodeURIComponent(target.id)}`;
-      const link = this.#el.anchors.find((anchor) => anchor.hash === targetHash);
-
-      if (!link) {
+      if (!active || this.#activeLink === active.link) {
         return;
       }
 
-      for (const anchor of this.#el.anchors) {
-        anchor.removeAttribute("aria-current");
-      }
-      link.setAttribute("aria-current", "true");
-      this.#el.mobileLabel.textContent = target.tagName === "H1" ? target.id : target.textContent;
-    }
+      this.#activeLink?.removeAttribute("aria-current");
+      this.#activeLink = active.link;
+      this.#activeLink.setAttribute("aria-current", "true");
+      this.#el.mobileLabel.textContent =
+        active.heading.tagName === "H1" ? active.heading.id : active.heading.textContent;
+    };
 
     get #isTablet(): boolean {
       return this.#tabletMedia.matches;
-    }
-
-    get #rootMargin(): `-${number}px 0% ${number}%` {
-      const top = this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0;
-
-      return `-${top}px 0% -85%`;
     }
   }
 

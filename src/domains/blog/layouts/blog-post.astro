@@ -66,7 +66,7 @@ const t = useTranslations(locale);
         {title}
       </h1>
     </div>
-    <div class="markdown [&_blockquote>:last-child]:mb-0 [&_li+li]:mt-[0.35rem] [&_pre>code]:[all:unset] [&>*:not(h2,h3,h4)]:mb-4">
+    <div class="markdown [&_blockquote>:last-child]:mb-0 [&_li+li]:mt-1 [&_pre>code]:[all:unset] [&>*:not(h2,h3,h4)]:mb-4 [&>:last-child]:mb-0">
       <slot />
     </div>
     {id && <div class="giscus" data-giscus-term={id} data-giscus-lang={locale}></div>}

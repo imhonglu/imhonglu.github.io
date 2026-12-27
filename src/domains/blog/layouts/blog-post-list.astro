@@ -15,21 +15,25 @@ const posts = await getLocalizedBlogPosts(locale);
 <ArticleShell title={`${t("blog.title")} | ${t("title")}`} description={t("blog.description")}>
   <PageHeading class="mb-8" title={t("blog.title")} description={t("blog.description")} />
 
-  <ul class="list-none">
-    {posts.map((post) => (
-      <li>
-        <InternalLink
-          class="group flex items-baseline justify-between gap-6 border-t border-line py-4 break-keep hover:border-line-strong max-md:flex-col max-md:gap-1"
-          href={`/${post.id}/`}
-        >
-          <span class="text-base leading-normal font-semibold tracking-[-0.01em]">
-            {post.data.title}
-          </span>
-          <span class="shrink-0 text-sm leading-normal tracking-normal text-ink-muted tabular-nums group-hover:text-ink">
-            <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
-          </span>
-        </InternalLink>
-      </li>
-    ))}
-  </ul>
+  {posts.length === 0 ? (
+    <p class="py-4 text-sm text-ink-muted">{t("blog.empty")}</p>
+  ) : (
+    <ul class="list-none">
+      {posts.map((post) => (
+        <li>
+          <InternalLink
+            class="group flex items-baseline justify-between gap-6 border-t border-line py-4 break-keep hover:border-line-strong max-md:flex-col max-md:gap-1"
+            href={`/${post.id}/`}
+          >
+            <span class="text-base leading-normal font-semibold tracking-[-0.01em] decoration-control underline-offset-[0.22em] group-hover:underline">
+              {post.data.title}
+            </span>
+            <span class="shrink-0 text-sm leading-normal tracking-normal text-ink-muted tabular-nums group-hover:text-ink">
+              <FormattedDate date={post.data.publishedAt ?? post.data.createdAt} />
+            </span>
+          </InternalLink>
+        </li>
+      ))}
+    </ul>
+  )}
 </ArticleShell>
