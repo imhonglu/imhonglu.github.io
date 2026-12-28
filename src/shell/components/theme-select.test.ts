@@ -119,6 +119,7 @@ test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마�
   localStorage.removeItem("theme");
   using matches = vi.spyOn(prefersLight, "matches", "get").mockReturnValue(true);
   window.dispatchEvent(new window.Event("pageshow"));
+  expect(document.documentElement.dataset.theme).toBe("light");
   expectSelection(second, "auto");
   matches.mockReturnValue(false);
   prefersLight.dispatchEvent(new window.Event("change"));
