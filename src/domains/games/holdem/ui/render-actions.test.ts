@@ -79,21 +79,30 @@ function expectActionTerm(button: HTMLButtonElement, term: string) {
 }
 
 describe("renderActions", () => {
-  it("keeps all presets on one line and lets the slider shrink to fit", () => {
+  it("슬라이더의 최소 조작 폭을 유지하고 공간이 부족하면 프리셋을 다음 줄로 보낸다", () => {
     const { element, slider } = renderTurn();
     const sizing = element.querySelector(".holdem-sizing");
+    expect(element.classList).toContain("max-sm:gap-2");
     expect(sizing?.querySelector("[data-term]")).toBeNull();
-    expect(sizing?.classList).toContain("flex-nowrap");
-    expect(sizing?.classList).not.toContain("flex-wrap");
-    const input = slider();
-    expect(input.parentElement).toBe(sizing);
-    expect(input.classList).toContain("min-w-0");
-    expect(input.classList).toContain("flex-1");
+    expect(sizing?.classList).toContain("flex-wrap");
+    expect(sizing?.classList).toContain("gap-2");
+    const track = slider().parentElement;
+    expect(track?.parentElement).toBe(sizing);
+    expect(track?.classList).toContain("min-w-[8rem]!");
+    expect(track?.classList).toContain("flex-1");
+    expect(slider().classList).toContain("w-full");
+  });
+
+  it("세 프리셋 모두 기본 경계와 호버 경계를 구분한다", () => {
+    const { element } = renderTurn();
     const presets = element.querySelectorAll(".holdem-sizing button");
     expect(presets).toHaveLength(3);
 
     for (const preset of presets) {
       expect(preset.classList).toContain("shrink-0");
+      expect(preset.classList).toContain("border-control");
+      expect(preset.classList).toContain("enabled:hover:border-ink");
+      expect(preset.classList).toContain("enabled:hover:bg-panel");
     }
   });
 

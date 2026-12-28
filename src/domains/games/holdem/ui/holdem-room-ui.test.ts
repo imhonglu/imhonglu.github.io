@@ -9,6 +9,7 @@ import {
   type HoldemRoomUiCallbacks,
   type HoldemRoomUiOptions,
 } from "./holdem-room-ui.ts";
+import { holdemSurfaces } from "./holdem-surfaces.ts";
 
 const labels = getHoldemLabels("en").p2p;
 const roomCode = "PLAY23";
@@ -120,11 +121,16 @@ describe("HoldemRoomUi", () => {
       expect(card?.hasAttribute("aria-modal")).toBe(false);
       expect(card?.contains(close)).toBe(true);
       expect(close.hidden).toBe(false);
-      expect(close.textContent).toBe(labels.close);
+      expect(close.getAttribute("aria-label")).toBe(labels.close);
+      expect(close.title).toBe(labels.close);
+      const icon = close.querySelector('svg[aria-hidden="true"]');
+      expect(icon).toBeInstanceOf(SVGElement);
       expect(document.activeElement).toBe(close);
       ui.setLocale(ko);
       expect(button("p2p-close")).toBe(close);
-      expect(close.textContent).toBe(ko.close);
+      expect(close.getAttribute("aria-label")).toBe(ko.close);
+      expect(close.title).toBe(ko.close);
+      expect(close.querySelector('svg[aria-hidden="true"]')).toBe(icon);
       ui.setLocale(labels);
     }
 
@@ -314,8 +320,147 @@ describe("HoldemRoomUi", () => {
     expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
     expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
     expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+    button("p2p-disband-cancel").click();
+    expect(document.activeElement).toBe(button("mode-solo"));
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+
+    button("mode-solo").click();
     button("p2p-disband-confirm-action").click();
     expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+  });
+
+  it.each(["lobby-leave", "leave-room"])(
+    "호스트가 로비에서 %s로 나가기를 취소하면 방에 남고 해산을 승인하면 설정으로 돌아간다",
+    (id) => {
+      const { ui, callbacks, button, find } = mountRoom();
+      ui.showRoom(lobby);
+      const banner = find("p2p-disband-confirm");
+      const cancel = button("p2p-disband-cancel");
+
+      button(id).click();
+      expect(banner?.hasAttribute("hidden")).toBe(false);
+      expect(banner?.querySelector("p")?.textContent).toBe(labels.disbandLeaveMessage);
+      expect(document.activeElement).toBe(cancel);
+      cancel.click();
+      expect(banner?.hasAttribute("hidden")).toBe(true);
+      expect(document.activeElement).toBe(button(id));
+      expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+
+      button(id).click();
+      expect(banner?.hasAttribute("hidden")).toBe(false);
+      expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+      button("p2p-disband-confirm-action").click();
+      expect(banner?.hasAttribute("hidden")).toBe(true);
+      expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
+      expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["lobby-leave", "leave-room"])(
+    "게스트가 로비에서 %s를 누르면 즉시 설정으로 돌아간다",
+    (id) => {
+      const { ui, callbacks, button, find } = mountRoom();
+      ui.showRoom({ ...lobby, isHost: false });
+      button(id).click();
+      expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+      expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
+      expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { from: "solo", to: "setup" },
+    { from: "setup", to: "solo" },
+  ] as const)(
+    "해산 확인 중 $from에서 $to로 바꾸면 언어 전환 후에도 마지막 목적지로만 이동한다",
+    ({ from, to }) => {
+      const { ui, callbacks, button, find } = mountRoom();
+      const ko = getHoldemLabels("ko").p2p;
+      ui.showRoom(lobby);
+      const banner = find("p2p-disband-confirm");
+      const buttons = { solo: button("p2p-close"), setup: button("lobby-leave") };
+      const messages = { solo: labels.disbandConfirmMessage, setup: labels.disbandLeaveMessage };
+
+      buttons[from].click();
+      expect(banner?.hasAttribute("hidden")).toBe(false);
+      expect(banner?.querySelector("p")?.textContent).toBe(messages[from]);
+      buttons[to].click();
+      expect(banner?.querySelector("p")?.textContent).toBe(messages[to]);
+      ui.setLocale(ko);
+      expect(banner?.hasAttribute("hidden")).toBe(false);
+      expect(banner?.querySelector("p")?.textContent).toBe(
+        to === "setup" ? ko.disbandLeaveMessage : ko.disbandConfirmMessage,
+      );
+      expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+      expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+
+      button("p2p-disband-confirm-action").click();
+      expect(banner?.hasAttribute("hidden")).toBe(true);
+      expect(callbacks.onLeaveRoom.mock.calls).toEqual(to === "setup" ? [[]] : []);
+      expect(callbacks.onSwitchMode.mock.calls).toEqual(to === "solo" ? [["solo"]] : []);
+    },
+  );
+
+  it("해산 목적지를 새 버튼으로 바꾸고 취소하면 마지막 버튼으로 돌아간다", () => {
+    const { ui, button } = mountRoom();
+    ui.showRoom(lobby);
+    button("p2p-close").click();
+    button("lobby-leave").click();
+    button("p2p-disband-cancel").click();
+    expect(document.activeElement).toBe(button("lobby-leave"));
+  });
+
+  it("해산을 요청한 도구 모음이 사라지면 취소 시 로비 닫기로 돌아간다", () => {
+    const { ui, button } = mountRoom();
+    ui.showRoom(lobby);
+    button("leave-room").click();
+    ui.clearSessionUi();
+    button("p2p-disband-cancel").click();
+
+    expect(document.activeElement).toBe(button("p2p-close"));
+  });
+
+  it("Escape로 해산을 요청한 버튼이 숨겨지면 취소 시 로비 닫기로 돌아간다", () => {
+    const { ui, button } = mountRoom();
+    ui.showRoom(lobby);
+    button("lobby-leave").focus();
+    pressEscape();
+    expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+
+    button("lobby-leave").hidden = true;
+    button("p2p-disband-cancel").click();
+
+    expect(document.activeElement).toBe(button("p2p-close"));
+  });
+
+  it("해산 확인창 밖으로 포커스를 옮긴 뒤 Escape로 취소해도 포커스를 유지한다", () => {
+    const { ui, button, find } = mountRoom();
+    ui.showRoom(lobby);
+    button("lobby-leave").click();
+    button("lobby-copy").focus();
+
+    pressEscape();
+
+    expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(button("lobby-copy"));
+  });
+
+  it("방 나가기를 Escape로 취소한 뒤 다시 Escape를 누르면 솔로 복귀를 확인한다", () => {
+    const { ui, callbacks, button, find } = mountRoom();
+    ui.showRoom(lobby);
+    button("lobby-leave").click();
+    const banner = find("p2p-disband-confirm");
+    expect(banner?.querySelector("p")?.textContent).toBe(labels.disbandLeaveMessage);
+    pressEscape();
+    expect(banner?.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(button("lobby-leave"));
+
+    pressEscape();
+    expect(banner?.hasAttribute("hidden")).toBe(false);
+    expect(banner?.querySelector("p")?.textContent).toBe(labels.disbandConfirmMessage);
+    button("p2p-disband-confirm-action").click();
+    expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
+    expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
   });
 
   it("게스트가 로비에서 솔로를 선택하면 확인 없이 전환을 요청한다", () => {
@@ -567,11 +712,19 @@ describe("HoldemRoomUi", () => {
     expect(name.closest("label")?.textContent).toBe(ko.nickname);
     expect(name.placeholder).toBe(ko.nicknamePlaceholder);
     expect(button("create-room").textContent).toBe(ko.createRoom);
+    expect(name.closest("label")?.nextElementSibling).toBe(button("create-room"));
+    expect(button("create-room").classList).toContain("bg-ink");
+    expect(code.classList).toContain("font-mono");
     expect(input("room-code-input").value).toBe(" abc1 ");
     expect(document.activeElement).toBe(code);
     expect(code.closest("label")?.textContent).toBe(ko.roomCode);
     expect(code.placeholder).toBe(ko.roomCodePlaceholder);
-    expect(button("join-room").parentElement?.classList).toContain("holdem-p2p-row");
+    const joinRow = button("join-room").parentElement;
+    expect(joinRow?.previousElementSibling).toBe(button("create-room"));
+    expect(joinRow?.classList).toContain("holdem-p2p-row");
+    expect(joinRow?.classList).toContain("border-t");
+    expect(joinRow?.classList).toContain("border-line");
+    expect(joinRow?.classList).toContain("pt-4");
     expect(button("join-room").textContent).toBe(ko.joinRoom);
   });
 
@@ -640,7 +793,7 @@ describe("HoldemRoomUi", () => {
     ui.setCopied(true);
     ui.setLocale(ko);
 
-    expect(find("p2p-room")?.querySelector("h2")?.textContent).toBe(ko.roomCode);
+    expect(find("p2p-room")?.querySelector("h2")?.textContent).toBe(ko.lobbyTitle);
     expect(find("room-badge")?.textContent).toBe("호스트 / PLAY23");
     expect(input("invite-url").closest("label")?.textContent).toBe(ko.inviteUrl);
     expect(find("invite-qr-svg")?.getAttribute("aria-label")).toBe(ko.inviteQrLabel);
@@ -669,7 +822,7 @@ describe("HoldemRoomUi", () => {
     ui.setLocale(ko);
     expect(find("p2p-ended")?.classList).toContain("w-[min(100%,32rem)]");
     expect(find("p2p-ended")?.classList).toContain("grid-cols-1");
-    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.title);
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.endedTitle);
     expect(button("back-setup").textContent).toBe(ko.backToSetup);
     expect(button("back-solo").textContent).toBe(ko.backToSolo);
   });
@@ -751,6 +904,7 @@ describe("HoldemRoomUi", () => {
     expect(stageOverlay.querySelector('[role="status"]')?.textContent).toBe(labels.connecting);
     expect(controls.every((control) => control.disabled)).toBe(true);
     expect(toolbarExtra.querySelector(".holdem-p2p-bar")?.children).toHaveLength(1);
+    expect(button("leave-room").parentElement?.classList).not.toContain(holdemSurfaces.hideInLobby);
     input("room-code-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(callbacks.onJoinRoom).not.toHaveBeenCalled();
     button("leave-room").click();
@@ -866,6 +1020,69 @@ describe("HoldemRoomUi", () => {
     expect(find("invite-qr-svg")).toBeNull();
     expect(qr?.hasAttribute("hidden")).toBe(true);
     expect(qr?.querySelector("svg")).toBeNull();
+  });
+
+  it("로비에서는 중복 툴바를 숨기고 매치가 시작되면 같은 버튼으로 즉시 나간다", () => {
+    const { ui, callbacks, toolbarExtra, button } = mountRoom();
+    ui.showRoom(lobby);
+    const bar = toolbarExtra.querySelector(".holdem-p2p-bar");
+    const leave = button("leave-room");
+    expect(bar?.classList).toContain(holdemSurfaces.hideInLobby);
+    expect(bar?.contains(button("copy-invite"))).toBe(true);
+    expect(bar?.contains(leave)).toBe(true);
+
+    ui.showLiveBar(lobby);
+    expect(ui.isOverlayOpen()).toBe(false);
+    expect(button("leave-room")).toBe(leave);
+    leave.click();
+    expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it.each([
+    ["room-full", labels.roomFull],
+    ["match-in-progress", labels.matchInProgress],
+  ])("%s 참가 거절과 호스트 연결 종료를 언어 전환 후에도 제목으로 구분한다", (_, message) => {
+    const { ui, find } = mountRoom();
+    const ko = getHoldemLabels("ko").p2p;
+    ui.showEnded("", message, "rejected");
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(labels.title);
+    ui.setLocale(ko);
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.title);
+
+    ui.showEnded("", ko.hostDisconnected, "host-disconnected");
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(ko.endedTitle);
+    ui.setLocale(labels);
+    expect(find("p2p-ended")?.querySelector("h2")?.textContent).toBe(labels.endedTitle);
+  });
+
+  it("종료 카드에서만 상태와 경고를 헤더와 복귀 버튼 행 사이에 배치한다", () => {
+    const { ui, stageOverlay, button, find } = mountRoom();
+    ui.showEnded(labels.hostDisconnected, labels.sendWarning);
+    const ended = find("p2p-ended");
+    const status = stageOverlay.querySelector('[role="status"]');
+    const alert = stageOverlay.querySelector('[role="alert"]');
+    const setup = button("back-setup");
+    const solo = button("back-solo");
+    const actions = setup.parentElement;
+    expect(ended?.querySelector("h2")?.textContent).toBe(labels.endedTitle);
+    expect(ended?.querySelector("header")?.nextElementSibling).toBe(status);
+    expect(status?.nextElementSibling).toBe(alert);
+    expect(alert?.nextElementSibling).toBe(actions);
+    expect(actions?.classList).toContain("flex");
+    expect(actions?.classList).toContain("flex-wrap");
+    expect(actions?.classList).toContain("*:flex-auto");
+    expect(setup.nextElementSibling).toBe(solo);
+    expect(setup.classList).toContain("bg-ink");
+    expect(solo.classList).toContain("bg-elevated");
+
+    ui.showSetup();
+    expect(find("p2p-lobby")?.lastElementChild).toBe(alert);
+    expect(alert?.previousElementSibling).toBe(status);
+    ui.showRoom(lobby);
+    expect(find("p2p-room")?.lastElementChild).toBe(alert);
+    expect(alert?.previousElementSibling).toBe(status);
+    ui.showEnded(labels.hostDisconnected);
+    expect(alert?.nextElementSibling).toBe(actions);
   });
 
   it("shows live notices and offers recovery after the match ends", () => {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // cspell:words labelledby
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { createRoomCard } from "./create-room-card.ts";
 
@@ -35,8 +35,24 @@ describe("createRoomCard", () => {
     }
   });
 
+  it("닫기 버튼의 이름과 툴팁을 바꿔도 같은 아이콘을 유지한다", () => {
+    const { closeButton, setCloseLabel } = createRoomCard(options);
+    const icon = closeButton.querySelector("svg");
+
+    expect(icon).toBeInstanceOf(SVGSVGElement);
+    expect(closeButton.getAttribute("aria-label")).toBe(options.closeLabel);
+    expect(closeButton.title).toBe(options.closeLabel);
+
+    setCloseLabel("Close");
+
+    expect(closeButton.getAttribute("aria-label")).toBe("Close");
+    expect(closeButton.title).toBe("Close");
+    expect(closeButton.querySelector("svg")).toBe(icon);
+  });
+
   it("닫기 버튼의 클릭은 신호를 중단하기 전까지만 전달한다", () => {
     const controller = new AbortController();
+    onTestFinished(() => controller.abort());
     const onClose = vi.fn<() => void>();
     const { element, closeButton } = createRoomCard({
       ...options,
@@ -45,7 +61,6 @@ describe("createRoomCard", () => {
     });
 
     expect(element.querySelector('[data-testid="holdem-p2p-close"]')).toBe(closeButton);
-    expect(closeButton.textContent).toBe(options.closeLabel);
     closeButton.click();
     expect(onClose).toHaveBeenCalledExactlyOnceWith();
     controller.abort();

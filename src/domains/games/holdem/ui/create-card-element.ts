@@ -20,7 +20,12 @@ const cardBackClasses = [
   "dark:[--card-back:#2c303a]",
   "bg-(--card-back)",
   "bg-[repeating-linear-gradient(45deg,rgb(255_255_255/16%)_0_1px,transparent_1px_5px)]",
-  "[box-shadow:inset_0_0_0_2px_var(--card-back),inset_0_0_0_3px_rgb(255_255_255/50%),var(--card-shadow)]",
+  "shadow-card",
+  "inset-ring-2",
+  "inset-ring-(--card-back)",
+  "outline",
+  "-outline-offset-4",
+  "outline-white/50",
 ];
 const compactCard =
   "holdem-card--compact w-9 text-base max-sm:w-[clamp(1.75rem,8vw,2.25rem)] max-sm:text-xs";
@@ -114,22 +119,15 @@ export function createCardElement(
   const rank = formatCardCode(card).slice(0, -1);
   face.textContent = rank;
   element.setAttribute("aria-label", `${rank} of ${card.suit}`);
-  face.classList.add("bg-white", "dark:bg-[#f4f5f7]");
+  face.classList.add("bg-white", "dark:bg-[#f4f5f7]", "shadow-card");
 
   if (isWinner) {
     element.classList.add("holdem-card--winner", "-translate-y-[6px]");
-    face.classList.add(
-      "border-positive",
-      "shadow-[0_0_0_2px_var(--positive),0_8px_18px_rgb(0_0_0/16%)]",
-    );
+    face.classList.add("border-positive", "ring-2", "ring-positive");
   } else if (options.presentation === "hint") {
-    face.classList.add(
-      "holdem-card--hinted",
-      "border-caution",
-      "shadow-[0_0_0_2px_var(--caution),var(--card-shadow)]",
-    );
+    face.classList.add("holdem-card--hinted", "border-caution", "ring-2", "ring-caution");
   } else {
-    face.classList.add("border-[#14171f]/16", "shadow-card");
+    face.classList.add("border-[#14171f]/16");
   }
 
   const isRed = card.suit === "hearts" || card.suit === "diamonds";

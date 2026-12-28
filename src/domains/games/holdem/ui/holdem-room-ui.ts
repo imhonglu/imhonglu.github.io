@@ -3,6 +3,7 @@ import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createRoomCard } from "./create-room-card.ts";
 import { createSegmentGroup } from "./create-segment-group.ts";
+import type { EndedRoomReason } from "./describe-room-screen.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import {
@@ -67,10 +68,7 @@ const roomInput =
 
 /** 언어를 바꿔도 입력값과 포커스를 유지할 수 있는 레이블을 만듭니다. */
 function field(title: Text, input: HTMLInputElement) {
-  const label = createElement(
-    "label",
-    "holdem-p2p-field grid flex-[1_1_9rem] gap-1.5 font-semibold",
-  );
+  const label = createElement("label", "holdem-p2p-field grid flex-[1_1_9rem] gap-1 font-semibold");
   label.append(title, input);
 
   return label;
@@ -113,7 +111,7 @@ export class HoldemRoomUi {
   readonly #nicknameLabel = document.createTextNode("");
   readonly #nickname = createElement("input", roomInput, "", "p2p-nickname");
   readonly #codeLabel = document.createTextNode("");
-  readonly #code = createElement("input", roomInput, "", "room-code-input");
+  readonly #code = createElement("input", `${roomInput} font-mono`, "", "room-code-input");
   readonly #trustNotice = createElement(
     "p",
     "holdem-p2p-notice rounded-md bg-panel p-3 text-sm leading-normal text-ink-muted",
@@ -133,6 +131,8 @@ export class HoldemRoomUi {
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
   readonly #ended;
+  #endedReason: EndedRoomReason = "host-disconnected";
+  readonly #endedActions = createElement("div", "flex flex-wrap gap-2 *:flex-auto");
   readonly #backToSetup: HTMLButtonElement;
   readonly #backToSolo: HTMLButtonElement;
 
@@ -171,7 +171,7 @@ export class HoldemRoomUi {
       signal,
       onSelect: (value) => {
         if (value === "solo" && this.#activeCard === "room") {
-          this.#lobby.requestClose();
+          this.#lobby.requestClose("solo", this.#modes.buttons.get("solo"));
           return;
         }
 
@@ -205,7 +205,7 @@ export class HoldemRoomUi {
       `holdem-p2p-primary ${holdemButtons.primary}`,
     );
     this.#join = this.#button("join-room", callbacks.onJoinRoom);
-    const joinRow = createElement("div", holdemSurfaces.roomRow);
+    const joinRow = createElement("div", `${holdemSurfaces.roomRow} border-t border-line pt-4`);
     joinRow.append(field(this.#codeLabel, this.#code), this.#join);
     this.#code.addEventListener(
       "keydown",
@@ -234,11 +234,19 @@ export class HoldemRoomUi {
     this.#invite.readOnly = true;
     this.#copy = this.#button("copy-invite", callbacks.onCopyInvite);
     this.#return = this.#button("return-lobby", callbacks.onReturnToLobby);
-    this.#leave = this.#button("leave-room", callbacks.onLeaveRoom);
+    this.#leave = this.#button("leave-room", () => {
+      if (this.#activeCard === "room") {
+        this.#lobby.requestClose("setup", this.#leave);
+        return;
+      }
 
-    this.#backToSetup = this.#button("back-setup", callbacks.onLeaveRoom);
+      callbacks.onLeaveRoom();
+    });
+
+    this.#backToSetup = this.#button("back-setup", callbacks.onLeaveRoom, holdemButtons.primary);
     this.#backToSolo = this.#button("back-solo", onCloseToSolo);
-    this.#ended.element.append(this.#backToSetup, this.#backToSolo);
+    this.#endedActions.append(this.#backToSetup, this.#backToSolo);
+    this.#ended.element.append(this.#endedActions);
 
     try {
       this.#applyLabels();
@@ -438,9 +446,11 @@ export class HoldemRoomUi {
     this.showLiveNotice(notice);
   }
 
-  /** 방 화면을 플레이 종료 사유와 이후에 할 수 있는 행동을 안내하는 화면으로 바꿉니다. */
-  showEnded(status: string, alert = ""): void {
+  /** 참가 거절 또는 호스트 연결 종료를 알리고 복귀 방법을 안내합니다. */
+  showEnded(status: string, alert = "", reason: EndedRoomReason = "host-disconnected"): void {
     this.clearSessionUi();
+    this.#endedReason = reason;
+    this.#renderEndedTitle();
     this.#showCard("ended", this.#ended.element, this.#ended.closeButton, status, alert);
   }
 
@@ -537,7 +547,7 @@ export class HoldemRoomUi {
   #applyLabels() {
     const labels = this.#labels;
     this.#setup.title.textContent = labels.title;
-    this.#setup.closeButton.textContent = labels.close;
+    this.#setup.setCloseLabel(labels.close);
     this.#subtitle.textContent = labels.subtitle;
     this.#nicknameLabel.data = labels.nickname;
     this.#nickname.placeholder = labels.nicknamePlaceholder;
@@ -552,11 +562,21 @@ export class HoldemRoomUi {
     this.setCopied(this.#isCopied);
     this.#return.textContent = labels.returnToLobby;
     this.#leave.textContent = labels.leaveRoom;
-    this.#ended.title.textContent = labels.title;
-    this.#ended.closeButton.textContent = labels.close;
+    this.#renderEndedTitle();
+    this.#ended.setCloseLabel(labels.close);
     this.#backToSetup.textContent = labels.backToSetup;
     this.#backToSolo.textContent = labels.backToSolo;
     this.#renderBadge();
+  }
+
+  /**
+   * 참가 거절(`rejected`)은 방이 계속 열려 있을 수 있어 중립 제목인 `labels.title`을 쓰고
+   * 본문에 거절 사유를 표시합니다. 호스트 연결이 끊긴 경우(`host-disconnected`)에만
+   * `labels.endedTitle`로 연결 종료를 알립니다.
+   */
+  #renderEndedTitle() {
+    this.#ended.title.textContent =
+      this.#endedReason === "rejected" ? this.#labels.title : this.#labels.endedTitle;
   }
 
   /** 테스트 ID와 스타일에 같은 접두사를 붙이고 클릭 이벤트는 컨트롤러에 전달하지 않습니다. */
@@ -605,11 +625,16 @@ export class HoldemRoomUi {
       this.#lobby.resetDisbandConfirm();
     }
     this.#activeCard = kind;
+    this.#bar.classList.toggle(holdemSurfaces.hideInLobby, kind === "room");
     this.#status.textContent = status;
     this.#alert.textContent = alert;
 
     if (this.#status.parentElement !== card) {
-      card.append(this.#status, this.#alert);
+      if (kind === "ended") {
+        this.#endedActions.before(this.#status, this.#alert);
+      } else {
+        card.append(this.#status, this.#alert);
+      }
     }
 
     const overlay = this.#slots.stageOverlay;

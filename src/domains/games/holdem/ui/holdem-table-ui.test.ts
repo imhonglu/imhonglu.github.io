@@ -1752,6 +1752,7 @@ describe("HoldemTableUi", () => {
     ui.render(opening, betting);
 
     expect(container.querySelector(".holdem-app")?.classList).toContain("max-w-352");
+    expect(container.querySelector(".holdem-app")?.classList).toContain("max-sm:p-2");
     const stage = container.querySelector(".holdem-app > .holdem-stage");
     expect(stage?.classList).toContain("grid");
     expect(stage?.classList).toContain("grid-cols-[minmax(0,1fr)_18rem]");
@@ -1798,6 +1799,16 @@ describe("HoldemTableUi", () => {
     }
   });
 
+  it("액션 도크의 최소 높이를 유지하고 줄바꿈에 따라 내부 스크롤 없이 늘린다", () => {
+    const { container } = mountTable();
+    const dock = container.querySelector(".holdem-action-dock");
+    const controls = dock?.querySelector(".holdem-controls");
+    expect(controls?.classList).toContain("min-h-[104px]");
+    expect(controls?.classList).toContain("max-sm:min-h-[100px]");
+    expect(controls?.className).not.toContain("max-h-");
+    expect(dock?.classList).not.toContain("overflow-y-auto");
+  });
+
   it("reserves the same controls slot across turns and hides it for an empty player", () => {
     const { ui, container } = mountTable();
     const dock = container.querySelector(".holdem-action-dock");
@@ -1821,10 +1832,6 @@ describe("HoldemTableUi", () => {
       expect(controls?.classList).toContain("grid");
       expect(controls?.classList).toContain("grid-cols-1");
       expect(controls?.classList).toContain("content-center");
-      expect(controls?.classList).toContain("min-h-[104px]");
-      expect(controls?.classList).toContain("max-h-[104px]");
-      expect(controls?.classList).toContain("max-sm:min-h-[98px]");
-      expect(controls?.classList).toContain("max-sm:max-h-[98px]");
       expect(controls?.classList).not.toContain("max-sm:empty:hidden");
       expect(controls?.classList).not.toContain("empty:hidden");
     }
@@ -1968,6 +1975,8 @@ describe("HoldemTableUi", () => {
       "You are out of chips. Bob (Flush) +1900",
     );
     expect(button("rematch").textContent).toBe("Play Again");
+    expect(button("rematch").classList).toContain("bg-ink");
+    expect(button("next-hand").classList).toContain("bg-elevated");
     button("rematch").click();
     expect(onNewMatch).toHaveBeenCalledOnce();
     button("next-hand").click();
@@ -1980,11 +1989,15 @@ describe("HoldemTableUi", () => {
     const status = container.querySelector(".holdem-dock-status");
     expect(status?.textContent).toContain("You are out of chips. (Spectating - Bob)");
     expect(status?.querySelector(".holdem-rematch")).toBe(button("rematch"));
+    expect(button("rematch").classList).toContain("bg-ink");
+    expect(button("rematch").classList).toContain("text-canvas");
     button("rematch").click();
     expect(onNewMatch).toHaveBeenCalledTimes(2);
     expect(press("n")).toBe(false);
     expect(press("Enter")).toBe(false);
 
+    ui.render(watching, betting, { canStartNewMatch: false });
+    expect(container.querySelector(".holdem-rematch")).toBeNull();
     ui.render(watching, betting, { isSoloControlsVisible: false });
     expect(container.querySelector(".holdem-rematch")).toBeNull();
     expect(container.querySelector(".holdem-dock-status")?.textContent).toBe(

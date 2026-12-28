@@ -43,11 +43,11 @@ describe("renderRulesGuide", () => {
     expect(title.classList).toContain("text-xl");
     expect(title.classList).toContain("leading-[1.32]");
     const close = button("close");
-    expect(close.classList).toContain("min-h-[44px]");
-    expect(close.classList).toContain("px-3");
-    expect(close.classList).not.toContain("px-3.5");
+    expect(close.classList).toContain("size-11");
     expect(close.type).toBe("button");
-    expect(close.textContent).toBe(labels.rules.close);
+    expect(close.getAttribute("aria-label")).toBe(labels.rules.close);
+    expect(close.title).toBe(labels.rules.close);
+    expect(close.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     close.click();
     expect(onClose).toHaveBeenCalledTimes(1);
     controller.abort();
@@ -56,6 +56,15 @@ describe("renderRulesGuide", () => {
     button("tab-flow").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(button("tab-flow").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the mobile header compact and the panel focus ring inside the dialog", () => {
+    const { dialog } = guide("ko");
+    const header = dialog.querySelector("header");
+    expect(header?.classList).toContain("max-sm:py-2");
+    const panel = dialog.querySelector<HTMLElement>('[role="tabpanel"]');
+    expect(panel?.tabIndex).toBe(0);
+    expect(panel?.classList).toContain("focus-visible:-outline-offset-2");
   });
 
   it("keeps title, panel and tab IDs unique across two guides", () => {
@@ -102,6 +111,8 @@ describe("renderRulesGuide", () => {
     for (const key of ["hands", "actions", "glossary", "flow"]) {
       const current = button(`tab-${key}`);
       expect(current.classList).toContain("min-h-[44px]");
+      expect(current.classList).toContain("leading-snug");
+      expect(current.classList).toContain("break-keep");
       expect(current.classList).toContain("aria-selected:bg-ink");
       expect(current.classList).toContain("aria-selected:text-canvas");
       current.click();

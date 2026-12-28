@@ -18,20 +18,36 @@ describe("getHoldemLabels", () => {
     expect(getHoldemLabels(locale).p2p).toMatchObject({ inviteQrLabel, inviteQrHint });
   });
 
-  it("방을 닫으면 호스트가 솔로 모드로 돌아간다고 안내한다", () => {
+  it.each([
+    ["ko", "대기 로비", "호스트 연결 종료"],
+    ["en", "Waiting Lobby", "Host Disconnected"],
+  ])("localizes lobby and host disconnect titles in %s", (locale, lobbyTitle, endedTitle) => {
+    const { p2p } = getHoldemLabels(locale);
+
+    expect(p2p.lobbyTitle).toBe(lobbyTitle);
+    expect(p2p.endedTitle).toBe(endedTitle);
+  });
+
+  it("방을 닫는 호스트에게 솔로 모드와 방 설정 복귀를 구분해 안내한다", () => {
     const { p2p } = getHoldemLabels("ko");
 
     expect(p2p.close).toBe("닫기");
     expect(p2p.disbandConfirmMessage).toContain("호스트는 솔로 모드로 돌아갑니다");
+    expect(p2p.disbandLeaveMessage).toBe(
+      "방을 닫으면 모든 플레이어의 연결이 끊기고 호스트는 방 설정으로 돌아갑니다.",
+    );
     expect(p2p.disbandConfirmAction).toContain("방 닫");
     expect(p2p.disbandCancelAction).toBe("로비에 남기");
   });
 
-  it("tells the host that closing the room returns them to Solo mode", () => {
+  it("distinguishes returning to Solo mode from leaving for Room Setup", () => {
     const { p2p } = getHoldemLabels("en");
 
     expect(p2p.close).toBe("Close");
     expect(p2p.disbandConfirmMessage).toContain("returns you to Solo mode");
+    expect(p2p.disbandLeaveMessage).toBe(
+      "Leaving this room disconnects other players and returns you to Room Setup.",
+    );
     expect(p2p.disbandConfirmAction).toContain("Close Room");
     expect(p2p.disbandCancelAction).toBe("Stay in Lobby");
   });

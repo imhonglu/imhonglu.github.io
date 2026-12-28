@@ -68,7 +68,7 @@ function renderHands({ categories, rules }: HoldemLabels) {
 
   for (const [index, { category, cards, coreCount }] of HOLDEM_HAND_EXAMPLES.entries()) {
     const row = createElement("li", "flex gap-2 py-3 first:pt-0 last:pb-0");
-    const copy = createElement("div", "space-y-1.5");
+    const copy = createElement("div", "space-y-2");
 
     copy.append(
       createElement("h3", "font-semibold text-ink break-keep", categories[category]),
@@ -101,11 +101,11 @@ function renderDefinitions(items: readonly RuleDefinition[]) {
   const list = createElement("dl", "space-y-3");
 
   for (const { term, summary, badge } of items) {
-    const entry = createElement("div", "space-y-0.5");
+    const entry = createElement("div", "space-y-1");
     const title = createElement("dt", "font-semibold text-ink", term);
 
     if (badge !== undefined) {
-      title.classList.add("flex", "flex-wrap", "items-center", "gap-1.5");
+      title.classList.add("flex", "flex-wrap", "items-center", "gap-2");
       title.append(
         createElement(
           "span",
@@ -127,7 +127,7 @@ function renderActions({ rules }: HoldemLabels) {
   const content = createElement("div", "space-y-4");
   const shortcuts = createElement(
     "ul",
-    "grid grid-cols-2 gap-1.5 border-t border-line pt-4 max-sm:grid-cols-1",
+    "grid grid-cols-2 gap-2 border-t border-line pt-4 max-sm:grid-cols-1",
   );
 
   for (const { term, summary } of rules.shortcutItems) {
@@ -163,7 +163,7 @@ function renderGlossary({ rules, terms }: HoldemLabels) {
     section.append(
       createElement(
         "h3",
-        `${holdemTypography.panelTitle} border-b border-line pb-1.5 text-ink break-keep`,
+        `${holdemTypography.panelTitle} border-b border-line pb-2 text-ink break-keep`,
         rules.glossaryGroups[group],
       ),
       renderDefinitions(definitions),
@@ -196,7 +196,7 @@ export function renderRulesGuide(
   const header = createDialogHeader({
     titleId: `holdem-rules-title-${guideId}`,
     titleText: rules.title,
-    className: "border-b border-line px-4 py-3",
+    className: "border-b border-line px-4 py-3 max-sm:py-2",
     closeLabel: rules.close,
     closeTestId: "rules-close",
     onClose,
@@ -204,10 +204,13 @@ export function renderRulesGuide(
   });
   dialog.setAttribute("aria-labelledby", header.title.id);
 
-  const bar = createElement("div", "flex gap-1 border-b border-line bg-panel px-3 py-2");
+  const bar = createElement(
+    "div",
+    "flex items-stretch gap-1 border-b border-line bg-panel px-3 py-2",
+  );
   bar.setAttribute("role", "tablist");
   bar.setAttribute("aria-label", rules.title);
-  const panel = createElement("div", "flex-1 overflow-y-auto p-4");
+  const panel = createElement("div", "flex-1 overflow-y-auto p-4 focus-visible:-outline-offset-2");
   panel.id = `holdem-rules-panel-${guideId}`;
   panel.setAttribute("role", "tabpanel");
   panel.tabIndex = 0;
@@ -222,7 +225,7 @@ export function renderRulesGuide(
   const tabs = keys.map((key, index) => {
     const tab = createHoldemButton({
       className:
-        "min-h-[44px] flex-1 rounded-md px-1.5 text-xs font-semibold text-ink-muted aria-selected:bg-ink aria-selected:text-canvas aria-[selected=false]:hover:text-ink sm:px-2.5 sm:text-sm",
+        "min-h-[44px] flex-1 rounded-md px-1.5 text-xs leading-snug font-semibold text-ink-muted break-keep aria-selected:bg-ink aria-selected:text-canvas aria-[selected=false]:hover:text-ink sm:px-2.5 sm:text-sm",
       label: rules.tabs[key],
       testId: `rules-tab-${key}`,
       onClick: () => select(index),

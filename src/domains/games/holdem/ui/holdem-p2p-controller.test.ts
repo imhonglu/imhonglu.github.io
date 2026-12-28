@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { HoldemSoundEngine } from "../audio/holdem-sound-engine.ts";
+import { MAX_SEATS } from "../constants/holdem.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { generateNickname } from "../net/generate-nickname.ts";
 import { GuestMatchSession } from "../net/guest-match-session.ts";
@@ -14,7 +15,7 @@ import { serializeP2pMessage } from "../net/serialize-p2p-message.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { P2pTransport } from "../types/p2p-transport.ts";
-import { getHoldemLabels } from "./get-holdem-labels.ts";
+import { getHoldemLabels, type HoldemLocale } from "./get-holdem-labels.ts";
 import {
   HoldemP2pController,
   type HoldemP2pControllerOptions,
@@ -131,6 +132,22 @@ function mountPeer(
     await vi.waitFor(() => expect(find("p2p-room")).not.toBeNull());
   }
 
+  /** 종료 카드가 경기 종료 문구와 구별되는 제목과 해당 사유를 함께 표시하는지 확인합니다. */
+  function expectEndedCard(
+    locale: HoldemLocale,
+    titleKey: "title" | "endedTitle",
+    messageKey: "roomFull" | "matchInProgress" | "hostDisconnected",
+  ) {
+    const { p2p, matchOver } = getHoldemLabels(locale);
+    const ended = find("p2p-ended");
+    const title = ended?.querySelector("h2")?.textContent;
+
+    expect(title).toBe(p2p[titleKey]);
+    expect(ended?.querySelector('[role="alert"]')?.textContent).toBe(p2p[messageKey]);
+    expect(title).not.toBe(matchOver);
+    expect(title).not.toBe(titleKey === "title" ? p2p.endedTitle : p2p.title);
+  }
+
   return {
     container,
     ui,
@@ -147,7 +164,17 @@ function mountPeer(
     editNickname,
     find,
     enter,
+    expectEndedCard,
   };
+}
+
+/** 호스트가 게스트에게 실제로 보낸 알림을 전송 순서대로 읽습니다. */
+function getGuestNoticeCodes(hub: MockP2pHub) {
+  return hub.packets
+    .filter(({ from, to }) => from === "host" && to === "guest")
+    .map(({ payload }) => parseHostToClientMessage(payload))
+    .filter((message) => message?.type === "notice")
+    .map((notice) => notice.code);
 }
 
 /** 버튼 위치의 플레이어가 올인 쇼다운에서 이기도록 헤즈업 경기의 카드를 나눕니다. */
@@ -519,6 +546,8 @@ describe("HoldemP2pController", () => {
     expect(host.connectTransport).toHaveBeenCalledOnce();
 
     host.click("leave-room");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
     host.controller.setLocale("en");
     expect(host.input("p2p-nickname").disabled).toBe(false);
     expect(host.find("p2p-room")).toBeNull();
@@ -1003,6 +1032,86 @@ describe("HoldemP2pController", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { code: "room-full", message: "roomFull" },
+    { code: "match-in-progress", message: "matchInProgress" },
+  ] as const)(
+    "$code 참가 거절 후 언어를 바꿔도 중립 제목과 거절 사유를 표시한다",
+    async ({ code, message }) => {
+      const hub = new MockP2pHub();
+      const host = mountPeer(hub, "host");
+      await host.enter();
+
+      if (code === "room-full") {
+        for (let seats = 1; seats < MAX_SEATS; seats++) {
+          host.click("add-bot");
+        }
+      } else {
+        host.click("add-bot");
+        host.click("start-match");
+      }
+
+      const guest = mountPeer(hub, "guest", "?room=PLAY23");
+      guest.click("join-room");
+      await vi.waitFor(() => expect(guest.find("p2p-ended")).not.toBeNull());
+      expect(getGuestNoticeCodes(hub)).toContain(code);
+      guest.expectEndedCard("en", "title", message);
+      guest.controller.setLocale("ko");
+      guest.expectEndedCard("ko", "title", message);
+      guest.controller.setLocale("en");
+      guest.expectEndedCard("en", "title", message);
+    },
+  );
+
+  it("경기 시작 전 로비를 해산하면 게스트에게 경기 종료와 구별되는 호스트 연결 종료 제목을 표시한다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    await host.enter();
+    await guest.enter();
+    expect(guest.find("lobby-seats")?.children).toHaveLength(2);
+
+    host.click("lobby-leave");
+    host.click("p2p-disband-confirm-action");
+    await vi.waitFor(() => expect(guest.find("p2p-ended")).not.toBeNull());
+
+    guest.expectEndedCard("en", "endedTitle", "hostDisconnected");
+    guest.controller.setLocale("ko");
+    guest.expectEndedCard("ko", "endedTitle", "hostDisconnected");
+  });
+
+  it("호스트가 나가기를 취소하면 연결을 유지하고 해산을 확인하면 게스트에게 알리고 P2P 설정으로 돌아간다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    await host.enter();
+    const guest = new GuestMatchSession({
+      transport: hub.connect("guest"),
+      playerName: "Guest",
+      onUpdate: () => {},
+    });
+    onTestFinished(() => guest.close());
+
+    host.click("lobby-leave");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-cancel");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+    expect(host.find("p2p-room")).not.toBeNull();
+    expect(host.find("lobby-seats")?.children).toHaveLength(2);
+    expect(guest.getSnapshot().connectionState).toBe("connected");
+    expect(hub.departures).toEqual([]);
+    expect(getGuestNoticeCodes(hub)).toEqual([]);
+
+    host.click("lobby-leave");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
+    expect(host.controller.getMode()).toBe("p2p");
+    expect(host.find("p2p-room")).toBeNull();
+    expect(host.find("p2p-lobby")).not.toBeNull();
+    await vi.waitFor(() => expect(hub.departures).toEqual(["host"]));
+    expect(getGuestNoticeCodes(hub)).toEqual(["host-closed"]);
+    expect(guest.getSnapshot().connectionState).toBe("host-disconnected");
+  });
+
   it("호스트는 로비 닫기를 취소할 수 있고 해산을 확인해야 게스트에게 알리고 솔로로 돌아간다", async () => {
     const hub = new MockP2pHub();
     const host = mountPeer(hub, "host");
@@ -1044,11 +1153,7 @@ describe("HoldemP2pController", () => {
     expect(host.onModeChange.mock.calls).toEqual([["p2p"], ["solo"]]);
     expect(host.find("overlay")?.childElementCount).toBe(0);
     await vi.waitFor(() => expect(hub.departures).toEqual(["host"]));
-    const notices = hub.packets
-      .filter(({ from, to }) => from === "host" && to === "guest")
-      .map(({ payload }) => parseHostToClientMessage(payload))
-      .filter((message) => message?.type === "notice");
-    expect(notices).toMatchObject([{ code: "host-closed" }]);
+    expect(getGuestNoticeCodes(hub)).toEqual(["host-closed"]);
     expect(guest.getSnapshot().connectionState).toBe("host-disconnected");
   });
 
@@ -1086,6 +1191,8 @@ describe("HoldemP2pController", () => {
     expect(host.input("invite-url").selectionEnd).toBe(invitation.length);
 
     host.click("leave-room");
+    expect(host.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    host.click("p2p-disband-confirm-action");
     await vi.waitFor(() =>
       expect(host.diagnostics.getRecent().at(-1)).toMatchObject({ code: "close-failed" }),
     );
@@ -1211,6 +1318,8 @@ describe("HoldemP2pController", () => {
     expect(peer.diagnostics.getRecent().some(({ type }) => type === "bot-acted")).toBe(false);
     expect(peer.find("lobby-seats")?.children).toHaveLength(2);
     peer.click("lobby-leave");
+    expect(peer.find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
+    peer.click("p2p-disband-confirm-action");
     expect(peer.find("p2p-lobby")).not.toBeNull();
   });
 

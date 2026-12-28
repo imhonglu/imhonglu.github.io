@@ -72,6 +72,7 @@ describe("HoldemRoomLobby", () => {
     const { lobby, button } = createLobby();
     const card = lobby.element;
     const title = card.querySelector("h2.holdem-p2p-title");
+    const code = card.querySelector(".holdem-p2p-code");
     const heading = card.querySelector(".holdem-p2p-heading");
 
     expect(card.dataset.testid).toBe("holdem-p2p-room");
@@ -86,14 +87,28 @@ describe("HoldemRoomLobby", () => {
     );
     expect(card.firstElementChild).toBe(title?.closest("header"));
     expect(lobby.closeButton).toBe(button("p2p-close"));
-    expect(lobby.closeButton.textContent).toBe(labels.close);
-    expect(title?.textContent).toBe(labels.roomCode);
+    expect(lobby.closeButton.getAttribute("aria-label")).toBe(labels.close);
+    const icon = lobby.closeButton.querySelector('svg[aria-hidden="true"]');
+    expect(icon).toBeInstanceOf(SVGElement);
+    expect(title?.textContent).toBe(labels.lobbyTitle);
     expect(title?.classList).toContain("text-xl");
+    expect(code?.previousElementSibling?.textContent).toBe(labels.roomCode);
+    expect(code?.previousElementSibling?.classList).toContain("text-xs");
     expect(button("lobby-copy").parentElement?.classList).toContain("holdem-p2p-row");
     expect(heading?.textContent).toBe(labels.seatsHeading);
     expect(heading?.classList).toContain("text-sm");
     expect(heading?.classList).toContain("leading-snug");
     expect(heading?.classList).toContain("font-bold");
+    expect(heading?.nextElementSibling).toBe(card.querySelector(".holdem-p2p-seats"));
+    expect(heading?.parentElement?.classList).toContain("gap-2");
+
+    const ko = getHoldemLabels("ko").p2p;
+    lobby.setLocale(ko);
+    expect(lobby.closeButton.getAttribute("aria-label")).toBe(ko.close);
+    expect(lobby.closeButton.title).toBe(ko.close);
+    expect(lobby.closeButton.querySelector('svg[aria-hidden="true"]')).toBe(icon);
+    expect(title?.textContent).toBe(ko.lobbyTitle);
+    expect(code?.previousElementSibling?.textContent).toBe(ko.roomCode);
   });
 
   it("호스트가 해산을 요청하면 헤더 아래에 확인창을 열고 언어와 좌석이 바뀌어도 유지한다", () => {
@@ -111,8 +126,13 @@ describe("HoldemRoomLobby", () => {
     expect(banner?.getAttribute("aria-labelledby")).toBe(message?.id);
     expect(banner?.previousElementSibling).toBe(lobby.element.firstElementChild);
     expect(banner?.nextElementSibling).toBe(
-      lobby.element.querySelector('[data-testid="holdem-lobby-room-code"]'),
+      lobby.element.querySelector('[data-testid="holdem-lobby-room-code"]')?.parentElement,
     );
+    expect(cancel.nextElementSibling).toBe(confirm);
+    expect(cancel.classList).toContain("bg-elevated");
+    expect(confirm.classList).toContain("bg-danger");
+    expect(cancel.parentElement?.classList).toContain("justify-end");
+    expect(cancel.parentElement?.classList).toContain("max-sm:*:flex-1");
 
     lobby.closeButton.click();
     expect(lobby.isDisbandConfirmOpen()).toBe(true);
@@ -126,7 +146,7 @@ describe("HoldemRoomLobby", () => {
     confirm.focus();
     lobby.render({ ...host, seats: host.seats.slice(0, 1) }, labels);
     lobby.setLocale(ko);
-    expect(lobby.closeButton.textContent).toBe(ko.close);
+    expect(lobby.closeButton.getAttribute("aria-label")).toBe(ko.close);
     expect(message?.textContent).toBe(ko.disbandConfirmMessage);
     expect(confirm.textContent).toBe(ko.disbandConfirmAction);
     expect(cancel.textContent).toBe(ko.disbandCancelAction);
@@ -139,6 +159,89 @@ describe("HoldemRoomLobby", () => {
     expect(banner?.hidden).toBe(true);
     expect(onCloseToSolo).toHaveBeenCalledExactlyOnceWith();
   });
+
+  it("호스트가 방 나가기를 선택한 뒤 언어를 바꿔도 설정으로 돌아가는 해산 요청을 유지한다", () => {
+    const { lobby, callbacks, button, onCloseToSolo } = createLobby();
+    const ko = getHoldemLabels("ko").p2p;
+    lobby.render({ ...state, isHost: true }, labels);
+    const message = lobby.element.querySelector('[role="group"] p');
+
+    button("lobby-leave").click();
+    expect(lobby.isDisbandConfirmOpen()).toBe(true);
+    expect(message?.textContent).toBe(labels.disbandLeaveMessage);
+    lobby.setLocale(ko);
+    expect(message?.textContent).toBe(ko.disbandLeaveMessage);
+    expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
+
+    button("p2p-disband-confirm-action").click();
+    expect(lobby.isDisbandConfirmOpen()).toBe(false);
+    expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
+    expect(onCloseToSolo).not.toHaveBeenCalled();
+  });
+
+  it.each(["lobby-leave", "p2p-close"])(
+    "%s로 해산 확인창을 열고 취소하면 같은 버튼으로 포커스를 돌린다",
+    (id) => {
+      const { lobby, button } = createLobby();
+      lobby.render({ ...state, isHost: true }, labels);
+      const trigger = button(id);
+      button("lobby-copy").focus();
+      trigger.click();
+      const cancel = button("p2p-disband-cancel");
+      expect(document.activeElement).toBe(cancel);
+
+      cancel.click();
+
+      expect(document.activeElement).toBe(trigger);
+    },
+  );
+
+  it("확인창 안에서 목적지를 바꿔도 처음 포커스가 있던 외부 버튼으로 돌아간다", () => {
+    const { lobby, button } = createLobby();
+    lobby.render({ ...state, isHost: true }, labels);
+    const copy = button("lobby-copy");
+    copy.focus();
+    lobby.requestClose();
+    expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+
+    lobby.requestClose("setup");
+    lobby.dismissDisbandConfirm();
+
+    expect(document.activeElement).toBe(copy);
+  });
+
+  it("해산 확인을 초기화한 뒤에는 이전 요청의 버튼으로 포커스를 옮기지 않는다", () => {
+    const { lobby, button } = createLobby();
+    lobby.render({ ...state, isHost: true }, labels);
+    button("lobby-leave").click();
+    lobby.resetDisbandConfirm();
+
+    lobby.requestClose("solo", null);
+    button("p2p-disband-cancel").click();
+
+    expect(document.activeElement).toBe(lobby.closeButton);
+  });
+
+  it.each(["hidden", "disabled", "removed"])(
+    "해산을 요청한 버튼이 %s 상태면 취소 시 닫기 버튼으로 포커스를 돌린다",
+    (condition) => {
+      const { lobby, button } = createLobby();
+      lobby.render({ ...state, isHost: true }, labels);
+      const leave = button("lobby-leave");
+      leave.click();
+
+      if (condition === "removed") {
+        leave.remove();
+      } else if (condition === "hidden") {
+        leave.hidden = true;
+      } else {
+        leave.disabled = true;
+      }
+
+      button("p2p-disband-cancel").click();
+      expect(document.activeElement).toBe(lobby.closeButton);
+    },
+  );
 
   it("두 로비가 각각 고유한 제목과 해산 메시지를 참조한다", () => {
     const ids = new Set<string>();
@@ -232,7 +335,7 @@ describe("HoldemRoomLobby", () => {
 
     expect(qr?.hidden).toBe(false);
     expect(button("lobby-copy").parentElement?.nextElementSibling).toBe(qr);
-    expect(heading?.previousElementSibling).toBe(qr);
+    expect(heading?.parentElement?.previousElementSibling).toBe(qr);
     expect(qr?.querySelector("svg")).toBe(inviteSvg());
     expect(inviteSvg().getAttribute("aria-label")).toBe(labels.inviteQrLabel);
     expect(qr?.querySelector("figcaption")?.textContent).toBe(labels.inviteQrHint);
@@ -335,6 +438,14 @@ describe("HoldemRoomLobby", () => {
     const add = button("add-bot");
     const remove = button("remove-bot");
     const start = button("start-match");
+    const botRow = add.parentElement;
+    expect(botRow?.classList).toContain("grid-cols-2");
+    expect(add.nextElementSibling).toBe(remove);
+    expect(botRow?.nextElementSibling).toBe(start);
+    expect(start.classList).toContain("w-full");
+    expect(start.classList).toContain("bg-ink");
+    expect(start.nextElementSibling).toBe(button("lobby-leave"));
+    expect(botRow?.hidden).toBe(true);
 
     for (const control of [add, remove, start]) {
       expect(control.hidden).toBe(true);
@@ -342,11 +453,13 @@ describe("HoldemRoomLobby", () => {
 
     button("lobby-copy").click();
     button("lobby-leave").click();
+    expect(lobby.isDisbandConfirmOpen()).toBe(false);
     expect(callbacks.onCopyInvite).toHaveBeenCalledExactlyOnceWith();
     expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
 
     const host = { ...state, isHost: true, selfPeerId: "host", canAddBot: true };
     lobby.render(host, labels);
+    expect(botRow?.hidden).toBe(false);
 
     for (const control of [add, remove, start]) {
       expect(control.hidden).toBe(false);
@@ -387,7 +500,7 @@ describe("HoldemRoomLobby", () => {
     expect(
       Array.from(lobby.element.querySelectorAll(".holdem-p2p-tag"), (tag) => tag.textContent),
     ).toEqual([ko.roleHost, ko.youBadge, ko.botBadge]);
-    expect(lobby.element.querySelector("h2")?.textContent).toBe(ko.roomCode);
+    expect(lobby.element.querySelector("h2")?.textContent).toBe(ko.lobbyTitle);
     expect(button("lobby-leave").textContent).toBe(ko.leaveRoom);
     expect(button("add-bot").textContent).toBe(ko.addBot);
     expect(button("remove-bot").textContent).toBe(ko.removeBot);

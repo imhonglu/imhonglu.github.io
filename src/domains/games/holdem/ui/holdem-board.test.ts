@@ -31,6 +31,17 @@ function transition(previous: SeatTableView | null, view: SeatTableView) {
 }
 
 describe("HoldemBoard", () => {
+  it("모바일에서 상대 좌석이 줄을 바꿀 수 있도록 테이블과 좌석 간격을 맞춘다", () => {
+    const board = new HoldemBoard();
+    const opponents = board.element.querySelector(".holdem-opponents");
+
+    expect(board.element.classList).toContain("gap-2");
+    expect(board.element.classList).toContain("max-sm:gap-3");
+    expect(opponents?.classList).toContain("flex-wrap");
+    expect(opponents?.classList).toContain("gap-3");
+    expect(opponents?.classList).toContain("max-sm:gap-2");
+  });
+
   it("스트리트가 바뀔 때만 현재 단계에 펄스를 적용하고 번역해도 같은 버튼을 유지한다", () => {
     const board = new HoldemBoard();
     board.setLocale(labels);
@@ -51,11 +62,14 @@ describe("HoldemBoard", () => {
 
     const current = steps.querySelector('[data-term="street:flop"]');
     expect.assert(current);
+    expect(current.classList).toContain("decoration-1");
+    expect(current.classList).toContain("underline-offset-4");
     expect(steps.querySelector(".holdem-street--changed")).toBeNull();
     board.render(flop, opening, transition(opening, flop), labels);
     expect(steps.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
     expect(steps.querySelector(".holdem-street--changed")).toBe(current);
     expect(current.getAttribute("aria-current")).toBe("step");
+    expect(current.classList).not.toContain("underline");
     expect(current.getAttribute("data-testid")).toBe("holdem-street");
     const ko = getHoldemLabels("ko");
     board.setLocale(ko);
@@ -126,7 +140,9 @@ describe("HoldemBoard", () => {
       statusMessage: "Reconnecting",
     });
     const status = board.element.querySelector('[role="status"]');
-    expect(status?.classList).toContain("rounded-2xl");
+    expect(status?.classList).toContain("rounded-md");
+    expect(status?.classList).toContain("max-w-92");
+    expect(status?.classList).toContain("[&.holdem-status--your-turn]:w-fit");
     expect(status?.textContent).toBe("Reconnecting");
     expect(status?.classList).not.toContain("holdem-status--your-turn");
     const pot = board.element.querySelector('button[data-testid="holdem-pot"]');
@@ -134,6 +150,7 @@ describe("HoldemBoard", () => {
     expect(pot?.classList).toContain("holdem-pot--pulse");
     expect(pot?.classList).toContain("text-2xl/tight");
     expect(pot?.classList).toContain("max-sm:text-xl/tight");
+    expect(pot?.classList).toContain("max-sm:mt-4");
     expect(pot?.textContent).toBe("Pot 240");
     const shares = board.element.querySelectorAll<HTMLButtonElement>(".holdem-pot-share");
     expect(
@@ -147,6 +164,15 @@ describe("HoldemBoard", () => {
       ["table:side-pot", "pot-share:1", `${labels.sidePot} 1 60`],
     ]);
     expect(shares.item(1).classList).toContain("rounded-full");
+
+    for (const term of [pot, ...shares]) {
+      expect(term?.classList).toContain("decoration-dotted");
+      expect(term?.classList).toContain("decoration-1");
+      expect(term?.classList).toContain("underline-offset-4");
+      expect(term?.classList).toContain("hover:decoration-current");
+      expect(term?.classList).toContain("focus-visible:decoration-current");
+    }
+
     const single = { ...view, sidePots: [] };
     board.render(single, view, transition(view, single), labels);
     expect(board.element.querySelector(".holdem-pot-share, .holdem-pot--pulse")).toBeNull();

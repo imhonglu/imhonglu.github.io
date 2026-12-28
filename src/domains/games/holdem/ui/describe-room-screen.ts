@@ -8,9 +8,16 @@ import type { HoldemRoomLobbyState } from "./holdem-room-lobby.ts";
 import type { HoldemRoomLiveBarState } from "./holdem-room-ui.ts";
 import type { HoldemTableRenderOptions } from "./holdem-table-ui.ts";
 
+/** 게스트의 방 이용이 끝난 원인에 따라 안내 제목을 구분합니다. */
+export type EndedRoomReason = "host-disconnected" | "rejected";
+
 /** 방 화면별로 표시할 안내와 경기 중 테이블에 전달할 상태입니다. */
 export type RoomScreenState =
-  | { readonly kind: "ended"; readonly message: string }
+  | {
+      readonly kind: "ended";
+      readonly reason: EndedRoomReason;
+      readonly message: string;
+    }
   | { readonly kind: "lobby"; readonly lobby: Required<HoldemRoomLobbyState> }
   | {
       readonly kind: "live";
@@ -55,7 +62,7 @@ export function describeRoomScreen(
           ? labels.matchInProgress
           : labels.hostDisconnected;
 
-    return { kind: "ended", message };
+    return { kind: "ended", reason: guest.connectionState, message };
   }
 
   const alert = error ? labels[getP2pWarningKey(error.code)] : "";

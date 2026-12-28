@@ -98,7 +98,21 @@ describe("renderSeat", () => {
     }
   });
 
-  it("dims folded seats and their cards but keeps winners visible even when sitting out", () => {
+  it("keeps both of the viewer's cards readable after folding", () => {
+    const previous = projectTableView(match, "A");
+    const view = projectTableView(applyAction(match, { type: "fold" }), "A");
+    const transition = describeTableTransition(previous, view, normal);
+    const folded = renderSeat(view.seats[0], view, labels, new Set(), transition);
+    const cards = folded.querySelector(".holdem-hole");
+
+    expect.assert(cards);
+    expect(folded.classList).toContain("holdem-seat--folded");
+    expect(cards.querySelectorAll(".holdem-card:not(.holdem-card--back)")).toHaveLength(2);
+    expect(cards.classList).not.toContain("opacity-40");
+    expect(cards.querySelector(".opacity-40")).toBeNull();
+  });
+
+  it("dims folded opponents and their card backs but keeps winners visible even when sitting out", () => {
     const view = projectTableView(applyAction(match, { type: "fold" }), "B");
     const transition = describeTableTransition(opening, view, normal);
     const folded = renderSeat(view.seats[0], view, labels, new Set(), transition);
@@ -172,17 +186,18 @@ describe("renderSeat", () => {
       const [heading, stack, action, meta] = info.children;
 
       expect(info.matches(".holdem-seat-info.flex-col.w-full")).toBe(true);
+      expect(info.classList).toContain("gap-1");
       expect(info.classList).not.toContain("flex-wrap");
       expect(heading.matches(".holdem-seat-heading.flex-nowrap")).toBe(true);
       expect(stack.classList).toContain("holdem-stack");
       expect(action.matches(".holdem-seat-action.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(meta.matches(".holdem-seat-meta.flex-nowrap.whitespace-nowrap")).toBe(true);
+      expect(meta.classList).toContain("min-h-5");
 
       for (const [row, height, mobileHeight] of [
         [heading, "h-5.5", "h-5"],
         [stack, "h-5", "h-4.5"],
         [action, "h-6", "h-5.5"],
-        [meta, "h-4.5", "h-4"],
       ] as const) {
         expect(row.classList).toContain(height);
         expect(row.classList).toContain(`max-sm:${mobileHeight}`);
@@ -205,6 +220,7 @@ describe("renderSeat", () => {
       expect(meta.querySelector(".holdem-seat-state")?.textContent).toBe(status);
       expect(root.querySelector(".holdem-winnings")).toBeNull();
       expect(cards.classList).toContain("holdem-hole");
+      expect(cards.classList).toContain("gap-1");
       expect(cards.children).toHaveLength(state === "eliminated" ? 0 : 2);
 
       return { root, info, cards };
@@ -215,10 +231,11 @@ describe("renderSeat", () => {
 
       expect(info.children).toHaveLength(4);
       expect(info.querySelector(".holdem-seat-hint")).toBeNull();
-      expect(root.classList).toContain("gap-1.5");
-      expect(root.classList).toContain("py-1.5");
+      expect(root.classList).toContain("gap-1");
+      expect(root.classList).toContain("p-2");
+      expect(root.classList).toContain("max-sm:basis-[28%]");
       expect(cards.classList).toContain("h-[3.15rem]");
-      expect(cards.classList).toContain("w-19.5");
+      expect(cards.classList).toContain("w-19");
       expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
       expect(cards.classList).toContain("max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]");
     });
@@ -232,17 +249,15 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("grid-cols-[minmax(0,1fr)_auto]");
       expect(root.classList).not.toContain("min-h-32");
       expect(root.classList).toContain("gap-3");
-      expect(root.classList).toContain("px-3.5");
-      expect(root.classList).toContain("py-2");
-      expect(root.classList).toContain("max-sm:gap-2.5");
-      expect(root.classList).toContain("max-sm:p-2.5");
+      expect(root.classList).toContain("p-4");
+      expect(root.classList).toContain("max-sm:gap-2");
       expect(info.classList).toContain("min-h-27");
       expect(info.children).toHaveLength(5);
       expect(hintSlot.matches(".holdem-seat-hint.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(hintSlot.classList).toContain("h-5");
       expect(hintSlot.classList).toContain("max-sm:h-4.5");
       expect(hintSlot.childElementCount).toBe(0);
-      expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.375rem)]");
+      expect(cards.classList).toContain("w-[calc(clamp(3.125rem,5vw,4.5rem)*2+0.25rem)]");
       expect(cards.classList).toContain("h-[calc(clamp(3.125rem,5vw,4.5rem)*7/5)]");
       expect(cards.classList).toContain("max-sm:w-30");
       expect(cards.classList).toContain("max-sm:h-[calc(3.625rem*7/5)]");
@@ -345,6 +360,9 @@ describe("renderSeat", () => {
     expect(root.classList).toContain("holdem-seat--active");
     expect(root.classList).not.toContain("opacity-65");
     expect(root.classList).toContain("border-caution");
+    expect(root.classList).toContain("ring-1");
+    expect(root.classList).toContain("ring-caution");
+    expect(root.className).not.toContain("[box-shadow:");
     const dealer = root.querySelector(".holdem-dealer");
     expect(dealer?.classList).toContain("bg-caution-surface");
     expect(dealer?.classList).toContain("text-caution");
@@ -432,6 +450,9 @@ describe("renderSeat", () => {
     expect(root.classList).toContain("holdem-seat--winner");
     expect(root.classList).not.toContain("opacity-65");
     expect(root.classList).toContain("border-positive");
+    expect(root.classList).toContain("ring-1");
+    expect(root.classList).toContain("ring-positive");
+    expect(root.className).not.toContain("[box-shadow:");
     expect(root.classList).toContain(
       "motion-safe:animate-[holdem-seat-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
