@@ -8,7 +8,7 @@ import { transform } from "@astrojs/compiler-rs";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { type Element, Window } from "happy-dom";
 import ts from "typescript";
-import { expect, onTestFinished, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
 type AstroComponent = Parameters<AstroContainer["renderToString"]>[0];
 const { "./theme-select.astro": ThemeSelect } = import.meta.glob<AstroComponent>(
@@ -99,6 +99,33 @@ test("저장소 변경을 연결된 선택기의 값과 아이콘에만 반영�
 
 test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마를 바꾸지 않는다", () => {
   const { window, document, localStorage, prefersLight, first, second } = mountThemeSelects();
+  localStorage.setItem("theme", "light");
+  window.dispatchEvent(new window.Event("pageshow"));
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expectSelection(first, "light");
+  expectSelection(second, "light");
+
+  const frame = document.createElement("iframe");
+  frame.className = "giscus-frame";
+  document.body.append(frame);
+  const postMessage = vi.fn<typeof window.postMessage>();
+  Object.defineProperty(frame, "contentWindow", { value: { postMessage } });
+  frame.dispatchEvent(new window.Event("load"));
+  expect(postMessage).toHaveBeenCalledWith(
+    { giscus: { setConfig: { theme: "light" } } },
+    "https://giscus.app",
+  );
+
+  localStorage.removeItem("theme");
+  using matches = vi.spyOn(prefersLight, "matches", "get").mockReturnValue(true);
+  window.dispatchEvent(new window.Event("pageshow"));
+  expectSelection(second, "auto");
+  matches.mockReturnValue(false);
+  prefersLight.dispatchEvent(new window.Event("change"));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expectSelection(second, "auto");
+
+  postMessage.mockClear();
   first.remove();
   second.remove();
 
@@ -106,15 +133,13 @@ test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마�
   window.dispatchEvent(new window.StorageEvent("storage", { key: "theme", newValue: "light" }));
   window.dispatchEvent(new window.Event("pageshow"));
   document.dispatchEvent(new window.Event("astro:page-load"));
-  const frame = document.createElement("iframe");
-  frame.className = "giscus-frame";
-  document.body.append(frame);
   frame.dispatchEvent(new window.Event("load"));
   expect(document.documentElement.dataset.theme).toBe("dark");
-  expectSelection(second, "dark");
+  expectSelection(second, "auto");
 
   localStorage.removeItem("theme");
-  delete document.documentElement.dataset.theme;
+  matches.mockReturnValue(true);
   prefersLight.dispatchEvent(new window.Event("change"));
-  expect(document.documentElement.dataset.theme).toBeUndefined();
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(postMessage).not.toHaveBeenCalled();
 });

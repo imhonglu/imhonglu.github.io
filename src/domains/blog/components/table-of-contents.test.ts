@@ -337,6 +337,48 @@ describe("table-of-contents", () => {
     },
   );
 
+  test("하단에서 뒤로 가면 같은 스크롤 위치에서도 마지막 절을 복원한다", () => {
+    const { window, koreanLink, lastLink, scrollTo, activeLinks, label } = mountToc();
+    scrollTo(1200);
+    lastLink.click();
+    expect(activeLinks()).toEqual([lastLink]);
+    koreanLink.click();
+    expect(activeLinks()).toEqual([koreanLink]);
+
+    window.history.replaceState(null, "", "#maincontent");
+    window.dispatchEvent(new window.Event("popstate"));
+    expect(activeLinks()).toEqual([lastLink]);
+    expect(label.textContent).toBe("MainContent");
+  });
+
+  test.each(["popstate", "hashchange"])(
+    "%s로 한글 절을 선택하고 목차 제거 후에는 무시한다",
+    (type) => {
+      const { window, toc, koreanLink, scrollTo, activeLinks } = mountToc();
+      scrollTo(1200);
+      window.history.replaceState(null, "", "#한글-제목");
+      window.dispatchEvent(new window.Event(type));
+      scrollTo(1200);
+      expect(activeLinks()).toEqual([koreanLink]);
+
+      toc.remove();
+      window.history.replaceState(null, "", "#maincontent");
+      window.dispatchEvent(new window.Event(type));
+      expect(activeLinks()).toEqual([koreanLink]);
+    },
+  );
+
+  test.each(["/", "#missing"])("목차에 없는 주소 %s에서는 스크롤 추적을 재개한다", (url) => {
+    const { window, koreanLink, lastLink, scrollTo, activeLinks } = mountToc();
+    scrollTo(1200);
+    koreanLink.click();
+    expect(activeLinks()).toEqual([koreanLink]);
+
+    window.history.replaceState(null, "", url);
+    window.dispatchEvent(new window.Event("hashchange"));
+    expect(activeLinks()).toEqual([lastLink]);
+  });
+
   test.each([1199.25, 1200])(
     "앵커 이동으로 문서 하단에 도달해도 클릭한 절을 유지한다 (scrollY=%f)",
     (scrollY) => {

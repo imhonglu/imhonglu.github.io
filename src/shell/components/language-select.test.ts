@@ -70,10 +70,15 @@ test.each([true, false])(
 test("locale-change를 취소하면 새 언어에 맞춰 selected 속성과 title을 갱신한다", async () => {
   const { window, select } = await mountLanguageSelect(true);
   const { document } = window;
+  window.history.replaceState(null, "", "/en/games/holdem/?mode=solo#table");
+  let detail: unknown;
   let isCanceled = false;
   document.addEventListener(
     "locale-change",
     (event) => {
+      if (event instanceof window.CustomEvent) {
+        detail = event.detail;
+      }
       event.preventDefault();
       isCanceled = event.defaultPrevented;
     },
@@ -84,12 +89,13 @@ test("locale-change를 취소하면 새 언어에 맞춰 selected 속성과 titl
   select.value = "ko";
   select.dispatchEvent(new window.Event("change"));
 
+  expect(detail).toEqual({ locale: "ko", url: "/ko/games/holdem/?mode=solo#table" });
   expect(isCanceled).toBe(true);
   expect(select.value).toBe("ko");
   const selected = select.querySelectorAll("option[selected]");
   expect(Array.from(selected, (option) => option.getAttribute("value"))).toEqual(["ko"]);
   expect(select.title).toBe(LANGUAGES.ko);
-  expect(window.location.pathname).toBe("/en/");
+  expect(window.location.pathname).toBe("/en/games/holdem/");
 });
 
 test("페이지가 캐시에서 복원될 때만 마크업의 선택 위치로 돌아간다", async () => {

@@ -112,6 +112,8 @@ const { headings, class: className, ...props } = Astro.props;
       window.addEventListener("click", this.#handleClick, true);
       window.addEventListener("resize", this.#handleWindowResize);
       window.addEventListener("keydown", this.#handleKeyDown);
+      window.addEventListener("popstate", this.#handleHashChange);
+      window.addEventListener("hashchange", this.#handleHashChange);
       window.addEventListener("scroll", this.#updateActiveHeading, { passive: true });
 
       this.#observer = new IntersectionObserver(this.#updateActiveHeading);
@@ -135,6 +137,8 @@ const { headings, class: className, ...props } = Astro.props;
       window.removeEventListener("click", this.#handleClick, true);
       window.removeEventListener("resize", this.#handleWindowResize);
       window.removeEventListener("keydown", this.#handleKeyDown);
+      window.removeEventListener("popstate", this.#handleHashChange);
+      window.removeEventListener("hashchange", this.#handleHashChange);
       window.removeEventListener("scroll", this.#updateActiveHeading);
     }
 
@@ -176,6 +180,28 @@ const { headings, class: className, ...props } = Astro.props;
       }
 
       const index = this.#sections.findIndex(({ link }) => link.contains(target));
+      this.#selectSection(index);
+    };
+
+    readonly #handleHashChange = () => {
+      let id: string;
+      try {
+        id = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        id = "";
+      }
+      const index = this.#sections.findIndex(({ heading }) => heading.id === id);
+      if (index === -1) {
+        this.#selection = undefined;
+        this.#updateActiveHeading();
+        return;
+      }
+
+      this.#selectSection(index);
+    };
+
+    /** 클릭이나 방문 기록 이동으로 선택한 절을 다음 스크롤까지 유지합니다. */
+    #selectSection(index: number) {
       const section = this.#sections[index];
       if (!section) {
         return;
@@ -192,7 +218,7 @@ const { headings, class: className, ...props } = Astro.props;
         ),
       };
       this.#setActiveHeading(index);
-    };
+    }
 
     readonly #handleToggle = () => {
       // 데스크톱에서 자동으로 열린 상태가 태블릿에서의 선택을 덮어쓰지 않도록 합니다.
