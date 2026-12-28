@@ -6,9 +6,10 @@ interface Props {
   title: string;
   href: string;
   linkLabel: string;
+  viewAllLabel?: string;
 }
 
-const { title, href, linkLabel } = Astro.props;
+const { title, href, linkLabel, viewAllLabel } = Astro.props;
 ---
 
 <section class="mt-12 max-md:mt-8">
@@ -17,8 +18,9 @@ const { title, href, linkLabel } = Astro.props;
       {title}
     </h2>
     <InternalLink
-      class="inline-block py-2.5 text-sm leading-normal tracking-normal max-md:inline-flex max-md:min-h-[44px] max-md:items-center"
+      class="inline-flex min-h-[44px] min-w-[44px] items-center justify-end text-sm leading-normal tracking-normal text-ink-muted underline decoration-control underline-offset-[0.22em] transition-colors duration-(--duration-normal) ease-out hover:text-ink hover:decoration-current motion-reduce:transition-none"
       href={href}
+      aria-label={viewAllLabel}
     >
       {linkLabel}
     </InternalLink>

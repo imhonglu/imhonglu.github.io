@@ -20,3 +20,13 @@ test.each([undefined, "fr", "constructor"])(
     expect(t("home.viewAll")).toBe(UI[DEFAULT_LOCALE]["home.viewAll"]);
   },
 );
+
+test("한국어와 영어의 번역 키가 같고 모든 문구에 공백 외의 문자가 있다", () => {
+  expect(Object.keys(UI.ko).sort()).toEqual(Object.keys(UI.en).sort());
+
+  for (const [locale, messages] of Object.entries(UI)) {
+    for (const [key, message] of Object.entries(messages)) {
+      expect(message, `${locale}.${key}`).toMatch(/\S/);
+    }
+  }
+});

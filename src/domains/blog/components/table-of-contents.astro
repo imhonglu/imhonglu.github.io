@@ -17,20 +17,20 @@ const t = useTranslations(Astro.currentLocale);
 const { headings, class: className, ...props } = Astro.props;
 ---
 
-<div
+<aside
   class:list={[
-    "sticky top-0 order-2 box-border h-full max-h-dvh w-64 flex-none overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-none max-xl:w-full max-xl:overflow-visible max-xl:border-b max-xl:border-line max-xl:p-0",
+    "sticky top-0 order-2 box-border h-full max-h-dvh w-64 flex-none overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-[70dvh] max-xl:w-full max-xl:scroll-pt-15 max-xl:border-b max-xl:border-line max-xl:p-0",
     className,
   ]}
   {...props}
 >
-  <nav>
+  <nav aria-label={t("blog.tableOfContents")}>
     <table-of-contents>
       <details class="group">
-        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <summary class="cursor-default list-none pb-2 text-sm leading-normal tracking-normal max-xl:sticky max-xl:top-0 max-xl:z-10 max-xl:flex max-xl:cursor-pointer max-xl:items-center max-xl:gap-2 max-xl:bg-canvas max-xl:px-4 max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
           <h2
             class:list={[
-              "relative inline-flex items-center text-xs leading-[1.4] font-semibold break-keep text-ink-subtle max-xl:ml-3 max-xl:box-border max-xl:min-h-[44px] max-xl:min-w-28 max-xl:rounded-lg max-xl:border max-xl:border-control max-xl:py-2 max-xl:ps-2 max-xl:pe-8 max-xl:text-sm max-xl:leading-normal max-xl:font-medium max-xl:tracking-normal max-xl:text-ink-muted max-xl:normal-case max-xl:hover:border-current max-xl:hover:text-ink",
+              "relative inline-flex shrink-0 items-center text-xs leading-[1.4] font-semibold break-keep text-ink-subtle max-xl:ml-0 max-xl:box-border max-xl:min-h-[44px] max-xl:min-w-28 max-xl:rounded-lg max-xl:border max-xl:border-control max-xl:py-2 max-xl:ps-2 max-xl:pe-8 max-xl:text-sm max-xl:leading-normal max-xl:font-medium max-xl:tracking-normal max-xl:text-ink-muted max-xl:normal-case max-xl:hover:border-current max-xl:hover:text-ink",
               isEnglish ? "tracking-[0.08em] uppercase" : "tracking-[0.02em]",
             ]}
           >
@@ -40,175 +40,253 @@ const { headings, class: className, ...props } = Astro.props;
               class="hidden max-xl:pointer-events-none max-xl:absolute max-xl:top-1/2 max-xl:right-1 max-xl:block max-xl:-translate-y-1/2 max-xl:text-xl max-xl:transition-transform max-xl:duration-(--duration-normal) max-xl:ease-out max-xl:group-open:rotate-90 motion-reduce:max-xl:transition-none"
             />
           </h2>
-          <span class="mobile-label hidden max-xl:inline max-xl:ps-2">{t("blog.overview")}</span>
+          <span class="mobile-label hidden max-xl:block max-xl:min-w-0 max-xl:truncate">
+            {t("blog.overview")}
+          </span>
         </summary>
         <TableOfContentList items={createTocItems(headings)} />
       </details>
     </table-of-contents>
   </nav>
-</div>
+</aside>
 
 <script>
   import { unwrap } from "@imhonglu/toolkit";
+
+  import {
+    ANCHOR_SCROLL_TOLERANCE_PX,
+    resolveActiveTocIndex,
+  } from "../utils/resolve-active-toc-index.ts";
 
   class TableOfContents extends HTMLElement {
     readonly #tabletMedia = matchMedia("(width < 80rem)");
 
     #observer?: IntersectionObserver;
+    #resizeObserver?: ResizeObserver;
     #isOpen = false;
-    #resizeTimer?: NodeJS.Timeout;
+    #activeLink?: HTMLAnchorElement;
+    #selection?: { scrollY: number; destinationY: number };
 
-    #el = {
-      summary: unwrap(this.querySelector("summary")),
+    readonly #el = {
+      summary: unwrap(this.querySelector<HTMLElement>("summary")),
       details: unwrap(this.querySelector("details")),
       mobileLabel: unwrap(this.querySelector(".mobile-label")),
-      anchors: Array.from(this.querySelectorAll("a")),
-      headings: Array.from(document.querySelectorAll("article :is(h1, h2, h3, h4, h5, h6)")),
     };
 
+    readonly #sections = this.#collectSections();
+
+    /** 본문 밖에 같은 ID가 있어도 목차 링크를 본문 제목에만 연결합니다. */
+    #collectSections() {
+      const headings = document.querySelectorAll<HTMLHeadingElement>(
+        "article :is(h1, h2, h3, h4, h5, h6)",
+      );
+      const byId = new Map<string, HTMLHeadingElement>();
+      for (const heading of headings) {
+        if (heading.id && !byId.has(heading.id)) {
+          byId.set(heading.id, heading);
+        }
+      }
+
+      return Array.from(this.querySelectorAll("a")).flatMap((link) => {
+        const slug = link.getAttribute("href")?.slice(1);
+        const heading = slug && byId.get(slug);
+        if (!heading) {
+          return [];
+        }
+
+        return [
+          {
+            link,
+            heading,
+            scrollMarginTop: 0,
+            get top() {
+              return heading.getBoundingClientRect().top;
+            },
+          },
+        ];
+      });
+    }
+
     connectedCallback() {
-      this.#observe();
       this.#el.details.addEventListener("toggle", this.#handleToggle);
-      window.addEventListener("click", this.#handleClick);
+      window.addEventListener("click", this.#handleClick, true);
       window.addEventListener("resize", this.#handleWindowResize);
       window.addEventListener("keydown", this.#handleKeyDown);
+      window.addEventListener("popstate", this.#handleHashChange);
+      window.addEventListener("hashchange", this.#handleHashChange);
+      window.addEventListener("scroll", this.#updateActiveHeading, { passive: true });
 
-      if (!this.#isTablet) {
-        this.#toggleDetails(true);
+      this.#observer = new IntersectionObserver(this.#updateActiveHeading);
+      for (const { heading } of this.#sections) {
+        this.#observer.observe(heading);
       }
+
+      if (typeof ResizeObserver !== "undefined") {
+        this.#resizeObserver = new ResizeObserver(this.#refreshMargins);
+        this.#resizeObserver.observe(this.#el.summary);
+      }
+
+      this.#handleWindowResize();
     }
 
     disconnectedCallback() {
-      clearTimeout(this.#resizeTimer);
-      this.#unobserve();
+      this.#selection = undefined;
+      this.#observer?.disconnect();
+      this.#resizeObserver?.disconnect();
       this.#el.details.removeEventListener("toggle", this.#handleToggle);
-      window.removeEventListener("click", this.#handleClick);
+      window.removeEventListener("click", this.#handleClick, true);
       window.removeEventListener("resize", this.#handleWindowResize);
       window.removeEventListener("keydown", this.#handleKeyDown);
-    }
-
-    #observe() {
-      if (this.#observer) {
-        return;
-      }
-
-      this.#observer = new IntersectionObserver(this.#handleIntersection.bind(this), {
-        rootMargin: this.#rootMargin,
-      });
-
-      for (const heading of this.#el.headings) {
-        this.#observer.observe(heading);
-      }
-    }
-
-    #unobserve() {
-      if (!this.#observer) {
-        return;
-      }
-      this.#observer.disconnect();
-      this.#observer = undefined;
-    }
-
-    /** 목차를 열거나 닫습니다.
-     *
-     * @param isOpen - 참이면 열고 거짓이면 닫습니다. 생략하면 현재 상태를 반전합니다.
-     */
-    #toggleDetails(isOpen?: boolean) {
-      if (isOpen === undefined) {
-        this.#el.details.open = !this.#el.details.open;
-        return;
-      }
-      if (isOpen === this.#el.details.open) {
-        return;
-      }
-      this.#el.details.open = isOpen;
+      window.removeEventListener("popstate", this.#handleHashChange);
+      window.removeEventListener("hashchange", this.#handleHashChange);
+      window.removeEventListener("scroll", this.#updateActiveHeading);
     }
 
     readonly #handleKeyDown = (event: KeyboardEvent) => {
-      if (!this.#isTablet || !event.key.startsWith("Esc")) {
+      if (!this.#isTablet || !this.#el.details.open || event.key !== "Escape") {
         return;
       }
-      this.#toggleDetails(false);
+
+      const hasFocus = this.contains(document.activeElement);
+      this.#el.details.open = false;
+      if (hasFocus) {
+        this.#el.summary.focus();
+      }
     };
 
-    readonly #handleClick = (event: Event) => {
+    readonly #handleClick = (event: MouseEvent) => {
       const { target } = event;
-
-      if (!this.#isTablet || !(target instanceof Node)) {
+      if (!(target instanceof Node)) {
+        return;
+      }
+      if (this.#el.summary.contains(target)) {
+        if (!this.#isTablet) {
+          event.preventDefault();
+        }
         return;
       }
 
-      // summary를 클릭하면 브라우저가 직접 details를 여닫습니다.
-      if (!this.#el.summary.contains(target)) {
-        this.#toggleDetails(false);
+      if (this.#isTablet) {
+        this.#el.details.open = false;
       }
-
-      if (!(target instanceof HTMLAnchorElement)) {
+      if (
+        !this.contains(target) ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
         return;
       }
 
-      const heading = this.#el.headings.find(
-        (heading) => encodeURIComponent(heading.id) === target.hash.slice(1),
-      );
-
-      if (heading) {
-        this.#setActiveHeading(heading);
-      }
+      const index = this.#sections.findIndex(({ link }) => link.contains(target));
+      this.#selectSection(index);
     };
+
+    readonly #handleHashChange = () => {
+      let id: string;
+      try {
+        id = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        id = "";
+      }
+      const index = this.#sections.findIndex(({ heading }) => heading.id === id);
+      if (index === -1) {
+        this.#selection = undefined;
+        this.#updateActiveHeading();
+        return;
+      }
+
+      this.#selectSection(index);
+    };
+
+    /** 클릭이나 방문 기록 이동으로 선택한 절을 다음 스크롤까지 유지합니다. */
+    #selectSection(index: number) {
+      const section = this.#sections[index];
+      if (!section) {
+        return;
+      }
+
+      // 문서 끝에서는 여러 제목의 앵커가 같은 스크롤 위치에 도착할 수 있습니다.
+      const { scrollY, innerHeight } = window;
+      const maxScrollY = document.documentElement.scrollHeight - innerHeight;
+      this.#selection = {
+        scrollY,
+        destinationY: Math.max(
+          0,
+          Math.min(scrollY + section.top - section.scrollMarginTop, maxScrollY),
+        ),
+      };
+      this.#setActiveHeading(index);
+    }
 
     readonly #handleToggle = () => {
-      if (!this.#isTablet) {
-        return;
-      }
-
       // 데스크톱에서 자동으로 열린 상태가 태블릿에서의 선택을 덮어쓰지 않도록 합니다.
-      this.#isOpen = this.#el.details.open;
+      if (this.#isTablet) {
+        this.#isOpen = this.#el.details.open;
+      }
+      this.#updateActiveHeading();
     };
 
     readonly #handleWindowResize = () => {
-      // rootMargin은 관찰자를 생성한 뒤 변경할 수 없습니다.
-      this.#unobserve();
-      clearTimeout(this.#resizeTimer);
-      this.#resizeTimer = setTimeout(() => {
-        this.#observe();
-      }, 200);
-
-      this.#toggleDetails(this.#isTablet ? this.#isOpen : true);
+      this.#el.details.open = this.#isTablet ? this.#isOpen : true;
+      this.#refreshMargins();
     };
 
-    #handleIntersection(entries: IntersectionObserverEntry[]) {
-      for (const { isIntersecting, target } of entries) {
-        if (!isIntersecting) {
-          continue;
-        }
-
-        this.#setActiveHeading(target);
+    /** 글꼴 크기나 화면 폭이 바뀔 때만 각 제목의 스크롤 여백을 다시 읽습니다. */
+    readonly #refreshMargins = () => {
+      for (const section of this.#sections) {
+        section.scrollMarginTop =
+          Number.parseFloat(getComputedStyle(section.heading).scrollMarginTop) || 0;
       }
-    }
+      this.#updateActiveHeading();
+    };
 
-    #setActiveHeading(target: Element) {
-      const targetHash = `#${encodeURIComponent(target.id)}`;
-      const link = this.#el.anchors.find((anchor) => anchor.hash === targetHash);
-
-      if (!link) {
+    /** 교차 알림 순서와 관계없이 기준선을 지난 마지막 목차 항목을 표시합니다. */
+    readonly #updateActiveHeading = () => {
+      if (this.#isTablet && this.#el.details.open) {
         return;
       }
 
-      for (const anchor of this.#el.anchors) {
-        anchor.removeAttribute("aria-current");
+      const { scrollY } = window;
+      if (this.#selection) {
+        // 클릭 직후와 앵커 이동 직후에는 선택을 유지하고 이후 스크롤부터 다시 계산합니다.
+        if (Math.abs(scrollY - this.#selection.scrollY) <= ANCHOR_SCROLL_TOLERANCE_PX) {
+          return;
+        }
+        if (Math.abs(scrollY - this.#selection.destinationY) <= ANCHOR_SCROLL_TOLERANCE_PX) {
+          this.#selection.scrollY = this.#selection.destinationY;
+          return;
+        }
+        this.#selection = undefined;
       }
-      link.setAttribute("aria-current", "true");
-      this.#el.mobileLabel.textContent = target.tagName === "H1" ? target.id : target.textContent;
+
+      const index = resolveActiveTocIndex({
+        headings: this.#sections,
+        summaryHeight: this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0,
+        scrollY,
+        viewportHeight: window.innerHeight,
+        scrollHeight: document.documentElement.scrollHeight,
+      });
+      this.#setActiveHeading(index);
+    };
+
+    /** 클릭과 자동 추적 모두 같은 링크와 모바일 레이블을 표시합니다. */
+    #setActiveHeading(index: number) {
+      const active = this.#sections[index];
+
+      if (!active || this.#activeLink === active.link) {
+        return;
+      }
+
+      this.#activeLink?.removeAttribute("aria-current");
+      this.#activeLink = active.link;
+      this.#activeLink.setAttribute("aria-current", "true");
+      this.#el.mobileLabel.textContent = active.link.textContent?.trim() ?? "";
     }
 
     get #isTablet(): boolean {
       return this.#tabletMedia.matches;
-    }
-
-    get #rootMargin(): `-${number}px 0% ${number}%` {
-      const top = this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0;
-
-      return `-${top}px 0% -85%`;
     }
   }
 

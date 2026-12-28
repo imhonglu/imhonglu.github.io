@@ -26,7 +26,7 @@ const locale = isValidLocale(currentLocale) ? currentLocale : DEFAULT_LOCALE;
 const t = useTranslations(locale);
 const games = getCatalogApps("game");
 const rowClass =
-  "-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-2.5 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1";
+  "-mx-2 flex items-baseline justify-between gap-6 rounded-md px-2 py-3 no-underline hover:bg-panel max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1";
 ---
 
 <ArticleShell title={t("title")} description={t("description")}>
@@ -36,11 +36,19 @@ const rowClass =
     descriptionClass="max-w-[55ch] leading-(--leading-body)"
   />
 
-  <HomeSection title={t("home.writingHeading")} href="/blog/" linkLabel={t("home.viewAll")}>
+  <HomeSection
+    title={t("home.writingHeading")}
+    href="/blog/"
+    linkLabel={t("home.viewAll")}
+    viewAllLabel={t("home.viewAllWriting")}
+  >
     <ul class="list-none divide-y divide-line">
       {writingItems.map((item) => (
         <li>
-          <InternalLink class={rowClass} href={item.href}>
+          <InternalLink
+            class:list={[rowClass, "min-h-[44px] max-sm:flex-col max-sm:items-start max-sm:gap-1"]}
+            href={item.href}
+          >
             <span class="text-base leading-normal font-semibold tracking-[-0.01em] break-keep">
               {item.title}
             </span>
@@ -53,9 +61,14 @@ const rowClass =
     </ul>
   </HomeSection>
 
-  <HomeSection title={t("home.playHeading")} href="/play/" linkLabel={t("home.viewAll")}>
+  <HomeSection
+    title={t("home.playHeading")}
+    href="/play/"
+    linkLabel={t("home.viewAll")}
+    viewAllLabel={t("home.viewAllPlay")}
+  >
     {games.length === 0 ? (
-      <p class="py-2.5 text-ink-muted">{t("home.emptyPlay")}</p>
+      <p class="py-3 text-ink-muted">{t("home.emptyPlay")}</p>
     ) : (
       <ul class="list-none divide-y divide-line">
         {games.map((app) => (
@@ -65,7 +78,7 @@ const rowClass =
                 <span class="block text-base leading-normal font-semibold tracking-[-0.01em] break-keep">
                   {app.title[locale]}
                 </span>
-                <span class="block truncate text-sm leading-normal tracking-normal text-ink-muted">
+                <span class="line-clamp-2 text-sm leading-normal tracking-normal break-keep text-ink-muted">
                   {app.summary[locale]}
                 </span>
               </span>

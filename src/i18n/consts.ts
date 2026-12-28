@@ -22,6 +22,9 @@ export const UI = {
     title: "imhonglu",
     description: "소프트웨어 엔지니어 정범구의 기술 기록과 작은 실험들",
 
+    "a11y.skipToContent": "본문으로 건너뛰기",
+
+    "nav.primaryLabel": "주 내비게이션",
     "nav.blog": "Blog",
     "nav.play": "Play",
 
@@ -31,6 +34,8 @@ export const UI = {
     "home.writingHeading": "Writing",
     "home.playHeading": "Play",
     "home.viewAll": "전체 보기",
+    "home.viewAllWriting": "글 전체 보기",
+    "home.viewAllPlay": "게임 전체 보기",
     "home.openApp": "열기",
     "home.emptyPlay": "곧 첫 번째 실험작이 올라옵니다.",
 
@@ -50,6 +55,7 @@ export const UI = {
     "blog.lastUpdatedOn": "마지막 업데이트",
     "blog.tableOfContents": "목차",
     "blog.overview": "개요",
+    "blog.empty": "아직 공개된 글이 없습니다.",
 
     "play.title": "Play",
     "play.description": "브라우저에서 바로 열어 볼 수 있는 웹게임과 작은 실험",
@@ -66,6 +72,9 @@ export const UI = {
     title: "imhonglu",
     description: "Engineering notes, tools, and interactive experiments by Jung Beom-Ku",
 
+    "a11y.skipToContent": "Skip to content",
+
+    "nav.primaryLabel": "Primary navigation",
     "nav.blog": "Blog",
     "nav.play": "Play",
 
@@ -75,6 +84,8 @@ export const UI = {
     "home.writingHeading": "Writing",
     "home.playHeading": "Play",
     "home.viewAll": "View all",
+    "home.viewAllWriting": "View all writing",
+    "home.viewAllPlay": "View all games",
     "home.openApp": "Open",
     "home.emptyPlay": "First interactive experiment coming soon.",
 
@@ -94,6 +105,7 @@ export const UI = {
     "blog.lastUpdatedOn": "Last updated on",
     "blog.tableOfContents": "Table of Contents",
     "blog.overview": "Overview",
+    "blog.empty": "No published posts yet.",
 
     "play.title": "Play",
     "play.description": "Browser-native web games and interactive experiments",

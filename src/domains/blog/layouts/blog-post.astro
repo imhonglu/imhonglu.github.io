@@ -29,6 +29,8 @@ const {
 } = Astro.props;
 
 const t = useTranslations(locale);
+// Satteri가 본문 제목의 슬러그를 소문자로 만들므로 대문자로 시작하는 ID를 사용합니다.
+const overviewHeading = { slug: "Overview", text: t("blog.overview"), depth: 1 };
 ---
 
 <ArticleShell
@@ -60,30 +62,18 @@ const t = useTranslations(locale);
         )}
       </div>
       <h1
-        id={t("blog.overview")}
+        id={overviewHeading.slug}
         class="text-h1 leading-[1.22] font-bold tracking-[-0.03em] text-balance break-keep"
       >
         {title}
       </h1>
     </div>
-    <div class="markdown [&_blockquote>:last-child]:mb-0 [&_li+li]:mt-[0.35rem] [&_pre>code]:[all:unset] [&>*:not(h2,h3,h4)]:mb-4">
+    <div class="markdown [&_blockquote>:last-child]:mb-0 [&_li+li]:mt-1 [&_pre>code]:[all:unset] [&>*:not(h2,h3,h4)]:mb-4 [&>:last-child]:mb-0">
       <slot />
     </div>
     {id && <div class="giscus" data-giscus-term={id} data-giscus-lang={locale}></div>}
   </article>
-  {headings && (
-    <TableOfContents
-      slot="aside"
-      headings={[
-        {
-          slug: t("blog.overview"),
-          text: t("blog.overview"),
-          depth: 1,
-        },
-        ...headings,
-      ]}
-    />
-  )}
+  {headings && <TableOfContents slot="aside" headings={[overviewHeading, ...headings]} />}
 </ArticleShell>
 
 <script>

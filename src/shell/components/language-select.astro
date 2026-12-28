@@ -1,6 +1,7 @@
 ---
 import type { Locale } from "../../i18n/consts";
 import { DEFAULT_LOCALE, LANGUAGES } from "../../i18n/consts";
+import { isValidLocale } from "../../i18n/utils/is-valid-locale";
 import { useTranslations } from "../../i18n/utils/use-translations";
 import Select from "./select.astro";
 
@@ -10,8 +11,9 @@ interface Props {
 }
 
 const { alternateLocales, isCompactOnMobile = false } = Astro.props;
-const t = useTranslations(Astro.currentLocale);
-const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
+const locale = Astro.currentLocale;
+const currentLocale = locale && isValidLocale(locale) ? locale : DEFAULT_LOCALE;
+const t = useTranslations(currentLocale);
 ---
 
 <language-select data-alternate-locales={alternateLocales?.join(",")}>
@@ -19,11 +21,13 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
     isCompactOnMobile={isCompactOnMobile}
     icon="translate"
     label={t("languageSelect.accessibleLabel")}
+    title={isCompactOnMobile ? LANGUAGES[currentLocale] : undefined}
     width="6.75rem"
-    options={Object.entries(LANGUAGES).map(([code, locale]) => ({
+    options={Object.entries(LANGUAGES).map(([code, label]) => ({
       value: code,
+      lang: code,
       isSelected: code === currentLocale,
-      label: locale,
+      label,
     }))}
   />
 </language-select>
@@ -63,7 +67,11 @@ const currentLocale = Astro.currentLocale ?? DEFAULT_LOCALE;
 
       if (!this.dispatchEvent(localeChangeEvent)) {
         for (const option of this.#select.options) {
-          option.toggleAttribute("selected", option.value === this.#select.value);
+          const isSelected = option.value === this.#select.value;
+          option.toggleAttribute("selected", isSelected);
+          if (isSelected && this.#select.hasAttribute("title")) {
+            this.#select.title = option.text;
+          }
         }
         return;
       }
