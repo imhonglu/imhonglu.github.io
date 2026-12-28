@@ -17,7 +17,7 @@ const t = useTranslations(Astro.currentLocale);
 const { headings, class: className, ...props } = Astro.props;
 ---
 
-<div
+<aside
   class:list={[
     "sticky top-0 order-2 box-border h-full max-h-dvh w-64 flex-none overflow-y-auto overscroll-contain bg-canvas px-4 pt-12 pb-8 max-xl:order-0 max-xl:max-h-[70dvh] max-xl:w-full max-xl:scroll-pt-15 max-xl:border-b max-xl:border-line max-xl:p-0",
     className,
@@ -27,7 +27,7 @@ const { headings, class: className, ...props } = Astro.props;
   <nav aria-label={t("blog.tableOfContents")}>
     <table-of-contents>
       <details class="group">
-        <summary class="cursor-pointer list-none pb-2 text-sm leading-normal tracking-normal max-xl:sticky max-xl:top-0 max-xl:z-10 max-xl:flex max-xl:items-center max-xl:gap-2 max-xl:bg-canvas max-xl:px-4 max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <summary class="cursor-default list-none pb-2 text-sm leading-normal tracking-normal max-xl:sticky max-xl:top-0 max-xl:z-10 max-xl:flex max-xl:cursor-pointer max-xl:items-center max-xl:gap-2 max-xl:bg-canvas max-xl:px-4 max-xl:py-2 max-xl:focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
           <h2
             class:list={[
               "relative inline-flex shrink-0 items-center text-xs leading-[1.4] font-semibold break-keep text-ink-subtle max-xl:ml-0 max-xl:box-border max-xl:min-h-[44px] max-xl:min-w-28 max-xl:rounded-lg max-xl:border max-xl:border-control max-xl:py-2 max-xl:ps-2 max-xl:pe-8 max-xl:text-sm max-xl:leading-normal max-xl:font-medium max-xl:tracking-normal max-xl:text-ink-muted max-xl:normal-case max-xl:hover:border-current max-xl:hover:text-ink",
@@ -48,12 +48,15 @@ const { headings, class: className, ...props } = Astro.props;
       </details>
     </table-of-contents>
   </nav>
-</div>
+</aside>
 
 <script>
   import { unwrap } from "@imhonglu/toolkit";
 
-  import { resolveActiveTocIndex } from "../utils/resolve-active-toc-index.ts";
+  import {
+    ANCHOR_SCROLL_TOLERANCE_PX,
+    resolveActiveTocIndex,
+  } from "../utils/resolve-active-toc-index.ts";
 
   class TableOfContents extends HTMLElement {
     readonly #tabletMedia = matchMedia("(width < 80rem)");
@@ -62,6 +65,7 @@ const { headings, class: className, ...props } = Astro.props;
     #resizeObserver?: ResizeObserver;
     #isOpen = false;
     #activeLink?: HTMLAnchorElement;
+    #selection?: { scrollY: number; destinationY: number };
 
     readonly #el = {
       summary: unwrap(this.querySelector<HTMLElement>("summary")),
@@ -76,7 +80,12 @@ const { headings, class: className, ...props } = Astro.props;
       const headings = document.querySelectorAll<HTMLHeadingElement>(
         "article :is(h1, h2, h3, h4, h5, h6)",
       );
-      const byId = new Map(Array.from(headings, (heading) => [heading.id, heading]));
+      const byId = new Map<string, HTMLHeadingElement>();
+      for (const heading of headings) {
+        if (heading.id && !byId.has(heading.id)) {
+          byId.set(heading.id, heading);
+        }
+      }
 
       return Array.from(this.querySelectorAll("a")).flatMap((link) => {
         const slug = link.getAttribute("href")?.slice(1);
@@ -100,7 +109,7 @@ const { headings, class: className, ...props } = Astro.props;
 
     connectedCallback() {
       this.#el.details.addEventListener("toggle", this.#handleToggle);
-      window.addEventListener("click", this.#handleClick);
+      window.addEventListener("click", this.#handleClick, true);
       window.addEventListener("resize", this.#handleWindowResize);
       window.addEventListener("keydown", this.#handleKeyDown);
       window.addEventListener("scroll", this.#updateActiveHeading, { passive: true });
@@ -119,10 +128,11 @@ const { headings, class: className, ...props } = Astro.props;
     }
 
     disconnectedCallback() {
+      this.#selection = undefined;
       this.#observer?.disconnect();
       this.#resizeObserver?.disconnect();
       this.#el.details.removeEventListener("toggle", this.#handleToggle);
-      window.removeEventListener("click", this.#handleClick);
+      window.removeEventListener("click", this.#handleClick, true);
       window.removeEventListener("resize", this.#handleWindowResize);
       window.removeEventListener("keydown", this.#handleKeyDown);
       window.removeEventListener("scroll", this.#updateActiveHeading);
@@ -140,11 +150,48 @@ const { headings, class: className, ...props } = Astro.props;
       }
     };
 
-    readonly #handleClick = ({ target }: Event) => {
-      // summary를 클릭하면 브라우저가 직접 details를 여닫습니다.
-      if (this.#isTablet && target instanceof Node && !this.#el.summary.contains(target)) {
+    readonly #handleClick = (event: MouseEvent) => {
+      const { target } = event;
+      if (!(target instanceof Node)) {
+        return;
+      }
+      if (this.#el.summary.contains(target)) {
+        if (!this.#isTablet) {
+          event.preventDefault();
+        }
+        return;
+      }
+
+      if (this.#isTablet) {
         this.#el.details.open = false;
       }
+      if (
+        !this.contains(target) ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const index = this.#sections.findIndex(({ link }) => link.contains(target));
+      const section = this.#sections[index];
+      if (!section) {
+        return;
+      }
+
+      // 문서 끝에서는 여러 제목의 앵커가 같은 스크롤 위치에 도착할 수 있습니다.
+      const { scrollY, innerHeight } = window;
+      const maxScrollY = document.documentElement.scrollHeight - innerHeight;
+      this.#selection = {
+        scrollY,
+        destinationY: Math.max(
+          0,
+          Math.min(scrollY + section.top - section.scrollMarginTop, maxScrollY),
+        ),
+      };
+      this.#setActiveHeading(index);
     };
 
     readonly #handleToggle = () => {
@@ -171,13 +218,35 @@ const { headings, class: className, ...props } = Astro.props;
 
     /** 교차 알림 순서와 관계없이 기준선을 지난 마지막 목차 항목을 표시합니다. */
     readonly #updateActiveHeading = () => {
+      if (this.#isTablet && this.#el.details.open) {
+        return;
+      }
+
+      const { scrollY } = window;
+      if (this.#selection) {
+        // 클릭 직후와 앵커 이동 직후에는 선택을 유지하고 이후 스크롤부터 다시 계산합니다.
+        if (Math.abs(scrollY - this.#selection.scrollY) <= ANCHOR_SCROLL_TOLERANCE_PX) {
+          return;
+        }
+        if (Math.abs(scrollY - this.#selection.destinationY) <= ANCHOR_SCROLL_TOLERANCE_PX) {
+          this.#selection.scrollY = this.#selection.destinationY;
+          return;
+        }
+        this.#selection = undefined;
+      }
+
       const index = resolveActiveTocIndex({
         headings: this.#sections,
         summaryHeight: this.#isTablet ? this.#el.summary.getBoundingClientRect().height : 0,
-        scrollY: window.scrollY,
+        scrollY,
         viewportHeight: window.innerHeight,
         scrollHeight: document.documentElement.scrollHeight,
       });
+      this.#setActiveHeading(index);
+    };
+
+    /** 클릭과 자동 추적 모두 같은 링크와 모바일 레이블을 표시합니다. */
+    #setActiveHeading(index: number) {
       const active = this.#sections[index];
 
       if (!active || this.#activeLink === active.link) {
@@ -187,9 +256,8 @@ const { headings, class: className, ...props } = Astro.props;
       this.#activeLink?.removeAttribute("aria-current");
       this.#activeLink = active.link;
       this.#activeLink.setAttribute("aria-current", "true");
-      this.#el.mobileLabel.textContent =
-        active.heading.tagName === "H1" ? active.heading.id : active.heading.textContent;
-    };
+      this.#el.mobileLabel.textContent = active.link.textContent?.trim() ?? "";
+    }
 
     get #isTablet(): boolean {
       return this.#tabletMedia.matches;

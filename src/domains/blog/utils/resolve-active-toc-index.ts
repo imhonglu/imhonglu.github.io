@@ -1,3 +1,10 @@
+/** 문서 높이와 스크롤 좌표의 반올림 차이를 허용합니다. */
+const BOTTOM_SCROLL_TOLERANCE_PX = 2;
+/** 화면 상단이나 고정 목차 아래에서 기준선까지의 거리입니다. */
+const DEFAULT_BASELINE_OFFSET_PX = 16;
+/** 앵커 이동 후 실제 위치와 예상 위치의 반올림 차이를 허용합니다. */
+export const ANCHOR_SCROLL_TOLERANCE_PX = 4;
+
 /** 문서 순서대로 측정한 제목 위치와 뷰포트의 스크롤 정보입니다. 단위는 CSS 픽셀입니다. */
 interface ResolveActiveTocIndexInput {
   headings: readonly { top: number; scrollMarginTop: number }[];
@@ -26,13 +33,14 @@ export function resolveActiveTocIndex({
   }
 
   const maxScrollY = scrollHeight - viewportHeight;
-  if (maxScrollY > 0 && scrollY > 0 && scrollY >= maxScrollY - 2) {
+  if (maxScrollY > 0 && scrollY > 0 && scrollY >= maxScrollY - BOTTOM_SCROLL_TOLERANCE_PX) {
     return headings.length - 1;
   }
 
-  // 앵커 이동 시 제목이 스크롤 여백에 맞춰지므로 픽셀 반올림 오차까지 허용합니다.
+  const baseline = summaryHeight + DEFAULT_BASELINE_OFFSET_PX;
   const index = headings.findLastIndex(
-    ({ top, scrollMarginTop }) => top <= Math.max(summaryHeight + 16, scrollMarginTop + 4),
+    ({ top, scrollMarginTop }) =>
+      top <= Math.max(baseline, scrollMarginTop + ANCHOR_SCROLL_TOLERANCE_PX),
   );
   return Math.max(0, index);
 }

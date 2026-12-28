@@ -216,7 +216,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 모서리 반경은 Tailwind CSS v4의 기본 곡률 스케일을 따릅니다. 별도의 `--radius-*` 토큰은 선언하지 않습니다. 아래 `rem` 값은 루트 글꼴 크기 `16px`을 기준으로 픽셀로 환산했습니다.
 
 - `rounded-sm` (`0.25rem`, `4px`)은 인라인 `code`, 키캡, 카드 칩, 기본 포커스 링, 세그먼트 버튼과 단계 표시기의 각 항목에 사용합니다.
-- `rounded-md` (`0.375rem`, `6px`)는 트럼프 카드, 툴팁 배지, 안내 배너, 규칙 탭, 참가자 행에 사용합니다. 인용구는 `rounded-e-md`로 끝 모서리에만 같은 반경을 적용합니다.
+- `rounded-md` (`0.375rem`, `6px`)는 트럼프 카드, 툴팁 배지, 안내 배너, 규칙 탭, 참가자 행, 홈·게임 허브 목록 행의 호버 영역에 사용합니다. 인용구는 `rounded-e-md`로 끝 모서리에만 같은 반경을 적용합니다.
 - `rounded-lg` (`0.5rem`, `8px`)는 버튼, 입력창, 코드 블록(`pre`), 본문 이미지, 모바일 목차 토글, 툴팁, 세그먼트 트랙과 단계 표시기 외곽에 사용합니다.
 - `rounded-2xl` (`1rem`, `16px`)은 게임 테이블 매트, 패널, 좌석, 모달 카드, P2P 카드, 히어로 이미지에 사용합니다.
 - `rounded-full` (`calc(infinity * 1px)`)은 한 줄로 표시하는 상태·용어·분류 배지, 원형 딜러·블라인드 마커, 액션 콜아웃에 사용합니다. 여러 항목을 감싸는 스위치, 트랙, 단계 표시기에는 사용하지 않습니다.
@@ -236,7 +236,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **목록 행의 구분선과 호버 효과**
   - 홈에서는 `divide-y divide-line`으로 행을 나누고 각 행 전체를 링크로 만듭니다. 호버 시 `hover:bg-panel`로 행의 배경색을 바꿉니다.
   - 블로그 목록에서는 각 행에 `border-t border-line`을 적용하고 호버 시 `hover:border-line-strong`으로 구분선을 강조합니다.
-  - 게임 허브에서는 각 행에 `border-t border-line`을 적용하고 홈과 같이 행 전체를 링크로 만듭니다. 행에 마우스를 올리면 `hover:decoration-current`로 밑줄을 글자색에 맞춰 선명하게 표시합니다.
+  - 게임 허브에서는 각 행에 `border-t border-line`을 적용하고 홈과 같이 행 전체를 링크로 만듭니다. 행에 마우스를 올리면 `hover:bg-panel`로 행의 배경을 강조하고 `group-hover:decoration-current`로 ‘열기’ 문구의 밑줄을 글자색에 맞춰 선명하게 표시합니다.
 - **마크다운 본문과 링크**:
   - 링크는 `text-decoration: underline`, `text-decoration-color: var(--control)`, `text-underline-offset: 0.22em`을 기본으로 하고 호버 시 `text-decoration-color: currentColor`로 선명해집니다.
   - 제목 구분선은 `h2` 하단에만 둡니다(`h3`/`h4` 중복 선 금지).
