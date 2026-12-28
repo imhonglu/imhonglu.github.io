@@ -19,9 +19,9 @@ describe("getHoldemLabels", () => {
   });
 
   it.each([
-    ["ko", "대기 로비", "매치 종료"],
-    ["en", "Waiting Lobby", "Match Ended"],
-  ])("localizes the lobby and ended match titles in %s", (locale, lobbyTitle, endedTitle) => {
+    ["ko", "대기 로비", "호스트 연결 종료"],
+    ["en", "Waiting Lobby", "Host Disconnected"],
+  ])("localizes lobby and host disconnect titles in %s", (locale, lobbyTitle, endedTitle) => {
     const { p2p } = getHoldemLabels(locale);
 
     expect(p2p.lobbyTitle).toBe(lobbyTitle);
@@ -34,7 +34,7 @@ describe("getHoldemLabels", () => {
     expect(p2p.close).toBe("닫기");
     expect(p2p.disbandConfirmMessage).toContain("호스트는 솔로 모드로 돌아갑니다");
     expect(p2p.disbandLeaveMessage).toBe(
-      "방을 나가면 다른 플레이어와의 연결이 끊기고 방 설정으로 돌아갑니다.",
+      "방을 닫으면 모든 플레이어의 연결이 끊기고 호스트는 방 설정으로 돌아갑니다.",
     );
     expect(p2p.disbandConfirmAction).toContain("방 닫");
     expect(p2p.disbandCancelAction).toBe("로비에 남기");

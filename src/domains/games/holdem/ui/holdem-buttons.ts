@@ -26,7 +26,7 @@ export const holdemButtons = {
   secondary: secondaryButton,
   preferenceToggle: `${textButton} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink aria-pressed:border-ink aria-pressed:enabled:hover:border-ink ${pressedColors}`,
   primary: `${standardButton} ${primaryColors}`,
-  iconClose: `${buttonBase} inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-ink-muted enabled:hover:bg-panel enabled:hover:text-ink`,
+  iconClose: `${buttonBase} inline-flex size-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-ink-muted enabled:hover:bg-panel enabled:hover:text-ink`,
   dangerSolid: `${standardButton} border-danger bg-danger text-canvas enabled:hover:bg-danger/90`,
   ghost: `${actionButton} border border-control bg-transparent font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink`,
   checkOrCall: `${actionButton} border border-control bg-elevated font-semibold text-ink ${neutralHover}`,

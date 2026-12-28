@@ -141,7 +141,7 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     needMorePlayers: "At least 2 players are needed to start.",
     waitingForHost: "Waiting for host to start the match...",
     waitingForNextHand: "Waiting for host to deal next hand...",
-    endedTitle: "Match Ended",
+    endedTitle: "Host Disconnected",
     waitingForRematch: "Waiting for host to start a rematch or return to lobby...",
     connecting: "Connecting to room...",
     searchingHost:

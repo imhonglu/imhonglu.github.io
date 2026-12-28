@@ -140,7 +140,7 @@ describe("HoldemBoard", () => {
       statusMessage: "Reconnecting",
     });
     const status = board.element.querySelector('[role="status"]');
-    expect(status?.classList).toContain("rounded-lg");
+    expect(status?.classList).toContain("rounded-md");
     expect(status?.classList).toContain("max-w-92");
     expect(status?.classList).toContain("[&.holdem-status--your-turn]:w-fit");
     expect(status?.textContent).toBe("Reconnecting");

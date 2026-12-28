@@ -155,7 +155,7 @@ export class HoldemBoard {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-9.5 w-full max-w-92 rounded-lg border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-9.5 w-full max-w-92 rounded-md border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
 
   /** 진행 단계와 팟 버튼은 차례가 바뀌어도 같은 요소를 유지합니다. */

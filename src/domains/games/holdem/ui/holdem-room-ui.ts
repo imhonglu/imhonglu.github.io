@@ -3,6 +3,7 @@ import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createRoomCard } from "./create-room-card.ts";
 import { createSegmentGroup } from "./create-segment-group.ts";
+import type { EndedRoomReason } from "./describe-room-screen.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import {
@@ -46,7 +47,6 @@ export interface HoldemRoomLiveBarState {
 }
 
 type RoomCardKind = "setup" | "room" | "ended";
-type EndedReason = "host-disconnected" | "rejected";
 
 /** 문서 본문에서 Escape를 처리할 방 오버레이를 활성화 순서대로 보관합니다. */
 const activeOverlays: HTMLElement[] = [];
@@ -131,7 +131,7 @@ export class HoldemRoomUi {
   readonly #leave: HTMLButtonElement;
   readonly #return: HTMLButtonElement;
   readonly #ended;
-  #endedReason: EndedReason = "host-disconnected";
+  #endedReason: EndedRoomReason = "host-disconnected";
   readonly #endedActions = createElement("div", "flex flex-wrap gap-2 *:flex-auto");
   readonly #backToSetup: HTMLButtonElement;
   readonly #backToSolo: HTMLButtonElement;
@@ -171,7 +171,7 @@ export class HoldemRoomUi {
       signal,
       onSelect: (value) => {
         if (value === "solo" && this.#activeCard === "room") {
-          this.#lobby.requestClose();
+          this.#lobby.requestClose("solo", this.#modes.buttons.get("solo"));
           return;
         }
 
@@ -236,7 +236,7 @@ export class HoldemRoomUi {
     this.#return = this.#button("return-lobby", callbacks.onReturnToLobby);
     this.#leave = this.#button("leave-room", () => {
       if (this.#activeCard === "room") {
-        this.#lobby.requestClose("setup");
+        this.#lobby.requestClose("setup", this.#leave);
         return;
       }
 
@@ -447,7 +447,7 @@ export class HoldemRoomUi {
   }
 
   /** 참가 거절 또는 호스트 연결 종료를 알리고 복귀 방법을 안내합니다. */
-  showEnded(status: string, alert = "", reason: EndedReason = "host-disconnected"): void {
+  showEnded(status: string, alert = "", reason: EndedRoomReason = "host-disconnected"): void {
     this.clearSessionUi();
     this.#endedReason = reason;
     this.#renderEndedTitle();
@@ -569,6 +569,11 @@ export class HoldemRoomUi {
     this.#renderBadge();
   }
 
+  /**
+   * 참가 거절(`rejected`)은 방이 계속 열려 있을 수 있어 중립 제목인 `labels.title`을 쓰고
+   * 본문에 거절 사유를 표시합니다. 호스트 연결이 끊긴 경우(`host-disconnected`)에만
+   * `labels.endedTitle`로 연결 종료를 알립니다.
+   */
   #renderEndedTitle() {
     this.#ended.title.textContent =
       this.#endedReason === "rejected" ? this.#labels.title : this.#labels.endedTitle;

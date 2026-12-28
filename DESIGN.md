@@ -244,7 +244,7 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **버튼 위계 (앱·폼 공통)**:
   - **Primary** (`베팅/레이즈`, `다음 핸드`, `방 만들기`, 활성 세그먼트)에 `bg-ink text-canvas`를 적용합니다.
   - **Secondary** (`체크/콜`, `새 매치`, 일반 버튼)에 `border border-control bg-elevated`를 적용합니다.
-  - 솔로 플레이에서 탈락한 뒤 새 매치를 시작할 수 있으면 `다시 플레이하기`를 **Primary**로, `다음 핸드`를 **Secondary**로 표시합니다.
+  - 솔로 플레이에서 탈락한 뒤 새 매치를 시작할 수 있으면 `다시 하기`를 **Primary**로, `다음 핸드`를 **Secondary**로 표시합니다.
   - **Ghost** (`폴드`, 보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
   - 다이얼로그 닫기에만 **무테 고스트 아이콘 버튼**(`rounded-lg border-transparent bg-transparent text-ink-muted hover:bg-panel hover:text-ink`)을 씁니다. `44×44px` 터치 영역 중앙에 `20px` 크기의 `×` SVG를 놓고 `aria-label`에 `닫기`처럼 문자 `X`가 아닌 행동을 적습니다.
   - **High-Emphasis Special** (`올인`)에는 단일 `2px` 크림슨 테두리와 강조 배경, 굵은 글자(`border-2 border-danger bg-danger-surface text-danger`)를 적용합니다. 이중 inset 그림자는 쓰지 않습니다. 호버 시 `bg-danger text-canvas`로 바꿉니다.

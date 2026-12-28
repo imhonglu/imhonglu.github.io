@@ -123,7 +123,9 @@ export function renderActions(
     update();
 
     const sizing = createElement("div", `holdem-sizing ${holdemSurfaces.compactRow}`);
+
     // 앱 루트의 하위 요소 기본값인 min-w-0보다 슬라이더의 최소 조작 폭을 우선합니다.
+    // https://tailwindcss.com/docs/styling-with-utility-classes#using-the-important-modifier
     const track = createElement("div", "min-w-[8rem]! flex-1");
     track.append(slider);
     sizing.append(track);
@@ -140,6 +142,7 @@ export function renderActions(
     ];
 
     const presetRow = createElement("div", holdemSurfaces.compactRow);
+
     for (const [key, label, amount] of presets) {
       presetRow.append(
         button(

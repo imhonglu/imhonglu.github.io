@@ -49,6 +49,8 @@ describe("createDialogHeader", () => {
     const icon = closeButton.querySelector("svg");
 
     expect(closeButton.classList).toContain("size-11");
+    expect(closeButton.classList).toContain("min-h-[44px]");
+    expect(closeButton.classList).toContain("min-w-[44px]");
     expect(closeButton.classList).toContain("shrink-0");
     expect(closeButton.textContent).toBe("");
     expect(closeButton.getAttribute("aria-label")).toBe(labels.closeLabel);

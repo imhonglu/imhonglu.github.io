@@ -136,7 +136,7 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
     needMorePlayers: "시작하려면 최소 2명이 필요합니다.",
     waitingForHost: "호스트가 매치를 시작할 때까지 기다리는 중...",
     waitingForNextHand: "호스트가 다음 핸드를 시작할 때까지 기다리는 중...",
-    endedTitle: "매치 종료",
+    endedTitle: "호스트 연결 종료",
     waitingForRematch: "호스트가 재경기 또는 로비 복귀를 준비 중입니다...",
     connecting: "방에 연결하는 중...",
     searchingHost:
@@ -145,7 +145,8 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
     close: "닫기",
     disbandConfirmMessage:
       "방을 닫으면 다른 플레이어와의 연결이 끊기고 호스트는 솔로 모드로 돌아갑니다.",
-    disbandLeaveMessage: "방을 나가면 다른 플레이어와의 연결이 끊기고 방 설정으로 돌아갑니다.",
+    disbandLeaveMessage:
+      "방을 닫으면 모든 플레이어의 연결이 끊기고 호스트는 방 설정으로 돌아갑니다.",
     disbandConfirmAction: "방 닫고 나가기",
     disbandCancelAction: "로비에 남기",
     returnToLobby: "로비로",

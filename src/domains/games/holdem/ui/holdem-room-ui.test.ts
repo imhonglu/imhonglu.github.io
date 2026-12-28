@@ -320,6 +320,11 @@ describe("HoldemRoomUi", () => {
     expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
     expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(false);
     expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+    button("p2p-disband-cancel").click();
+    expect(document.activeElement).toBe(button("mode-solo"));
+    expect(callbacks.onSwitchMode).not.toHaveBeenCalled();
+
+    button("mode-solo").click();
     button("p2p-disband-confirm-action").click();
     expect(callbacks.onSwitchMode).toHaveBeenCalledExactlyOnceWith("solo");
   });
@@ -338,7 +343,7 @@ describe("HoldemRoomUi", () => {
       expect(document.activeElement).toBe(cancel);
       cancel.click();
       expect(banner?.hasAttribute("hidden")).toBe(true);
-      expect(document.activeElement).toBe(button("p2p-close"));
+      expect(document.activeElement).toBe(button(id));
       expect(callbacks.onLeaveRoom).not.toHaveBeenCalled();
 
       button(id).click();
@@ -396,6 +401,50 @@ describe("HoldemRoomUi", () => {
     },
   );
 
+  it("해산 목적지를 새 버튼으로 바꾸고 취소하면 마지막 버튼으로 돌아간다", () => {
+    const { ui, button } = mountRoom();
+    ui.showRoom(lobby);
+    button("p2p-close").click();
+    button("lobby-leave").click();
+    button("p2p-disband-cancel").click();
+    expect(document.activeElement).toBe(button("lobby-leave"));
+  });
+
+  it("해산을 요청한 도구 모음이 사라지면 취소 시 로비 닫기로 돌아간다", () => {
+    const { ui, button } = mountRoom();
+    ui.showRoom(lobby);
+    button("leave-room").click();
+    ui.clearSessionUi();
+    button("p2p-disband-cancel").click();
+
+    expect(document.activeElement).toBe(button("p2p-close"));
+  });
+
+  it("Escape로 해산을 요청한 버튼이 숨겨지면 취소 시 로비 닫기로 돌아간다", () => {
+    const { ui, button } = mountRoom();
+    ui.showRoom(lobby);
+    button("lobby-leave").focus();
+    pressEscape();
+    expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+
+    button("lobby-leave").hidden = true;
+    button("p2p-disband-cancel").click();
+
+    expect(document.activeElement).toBe(button("p2p-close"));
+  });
+
+  it("해산 확인창 밖으로 포커스를 옮긴 뒤 Escape로 취소해도 포커스를 유지한다", () => {
+    const { ui, button, find } = mountRoom();
+    ui.showRoom(lobby);
+    button("lobby-leave").click();
+    button("lobby-copy").focus();
+
+    pressEscape();
+
+    expect(find("p2p-disband-confirm")?.hasAttribute("hidden")).toBe(true);
+    expect(document.activeElement).toBe(button("lobby-copy"));
+  });
+
   it("방 나가기를 Escape로 취소한 뒤 다시 Escape를 누르면 솔로 복귀를 확인한다", () => {
     const { ui, callbacks, button, find } = mountRoom();
     ui.showRoom(lobby);
@@ -404,7 +453,7 @@ describe("HoldemRoomUi", () => {
     expect(banner?.querySelector("p")?.textContent).toBe(labels.disbandLeaveMessage);
     pressEscape();
     expect(banner?.hasAttribute("hidden")).toBe(true);
-    expect(document.activeElement).toBe(button("p2p-close"));
+    expect(document.activeElement).toBe(button("lobby-leave"));
 
     pressEscape();
     expect(banner?.hasAttribute("hidden")).toBe(false);

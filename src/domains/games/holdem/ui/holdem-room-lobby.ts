@@ -62,6 +62,7 @@ export class HoldemRoomLobby {
   readonly #isRulesOpen: () => boolean;
   #isHost = false;
   #disbandDestination: CloseDestination | null = null;
+  #disbandReturnFocus: HTMLElement | null = null;
   readonly #disbandBanner = createElement(
     "div",
     "holdem-p2p-disband-confirm grid gap-3 rounded-md border-s-3 border-danger bg-danger-surface p-3 text-sm",
@@ -116,7 +117,7 @@ export class HoldemRoomLobby {
     const card = createRoomCard({
       testId: "p2p-room",
       closeLabel: "",
-      onClose: () => this.requestClose(),
+      onClose: () => this.requestClose("solo", this.#closeButton),
       signal,
     });
     this.element = card.element;
@@ -133,6 +134,7 @@ export class HoldemRoomLobby {
       className: `holdem-p2p-disband-confirm-action ${holdemButtons.dangerSolid}`,
       onClick: () => {
         const destination = this.#disbandDestination;
+
         if (destination === null) {
           return;
         }
@@ -187,7 +189,7 @@ export class HoldemRoomLobby {
       ...common,
       className: `holdem-lobby-leave w-full ${holdemButtons.secondary}`,
       testId: "lobby-leave",
-      onClick: () => this.requestClose("setup"),
+      onClick: () => this.requestClose("setup", this.#leave),
     });
 
     const codeSection = createElement("div", "grid gap-1");
@@ -217,36 +219,63 @@ export class HoldemRoomLobby {
     return this.#disbandDestination !== null;
   }
 
-  /** 솔로나 방 설정으로 돌아갈 때 호스트에게만 방 해산 여부를 확인합니다. */
-  requestClose(destination: CloseDestination = "solo"): void {
+  /** 호스트에게만 방 해산 여부를 확인하고 취소 시 돌아갈 버튼이나 Escape를 누른 위치를 기억합니다. */
+  requestClose(destination: CloseDestination = "solo", trigger?: HTMLElement | null): void {
     if (!this.#isHost) {
       this.#closeActions[destination]();
+
       return;
+    }
+
+    const source = trigger === undefined ? document.activeElement : trigger;
+
+    if (
+      source instanceof HTMLElement &&
+      source !== document.body &&
+      source !== document.documentElement &&
+      !this.#disbandBanner.contains(source)
+    ) {
+      this.#disbandReturnFocus = source;
     }
 
     this.#disbandDestination = destination;
     this.#renderDisbandMessage();
     this.#disbandBanner.hidden = false;
+
     if (!this.#isRulesOpen()) {
       this.#disbandCancel.focus();
     }
   }
 
-  /** 방 해산을 취소하고 로비 닫기 버튼으로 포커스를 되돌립니다. */
+  /** 확인창 안에 있던 포커스만 해산을 요청한 요소나 로비 닫기 버튼으로 되돌립니다. */
   dismissDisbandConfirm(options?: { readonly canRestoreFocus?: boolean }): void {
     if (!this.isDisbandConfirmOpen()) {
       return;
     }
 
+    const trigger = this.#disbandReturnFocus;
+    const isFocusInsideBanner = this.#disbandBanner.contains(document.activeElement);
     this.resetDisbandConfirm();
-    if (options?.canRestoreFocus !== false && !this.#isRulesOpen()) {
-      this.#closeButton.focus();
+
+    if (!isFocusInsideBanner || options?.canRestoreFocus === false || this.#isRulesOpen()) {
+      return;
     }
+
+    if (trigger?.isConnected && !trigger.closest("[hidden]") && !trigger.matches(":disabled")) {
+      trigger.focus();
+
+      if (document.activeElement === trigger) {
+        return;
+      }
+    }
+
+    this.#closeButton.focus();
   }
 
   /** 화면이나 권한이 바뀔 때 포커스를 옮기지 않고 해산 확인창을 닫습니다. */
   resetDisbandConfirm(): void {
     this.#disbandDestination = null;
+    this.#disbandReturnFocus = null;
     this.#disbandBanner.hidden = true;
   }
 
@@ -312,10 +341,6 @@ export class HoldemRoomLobby {
   render(state: HoldemRoomLobbyState, labels: HoldemP2pLabels): void {
     const { roomCode, seats, selfPeerId, isHost } = state;
     this.#isHost = isHost;
-    if (!isHost && this.isDisbandConfirmOpen()) {
-      const isFocusInsideBanner = this.#disbandBanner.contains(document.activeElement);
-      this.dismissDisbandConfirm({ canRestoreFocus: isFocusInsideBanner });
-    }
 
     this.#seatTags.clear();
 
@@ -356,6 +381,10 @@ export class HoldemRoomLobby {
     this.#add.disabled = !state.canAddBot;
     this.#remove.disabled = !state.canRemoveBot;
     this.#start.disabled = !state.canStartMatch;
+
+    if (!isHost) {
+      this.dismissDisbandConfirm();
+    }
   }
 
   /** 언어나 복귀 화면이 바뀌면 진행 중인 해산 요청에 맞춰 안내합니다. */

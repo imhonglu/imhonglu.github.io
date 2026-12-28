@@ -179,6 +179,70 @@ describe("HoldemRoomLobby", () => {
     expect(onCloseToSolo).not.toHaveBeenCalled();
   });
 
+  it.each(["lobby-leave", "p2p-close"])(
+    "%s로 해산 확인창을 열고 취소하면 같은 버튼으로 포커스를 돌린다",
+    (id) => {
+      const { lobby, button } = createLobby();
+      lobby.render({ ...state, isHost: true }, labels);
+      const trigger = button(id);
+      button("lobby-copy").focus();
+      trigger.click();
+      const cancel = button("p2p-disband-cancel");
+      expect(document.activeElement).toBe(cancel);
+
+      cancel.click();
+
+      expect(document.activeElement).toBe(trigger);
+    },
+  );
+
+  it("확인창 안에서 목적지를 바꿔도 처음 포커스가 있던 외부 버튼으로 돌아간다", () => {
+    const { lobby, button } = createLobby();
+    lobby.render({ ...state, isHost: true }, labels);
+    const copy = button("lobby-copy");
+    copy.focus();
+    lobby.requestClose();
+    expect(document.activeElement).toBe(button("p2p-disband-cancel"));
+
+    lobby.requestClose("setup");
+    lobby.dismissDisbandConfirm();
+
+    expect(document.activeElement).toBe(copy);
+  });
+
+  it("해산 확인을 초기화한 뒤에는 이전 요청의 버튼으로 포커스를 옮기지 않는다", () => {
+    const { lobby, button } = createLobby();
+    lobby.render({ ...state, isHost: true }, labels);
+    button("lobby-leave").click();
+    lobby.resetDisbandConfirm();
+
+    lobby.requestClose("solo", null);
+    button("p2p-disband-cancel").click();
+
+    expect(document.activeElement).toBe(lobby.closeButton);
+  });
+
+  it.each(["hidden", "disabled", "removed"])(
+    "해산을 요청한 버튼이 %s 상태면 취소 시 닫기 버튼으로 포커스를 돌린다",
+    (condition) => {
+      const { lobby, button } = createLobby();
+      lobby.render({ ...state, isHost: true }, labels);
+      const leave = button("lobby-leave");
+      leave.click();
+
+      if (condition === "removed") {
+        leave.remove();
+      } else if (condition === "hidden") {
+        leave.hidden = true;
+      } else {
+        leave.disabled = true;
+      }
+
+      button("p2p-disband-cancel").click();
+      expect(document.activeElement).toBe(lobby.closeButton);
+    },
+  );
+
   it("두 로비가 각각 고유한 제목과 해산 메시지를 참조한다", () => {
     const ids = new Set<string>();
     for (const { lobby } of [createLobby(), createLobby()]) {
