@@ -25,6 +25,8 @@ export const holdemButtons = {
   base: textButton,
   secondary: secondaryButton,
   preferenceToggle: `${textButton} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink aria-pressed:border-ink aria-pressed:enabled:hover:border-ink ${pressedColors}`,
+  /** 툴바 우측의 유틸리티 아이콘·컴팩트 버튼에 쓰며 펼침·눌림 상태를 구분하는 스타일입니다. */
+  toolbarUtility: `${buttonBase} inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border border-control bg-elevated px-2.5 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink aria-expanded:border-ink aria-expanded:bg-panel aria-expanded:text-ink aria-pressed:border-ink aria-pressed:enabled:hover:border-ink ${pressedColors}`,
   primary: `${standardButton} ${primaryColors}`,
   iconClose: `${buttonBase} inline-flex size-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-ink-muted enabled:hover:bg-panel enabled:hover:text-ink`,
   dangerSolid: `${standardButton} border-danger bg-danger text-canvas enabled:hover:bg-danger/90`,

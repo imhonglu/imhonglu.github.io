@@ -137,6 +137,36 @@ describe("getHoldemLabels", () => {
     });
   });
 
+  it.each(["ko", "en"])("localizes settings and mobile rail labels in %s", (locale) => {
+    const { settings, settingsMenu, displaySettings, mobileRailLabel, logShort } =
+      getHoldemLabels(locale);
+    const isKorean = locale === "ko";
+    const labels = { settings, settingsMenu, displaySettings, mobileRailLabel, logShort };
+
+    for (const label of Object.values(labels)) {
+      expect(label).toMatch(/\S/u);
+      expect(/[가-힣]/u.test(label)).toBe(isKorean);
+    }
+
+    expect(labels).toEqual(
+      isKorean
+        ? {
+            settings: "설정",
+            settingsMenu: "테이블 설정",
+            displaySettings: "화면 표시",
+            mobileRailLabel: "보조 정보",
+            logShort: "기록",
+          }
+        : {
+            settings: "Settings",
+            settingsMenu: "Table settings",
+            displaySettings: "Display",
+            mobileRailLabel: "Table tools",
+            logShort: "Log",
+          },
+    );
+  });
+
   it.each([
     ["en", "47 unseen"],
     ["ko", "미공개 47장"],
