@@ -229,18 +229,50 @@ describe("HoldemBoard", () => {
     );
   });
 
-  it("모바일에서 일반 차례 안내는 스크린 리더에만 제공하고 경고와 정산 결과는 표시한다", () => {
+  it("내 차례에만 테이블 테두리와 안쪽 링, 타원형 펠트를 강조한다", () => {
+    const board = new HoldemBoard();
+    const { classList } = board.element;
+    expect(classList).toContain("holdem-table");
+
+    for (const name of [
+      "[&.holdem-table--your-turn]:border-caution",
+      "[&.holdem-table--your-turn]:inset-ring-2",
+      "[&.holdem-table--your-turn]:inset-ring-caution/25",
+      "md:[&.holdem-table--your-turn]:before:border-caution/50",
+      "motion-reduce:transition-none",
+      "md:motion-reduce:before:transition-none",
+    ]) {
+      expect(classList).toContain(name);
+    }
+
+    for (const view of [beforeShowdown, showdown, projectTableView(match, null)]) {
+      board.render(opening, null, null, labels);
+      expect(classList).toContain("holdem-table--your-turn");
+      board.render(view, opening, null, labels);
+      expect(classList).not.toContain("holdem-table--your-turn");
+    }
+  });
+
+  it("모든 화면에서 차례 안내는 스크린 리더에만 제공하고 경고와 정산 결과는 표시한다", () => {
     const board = new HoldemBoard();
     board.setLocale(labels);
     board.render(opening, null, null, labels);
-    const status = board.element.querySelector('[role="status"]');
+    const slot = board.element.querySelector(
+      ".holdem-center > .holdem-board + .holdem-status-slot",
+    );
+    expect.assert(slot);
+    expect(slot.classList).toContain("min-h-8.5");
+    expect(slot.classList).toContain("max-sm:min-h-0");
+    const status = slot.querySelector('.holdem-status[role="status"]');
     expect.assert(status);
-    expect(status.classList).toContain("max-sm:[&.holdem-status--routine]:sr-only");
-    expect(status.classList).not.toContain("max-sm:[&.holdem-status--routine]:hidden");
+    expect(status.classList).toContain("[&.holdem-status--routine]:sr-only");
+    expect(status.classList).toContain("[&.holdem-status--routine]:min-h-0");
+    expect(status.classList).not.toContain("[&.holdem-status--routine]:hidden");
     expect(status.textContent).toBe(labels.yourTurn);
     expect(status.classList).toContain("holdem-status--routine");
 
     board.render(opening, opening, null, labels, { statusMessage: "Reconnecting" });
+    expect(board.element.classList).toContain("holdem-table--your-turn");
     expect(status.textContent).toBe("Reconnecting");
     expect(status.classList).not.toContain("holdem-status--routine");
 
@@ -248,10 +280,10 @@ describe("HoldemBoard", () => {
     board.render(opponentTurn, opening, null, labels);
     expect(status.textContent).toBe("To act - Bob");
     expect(status.classList).toContain("holdem-status--routine");
-    expect(status.classList).not.toContain("holdem-status--your-turn");
 
     const settled = projectTableView(applyAction(match, { type: "fold" }), "a");
     board.render(settled, opening, null, labels);
+    expect(status.textContent).toBe("Winner - Bob");
     expect(status.classList).toContain("holdem-status--settled");
     expect(status.classList).not.toContain("holdem-status--routine");
   });
@@ -531,9 +563,8 @@ describe("HoldemBoard", () => {
     const status = board.element.querySelector('[role="status"]');
     expect(status?.classList).toContain("rounded-md");
     expect(status?.classList).toContain("max-w-92");
-    expect(status?.classList).toContain("[&.holdem-status--your-turn]:w-fit");
     expect(status?.textContent).toBe("Reconnecting");
-    expect(status?.classList).not.toContain("holdem-status--your-turn");
+    expect(status?.classList).not.toContain("holdem-status--routine");
     const pot = board.element.querySelector('button[data-testid="holdem-pot"]');
     expect(pot?.getAttribute("data-term")).toBe("table:pot");
     expect(pot?.classList).toContain("holdem-pot--pulse");
@@ -571,6 +602,6 @@ describe("HoldemBoard", () => {
     expect(pots?.classList).toContain("max-sm:h-auto");
     expect(pots?.classList).toContain("max-sm:empty:hidden");
     expect(status?.textContent).toBe(labels.yourTurn);
-    expect(status?.classList).toContain("holdem-status--your-turn");
+    expect(status?.classList).toContain("holdem-status--routine");
   });
 });

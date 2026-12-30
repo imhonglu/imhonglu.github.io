@@ -270,13 +270,39 @@ describe("getHoldemLabels", () => {
   });
 
   it.each([
-    ["en", "other than your 2 hole cards and the shared board cards", "draw odds"],
-    ["ko", "내 손패 2장과 공유 보드를 제외한", "드로우 확률"],
-  ])("explains which cards count as unseen in %s", (locale, excluded, odds) => {
+    [
+      "en",
+      "Cards other than your 2 hole cards and the shared board cards, used to calculate draw odds.",
+    ],
+    [
+      "ko",
+      "내 카드 2장과 공용 카드를 제외한 나머지 카드 장수로, 드로우 확률 계산의 기준이 됩니다.",
+    ],
+  ])("explains which cards count as unseen in %s", (locale, expectedSummary) => {
     const { summary } = getHoldemLabels(locale).terms["table:unseen"];
 
-    expect(summary).toContain(excluded);
-    expect(summary).toContain(odds);
+    expect(summary).toBe(expectedSummary);
+  });
+
+  it.each([
+    [
+      "en",
+      "Remaining by suit",
+      "Cards left in each suit outside your 2 hole cards and the shared board. Useful for gauging flush draws.",
+    ],
+    [
+      "ko",
+      "무늬별 남은 카드",
+      "내 카드 2장과 공용 카드를 제외한 나머지 카드의 무늬별 장수입니다. 플러시 가능성을 가늠할 때 참고합니다.",
+    ],
+  ])("explains remaining cards by suit in %s", (locale, label, expectedSummary) => {
+    const { hint, terms } = getHoldemLabels(locale);
+    const { title, badge, summary } = terms["table:remaining-suits"];
+
+    expect(hint.remainingSuitsLabel).toBe(label);
+    expect(title).toBe(hint.remainingSuitsLabel);
+    expect(badge).toBe(terms["table:unseen"].badge);
+    expect(summary).toBe(expectedSummary);
   });
 
   it.each([

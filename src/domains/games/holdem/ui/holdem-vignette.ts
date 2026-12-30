@@ -33,8 +33,8 @@ const vignetteBase = `holdem-vignette pointer-events-none fixed inset-0 z-10 tra
 /** 화면 외곽에 표시하는 상태별 색과 정지 상태의 불투명도, 한 번만 재생하는 연출입니다. */
 const vignetteStyles = {
   turn: {
-    tint: "var(--caution) 18%",
-    opacity: "opacity-55",
+    tint: "var(--caution) 14%",
+    opacity: "opacity-35",
     animationName: "holdem-vignette-turn",
     animation: "motion-safe:animate-[holdem-vignette-turn_550ms_var(--ease-out)_both]",
   },

@@ -18,4 +18,5 @@ export type HoldemTermKey =
   | "table:small-blind"
   | "table:big-blind"
   | "table:outs"
-  | "table:unseen";
+  | "table:unseen"
+  | "table:remaining-suits";

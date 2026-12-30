@@ -219,7 +219,7 @@ describe("renderSeat", () => {
       expect(stack.classList).toContain("holdem-stack");
       expect(action.matches(".holdem-seat-action.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(meta.matches(".holdem-seat-meta.flex-nowrap.whitespace-nowrap")).toBe(true);
-      expect(meta.classList).toContain("min-h-5");
+      expect(meta.classList).toContain("min-h-6");
 
       for (const [row, height, mobileHeight] of [
         [heading, "h-5.5", "h-5"],

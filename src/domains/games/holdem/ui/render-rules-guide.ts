@@ -33,6 +33,7 @@ const glossaryGroups = [
       "table:big-blind",
       "table:outs",
       "table:unseen",
+      "table:remaining-suits",
     ],
   ],
 ] as const;

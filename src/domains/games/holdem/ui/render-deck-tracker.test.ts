@@ -69,6 +69,9 @@ describe("renderDeckTracker", () => {
     ).toEqual(["Deck Tracker", ""]);
     expect(tracker.querySelector("span.holdem-tracker-unseen")).not.toBeNull();
     expect(
+      texts(tracker, ".holdem-tracker-suits-header > span.holdem-tracker-suits-label"),
+    ).toEqual(["Remaining by suit"]);
+    expect(
       tracker.querySelector("button, [data-term], [data-focus-key], [aria-expanded]"),
     ).toBeNull();
     expect(texts(tracker, ".holdem-tracker-empty, .holdem-tracker-placeholder")).toEqual([
@@ -76,11 +79,29 @@ describe("renderDeckTracker", () => {
       "No active hand.",
     ]);
     const draws = tracker.querySelector(".holdem-tracker-draws.overflow-y-auto");
-    expect(draws?.classList).toContain("lg:h-40");
+    expect(draws?.classList).toContain("lg:h-46");
+    expect(draws?.classList).toContain("pb-1");
     expect(draws?.classList).toContain("max-lg:h-auto");
     expect(draws?.classList).toContain("max-lg:max-h-56");
     expect(draws?.classList).not.toContain("h-44");
-    expect(texts(tracker, ".holdem-tracker-suits > span")).toEqual(["♠ -", "♥ -", "♦ -", "♣ -"]);
+    expect(
+      texts(
+        tracker,
+        ".holdem-tracker-deck > .holdem-tracker-suits-header + .holdem-tracker-suits > span",
+      ),
+    ).toEqual(["♠ -", "♥ -", "♦ -", "♣ -"]);
+  });
+
+  it.each([
+    ["en", "Remaining by suit"],
+    ["ko", "무늬별 남은 카드"],
+  ])("핸드 중에는 무늬별 남은 카드 제목을 용어 버튼으로 표시한다 (%s)", (locale, label) => {
+    const tracker = renderDeckTracker(analyzeHandHint(hole, flop), getHoldemLabels(locale));
+
+    expect(terms(tracker, ".holdem-tracker-suits-label")).toEqual([
+      ["table:remaining-suits", "tracker:remaining-suits"],
+    ]);
+    expect(texts(tracker, ".holdem-tracker-suits-label")).toEqual([label]);
   });
 
   it("shows ordered flop draws, distinct totals, two-color outs and all unseen cards", () => {
@@ -249,7 +270,7 @@ describe("renderDeckTracker", () => {
     expect(terms(tracker, ".holdem-tracker-hand")).toEqual([["shape:pocket-pair", "tracker:hand"]]);
   });
 
-  it("시작 패의 유형과 족보, 드로우가 없으면 미공개 카드 수만 버튼으로 표시한다", () => {
+  it("시작 패의 유형과 족보, 드로우가 없으면 미공개 카드 수와 무늬별 남은 카드만 버튼으로 표시한다", () => {
     const hint = analyzeHandHint(hole, []);
 
     expect.assert(hint);
@@ -262,6 +283,7 @@ describe("renderDeckTracker", () => {
     expect(texts(tracker, "span.holdem-tracker-hand, span.holdem-tracker-total")).toEqual(["", ""]);
     expect(terms(tracker, "button, [data-term], [data-focus-key], [aria-expanded]")).toEqual([
       ["table:unseen", "tracker:unseen"],
+      ["table:remaining-suits", "tracker:remaining-suits"],
     ]);
   });
 
@@ -291,6 +313,7 @@ describe("renderDeckTracker", () => {
     expect(terms(tracker, "button, [data-term], [data-focus-key], [aria-expanded]")).toEqual([
       ["table:unseen", "tracker:unseen"],
       ["category:royal-flush", "tracker:hand"],
+      ["table:remaining-suits", "tracker:remaining-suits"],
     ]);
     expect(tracker.querySelector("ol")).toBeNull();
   });

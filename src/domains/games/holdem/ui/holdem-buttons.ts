@@ -8,6 +8,7 @@ const textButton = `${buttonBase} py-2 wrap-anywhere`;
 const standardButton = `${textButton} min-h-[44px] min-w-0 rounded-lg border px-3 font-semibold`;
 const actionButton = `${textButton} min-h-[48px] min-w-11 rounded-lg px-3 max-sm:px-2 max-sm:text-xs`;
 const neutralHover = "enabled:hover:border-ink enabled:hover:bg-panel";
+const toolbarIcon = `${buttonBase} inline-flex size-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border p-0 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink`;
 const secondaryButton = `${standardButton} border-control bg-elevated text-ink ${neutralHover}`;
 const primaryColors = "border-ink bg-ink text-canvas enabled:hover:bg-ink/90";
 const pressedColors =
@@ -25,8 +26,10 @@ export const holdemButtons = {
   base: textButton,
   secondary: secondaryButton,
   preferenceToggle: `${textButton} inline-flex min-h-[44px] min-w-0 items-center justify-center gap-2 rounded-lg border border-control bg-elevated px-2 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink aria-pressed:border-ink aria-pressed:enabled:hover:border-ink ${pressedColors}`,
-  /** 툴바 우측의 44×44px 아이콘 전용 버튼에 쓰며 펼침·눌림 상태를 구분하는 스타일입니다. */
-  toolbarUtility: `${buttonBase} inline-flex size-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-control bg-elevated p-0 font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink aria-expanded:border-ink aria-expanded:bg-panel aria-expanded:text-ink aria-pressed:border-ink aria-pressed:enabled:hover:border-ink ${pressedColors}`,
+  /** 설정과 규칙 버튼의 펼침 상태를 표시합니다. */
+  toolbarUtility: `${toolbarIcon} border-control bg-elevated aria-expanded:border-ink aria-expanded:bg-panel aria-expanded:text-ink`,
+  /** 음소거하면 버튼 배경과 아이콘의 대비를 낮춥니다. */
+  soundToggle: `${toolbarIcon} border-line bg-panel aria-pressed:border-control aria-pressed:bg-elevated aria-pressed:text-ink aria-pressed:enabled:hover:border-ink aria-pressed:enabled:hover:bg-panel`,
   primary: `${standardButton} ${primaryColors}`,
   iconClose: `${buttonBase} inline-flex size-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-ink-muted enabled:hover:bg-panel enabled:hover:text-ink`,
   dangerSolid: `${standardButton} border-danger bg-danger text-canvas enabled:hover:bg-danger/90`,

@@ -35,12 +35,12 @@ export function renderActionHistory(
     const isViewer = view.viewerSeatId != null && entry.actorId === view.viewerSeatId;
     const line = createElement(
       "li",
-      "holdem-entry grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-1.5 px-1.5 py-1 whitespace-nowrap",
+      "holdem-entry grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-1.5 ps-2.5 pe-1.5 py-1 whitespace-nowrap",
     );
 
     if (isLatest) {
       line.className +=
-        " holdem-entry--latest rounded-sm border-s-2 border-caution bg-panel/80 ps-1.5 motion-safe:animate-[holdem-entry-in_var(--duration-normal)_var(--ease-out)]";
+        " holdem-entry--latest relative bg-panel/80 before:pointer-events-none before:absolute before:inset-y-1 before:start-0.5 before:w-0.5 before:rounded-full before:bg-caution motion-safe:animate-[holdem-entry-in_var(--duration-normal)_var(--ease-out)]";
     }
 
     if (isViewer) {

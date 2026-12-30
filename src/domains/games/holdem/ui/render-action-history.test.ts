@@ -87,8 +87,17 @@ describe("renderActionHistory", () => {
     expect(list.querySelectorAll(".holdem-entry--latest")).toHaveLength(1);
     expect(list.firstElementChild?.classList.contains("holdem-entry--latest")).toBe(true);
     expect(list.firstElementChild?.className).toContain("motion-safe:animate-[holdem-entry-in");
-    expect(list.firstElementChild?.classList).toContain("border-caution");
-    expect(list.firstElementChild?.classList).toContain("bg-panel/80");
+    const latest = list.firstElementChild?.classList;
+    expect(latest).toContain("before:bg-caution");
+    expect(latest).toContain("before:rounded-full");
+    expect(latest).toContain("bg-panel/80");
+    expect(latest).not.toContain("border-caution");
+    expect(latest).not.toContain("border-s-2");
+    expect(latest).not.toContain("rounded-sm");
+    for (const row of list.children) {
+      expect(row.classList).toContain("ps-2.5");
+      expect(row.classList).toContain("pe-1.5");
+    }
     const [latestStreet, previousStreet] = list.querySelectorAll(".holdem-log-street");
     expect(latestStreet?.classList).toContain("bg-elevated");
     expect(latestStreet?.classList).toContain("border-line/80");

@@ -205,7 +205,13 @@ export function buildHoldemTerms(copy: HoldemLabelCopy): HoldemLabels {
       isKorean ? "미공개 카드" : "Unseen cards",
       tracker,
       "Cards other than your 2 hole cards and the shared board cards, used to calculate draw odds.",
-      "내 손패 2장과 공유 보드를 제외한 나머지 카드 장수로, 드로우 확률 계산의 기준이 됩니다.",
+      "내 카드 2장과 공용 카드를 제외한 나머지 카드 장수로, 드로우 확률 계산의 기준이 됩니다.",
+    ),
+    "table:remaining-suits": term(
+      hint.remainingSuitsLabel,
+      tracker,
+      "Cards left in each suit outside your 2 hole cards and the shared board. Useful for gauging flush draws.",
+      "내 카드 2장과 공용 카드를 제외한 나머지 카드의 무늬별 장수입니다. 플러시 가능성을 가늠할 때 참고합니다.",
     ),
   } satisfies HoldemLabels["terms"];
 

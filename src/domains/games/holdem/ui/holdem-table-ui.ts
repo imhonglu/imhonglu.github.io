@@ -140,7 +140,7 @@ export class HoldemTableUi {
   );
   readonly #controls = createElement(
     "div",
-    "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[100px]",
+    "holdem-controls grid min-h-[140px] grid-cols-1 content-center max-sm:min-h-[132px]",
   );
   readonly #overlay = createElement(
     "div",
@@ -167,8 +167,8 @@ export class HoldemTableUi {
     this.#sound = sound ?? new HoldemSoundEngine();
     try {
       const unlock = () => this.#trySound(() => this.#sound.unlock());
-      this.#root.addEventListener("pointerdown", unlock, { signal, passive: true });
-      this.#root.addEventListener("keydown", unlock, { signal, passive: true });
+      this.#root.addEventListener("pointerdown", unlock, { signal, capture: true, passive: true });
+      this.#root.addEventListener("keydown", unlock, { signal, capture: true, passive: true });
       this.#rules = new HoldemRulesDialog({
         labels: this.#labels,
         onOpen: () => {

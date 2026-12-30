@@ -197,7 +197,7 @@ describe("renderRulesGuide", () => {
   );
 
   it.each(["ko", "en"])(
-    "lists each of the 19 terms once with its localized group, badge and definition in %s",
+    "lists each of the 20 terms once with its localized group, badge and definition in %s",
     (locale) => {
       const { dialog, labels, button } = guide(locale);
       button("tab-glossary").click();
@@ -208,7 +208,9 @@ describe("renderRulesGuide", () => {
         shapes,
         table,
       ]);
-      expect(Array.from(groups, (group) => group.querySelectorAll("dt").length)).toEqual([5, 5, 9]);
+      expect(Array.from(groups, (group) => group.querySelectorAll("dt").length)).toEqual([
+        5, 5, 10,
+      ]);
       const titles = new Set<string>();
 
       for (const [index, prefix] of ["street:", "shape:", "table:"].entries()) {
@@ -230,7 +232,11 @@ describe("renderRulesGuide", () => {
         }
       }
 
-      expect(titles.size).toBe(19);
+      expect(titles.size).toBe(20);
+      expect(Array.from(titles).slice(-2)).toEqual([
+        labels.terms["table:unseen"].title,
+        labels.terms["table:remaining-suits"].title,
+      ]);
     },
   );
 

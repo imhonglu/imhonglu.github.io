@@ -86,6 +86,8 @@ interface HoldemHintLabels {
   readonly riverLocked: string;
   readonly unseenPrefix: string;
   readonly unseenSuffix: string;
+  /** 덱 트래커 하단의 무늬별 남은 카드 영역 제목입니다. */
+  readonly remainingSuitsLabel: string;
   readonly preflopShapes: Readonly<Record<PreflopShape, string>>;
 }
 
