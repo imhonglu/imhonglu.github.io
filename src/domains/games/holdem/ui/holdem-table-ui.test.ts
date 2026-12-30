@@ -277,7 +277,7 @@ describe("HoldemTableUi", () => {
       expect(button("speed-fast").getAttribute("aria-pressed")).toBe("true");
       expect(button("sound-toggle").textContent).toBe(labels.soundOff);
       expect(button("sound-toggle").getAttribute("aria-pressed")).toBe("false");
-      expect(button("rules-toggle").textContent).toBe(`? ${labels.rules.toggle}`);
+      expect(button("rules-toggle").textContent).toBe(labels.rules.toggle);
       expect(button("hint-toggle").textContent).toBe(labels.hint.hintToggle);
       expect(button("hint-toggle").getAttribute("aria-pressed")).toBe("false");
       expect(button("tracker-toggle").textContent).toBe(labels.hint.trackerToggle);
@@ -839,7 +839,7 @@ describe("HoldemTableUi", () => {
     const { container, button } = mountTable();
     const toggle = button("rules-toggle");
     const backdrop = container.querySelector<HTMLElement>('[data-testid="holdem-dialog-backdrop"]');
-    expect(toggle.textContent).toBe("? Rules");
+    expect(toggle.textContent).toBe(getHoldemLabels("en").rules.toggle);
     expect(toggle.getAttribute("aria-haspopup")).toBe("dialog");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 

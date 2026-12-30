@@ -96,7 +96,7 @@ function toolbarDivider() {
 }
 
 /** 버튼 이름은 버튼 자체에 지정하고 아이콘은 보조 기술에서 숨깁니다. */
-function toolbarIcon(className: string, pathData: string) {
+export function toolbarIcon(className: string, pathData: string) {
   const icon = createElement(
     "span",
     `${className} inline-flex size-4 flex-none items-center justify-center`,
@@ -163,7 +163,7 @@ export class HoldemToolbar {
   readonly #soundLabel = createElement("span", "holdem-sound-label sr-only");
   readonly #settingsWrap = createElement("div", "holdem-settings relative");
   readonly #settingsButton: HTMLButtonElement;
-  readonly #settingsLabel = createElement("span", "holdem-settings-label max-sm:sr-only");
+  readonly #settingsLabel = createElement("span", "holdem-settings-label sr-only");
   readonly #settingsPopover = createElement(
     "div",
     `holdem-settings-popover ${holdemSurfaces.popoverCard} absolute top-full right-0 z-10 mt-1.5 grid w-64 max-w-[calc(100vw-1rem)] gap-3`,
@@ -301,7 +301,7 @@ export class HoldemToolbar {
     ]);
     this.#settingsButton = button(
       "settings-toggle",
-      `${holdemButtons.toolbarUtility} max-sm:size-11 max-sm:p-0`,
+      `${holdemButtons.toolbarUtility} size-11 p-0`,
       () => this.#toggleSettings(),
     );
     this.#settingsButton.append(settingsIcon(), this.#settingsLabel);

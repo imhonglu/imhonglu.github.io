@@ -45,12 +45,25 @@ describe("HoldemRulesDialog", () => {
     expect(toggleButton.type).toBe("button");
     expect(toggleButton.classList).toContain("min-h-[44px]");
     expect(toggleButton.classList).toContain("aria-expanded:border-ink");
-    expect(toggleButton.classList).toContain("max-sm:size-11");
-    expect(toggleButton.firstElementChild?.textContent).toBe("?");
-    expect(toggleButton.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
-    expect(toggleButton.querySelector(".holdem-rules-label")?.classList).toContain(
-      "max-sm:sr-only",
-    );
+    expect(toggleButton.classList).toContain("size-11");
+    expect(toggleButton.classList).toContain("p-0");
+    const svg = toggleButton.querySelector(".holdem-rules-icon svg");
+    expect.assert(svg);
+    expect(svg.parentElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(svg.getAttribute("width")).toBe("16");
+    expect(svg.getAttribute("height")).toBe("16");
+    const path = svg.querySelector("path");
+    expect.assert(path);
+    expect(path.getAttribute("d")).toBe("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01");
+    expect(path.getAttribute("fill")).toBe("none");
+    expect(path.getAttribute("stroke")).toBe("currentColor");
+    expect(path.getAttribute("stroke-width")).toBe("2");
+    expect(path.getAttribute("stroke-linecap")).toBe("round");
+    expect(path.getAttribute("stroke-linejoin")).toBe("round");
+    expect(toggleButton.querySelector(".holdem-rules-label")?.classList).toContain("sr-only");
+    expect(toggleButton.textContent).toBe(en.rules.toggle);
+    expect(toggleButton.title).toBe(en.rules.toggle);
     expect(toggleButton.getAttribute("aria-label")).toBe(en.rules.toggle);
     expect(toggleButton.getAttribute("aria-haspopup")).toBe("dialog");
     expect(toggleButton.getAttribute("aria-expanded")).toBe("false");
@@ -89,7 +102,7 @@ describe("HoldemRulesDialog", () => {
     const { dialog, toggleButton, element } = mountDialog();
     dialog.setLocale(ko);
     expect(dialog.isOpen()).toBe(false);
-    expect(toggleButton.textContent).toBe(`? ${ko.rules.toggle}`);
+    expect(toggleButton.textContent).toBe(ko.rules.toggle);
     expect(toggleButton.querySelector(".holdem-rules-label")?.textContent).toBe(ko.rules.toggle);
     expect(toggleButton.getAttribute("aria-label")).toBe(ko.rules.toggle);
     expect(toggleButton.title).toBe(ko.rules.toggle);

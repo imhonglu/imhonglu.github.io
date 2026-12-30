@@ -362,12 +362,28 @@ describe("HoldemToolbar", () => {
     }
   });
 
-  it("모바일에서는 단축키 안내와 설정 버튼 문구를 화면에서 숨긴다", () => {
-    const { toolbar, container } = mountToolbar();
+  it("모든 화면에서 소리, 설정, 규칙 버튼에 같은 크기의 아이콘만 표시한다", () => {
+    const { button } = mountToolbar();
+    const labels = getHoldemLabels("en");
+    for (const [key, label] of [
+      ["sound", labels.soundOn],
+      ["settings", labels.settings],
+      ["rules", labels.rules.toggle],
+    ] as const) {
+      const toggle = button(`${key}-toggle`);
+      expect(toggle.classList).toContain("size-11");
+      expect(toggle.classList).toContain("p-0");
+      expect(toggle.querySelector(`.holdem-${key}-label`)?.classList).toContain("sr-only");
+      expect(toggle.querySelector(`.holdem-${key}-icon[aria-hidden="true"] svg`)).not.toBeNull();
+      expect(toggle.textContent).toBe(label);
+      expect(toggle.getAttribute("aria-label")).toBe(label);
+      expect(toggle.title).toBe(label);
+    }
+  });
+
+  it("모바일에서는 단축키 안내를 화면에서 숨긴다", () => {
+    const { toolbar } = mountToolbar();
     expect(toolbar.shortcutHelp.classList).toContain("max-sm:hidden");
-    expect(container.querySelector(".holdem-settings-label")?.classList).toContain(
-      "max-sm:sr-only",
-    );
   });
 
   it("40rem 미만에서는 매치 조작부를 설정 맨 위에 배치하고 제목을 번역한다", () => {

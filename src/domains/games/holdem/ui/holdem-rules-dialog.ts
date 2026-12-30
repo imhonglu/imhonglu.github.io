@@ -4,6 +4,7 @@ import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { toolbarIcon } from "./holdem-toolbar.ts";
 import { renderRulesGuide } from "./render-rules-guide.ts";
 
 /** 규칙 가이드에 표시할 문구와 가이드를 열기 전의 동작을 지정합니다. */
@@ -28,7 +29,7 @@ export class HoldemRulesDialog {
 
   /** 테이블 툴바에 배치할 규칙 버튼입니다. */
   readonly toggleButton: HTMLButtonElement;
-  readonly #toggleLabel = createElement("span", "holdem-rules-label max-sm:sr-only");
+  readonly #toggleLabel = createElement("span", "holdem-rules-label sr-only");
 
   /** 툴바의 규칙 버튼과 테이블에 배치할 배경을 준비합니다. */
   constructor({ labels, onOpen }: HoldemRulesDialogOptions) {
@@ -36,15 +37,14 @@ export class HoldemRulesDialog {
     this.#onOpen = onOpen;
     const { signal } = this.#lifetime;
     this.toggleButton = createHoldemButton({
-      className: `holdem-rules-toggle ${holdemButtons.toolbarUtility} max-sm:size-11 max-sm:p-0`,
+      className: `holdem-rules-toggle ${holdemButtons.toolbarUtility} size-11 p-0`,
       label: "",
       testId: "rules-toggle",
       onClick: () => this.toggle(),
       signal,
     });
-    const icon = createElement("span", "holdem-rules-icon", "?");
-    icon.setAttribute("aria-hidden", "true");
-    this.toggleButton.append(icon, " ", this.#toggleLabel);
+    const icon = toolbarIcon("holdem-rules-icon", "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01");
+    this.toggleButton.append(icon, this.#toggleLabel);
     this.#applyToggleLabel();
     this.toggleButton.setAttribute("aria-haspopup", "dialog");
     this.toggleButton.setAttribute("aria-expanded", "false");
