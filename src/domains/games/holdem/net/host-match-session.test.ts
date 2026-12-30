@@ -697,6 +697,46 @@ describe("HostMatchSession", () => {
     },
   );
 
+  it("keeps one bot timer across a speed change and advances the sequence when a guest leaves", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { session, join, hub, events, received } = openRoom();
+    join("a");
+    join("b");
+    expect(session.addBot()).toBe(true);
+    expect(session.startMatch()).toBe(true);
+    expect(session.getSnapshot().view?.actingSeatId).toBe("bot-1");
+    expect(vi.getTimerCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(100);
+    session.setSpeed("fast");
+    expect(vi.getTimerCount()).toBe(1);
+    expect(received("b").at(-1)).toMatchObject({ type: "table-state", actionSeq: 1 });
+
+    await vi.advanceTimersByTimeAsync(100);
+    hub.disconnect("a");
+    expect(vi.getTimerCount()).toBe(1);
+    expect(received("b").at(-1)).toMatchObject({
+      type: "table-state",
+      actionSeq: 2,
+      view: { actingSeatId: "bot-1" },
+    });
+
+    await vi.advanceTimersByTimeAsync(468);
+    expect(events.at(-1)).toMatchObject({ type: "seat-forfeited", seatId: "a" });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-1" });
+    expect(events.filter(({ type }) => type === "action-rejected")).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(received("b").filter((message) => message?.type === "table-state")).toMatchObject([
+      { actionSeq: 1, view: { actingSeatId: "bot-1" } },
+      { actionSeq: 2, view: { actingSeatId: "bot-1" } },
+      { actionSeq: 3, view: { actingSeatId: "host" } },
+    ]);
+  });
+
   it("keeps the street beat when switching to fast as the flop opens", async () => {
     const { session } = startBotMatch();
     expect(session.submitAction({ type: "call" })).toBe(true);

@@ -25,7 +25,10 @@ function startSession(options: SoloMatchSessionOptions = {}) {
       events.push(event);
       options.onEvent?.(event);
     },
-    onUpdate: (snapshot) => updates.push(snapshot),
+    onUpdate: (snapshot) => {
+      updates.push(snapshot);
+      options.onUpdate?.(snapshot);
+    },
   });
   onTestFinished(() => session.dispose());
 
@@ -292,6 +295,28 @@ describe("SoloMatchSession", () => {
     expect(updates.at(-1)?.isPaused).toBe(false);
     await vi.advanceTimersByTimeAsync(20);
     expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-4" });
+  });
+
+  it("keeps the first delay when the pause update immediately resumes play", async () => {
+    const rng = vi.fn<() => number>(() => 0.99);
+    const { session } = startSession({
+      rng,
+      onUpdate: ({ isPaused }) => {
+        if (isPaused) {
+          session.setPaused(false);
+        }
+      },
+    });
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    await vi.advanceTimersByTimeAsync(100);
+    rng.mockClear();
+    session.setPaused(true);
+
+    expect(rng).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(949);
+    expect(session.getSnapshot().view.street).toBe("preflop");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(session.getSnapshot().view.street).toBe("flop");
   });
 
   it("uses a speed selected while paused only when the bot turn resumes", async () => {

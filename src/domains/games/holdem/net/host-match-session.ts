@@ -3,12 +3,11 @@ import { MAX_SEATS, MIN_SEATS } from "../constants/holdem.ts";
 import { DEFAULT_HOLDEM_SPEED } from "../constants/pacing.ts";
 import type { HoldemSpeed } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
+import { BotTurnScheduler } from "../engine/bot-turn-scheduler.ts";
 import { createMatch } from "../engine/create-match.ts";
-import { decideBotAction } from "../engine/decide-bot-action.ts";
 import { forfeitSeat } from "../engine/forfeit-seat.ts";
 import { getLegalActions } from "../engine/get-legal-actions.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
-import { resolveBotDelay } from "../engine/resolve-bot-delay.ts";
 import { startNextHand } from "../engine/start-next-hand.ts";
 import type {
   GameState,
@@ -98,7 +97,7 @@ export class HostMatchSession {
   #isInitialized = false;
   #tableStatus: P2pTableStatus | null = null;
   #error: P2pTransportError | null = null;
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #botScheduler = new BotTurnScheduler();
   #hasPendingStreetBeat = false;
   #closing: Promise<void> | undefined;
 
@@ -185,8 +184,8 @@ export class HostMatchSession {
     }
 
     this.#speed = speed;
-    if (this.#timer !== undefined && this.#state) {
-      this.#cancelTimer();
+    if (this.#botScheduler.isPending && this.#state) {
+      this.#botScheduler.cancel();
       this.#scheduleBot(this.#state);
     }
   }
@@ -250,7 +249,7 @@ export class HostMatchSession {
 
   /** 같은 방에서는 새 경기를 시작해도 액션 순번을 계속 증가시킵니다. */
   #beginMatch() {
-    this.#cancelTimer();
+    this.#botScheduler.cancel();
     const state = createMatch(this.#seats, this.#config, this.#rng);
     this.#state = state;
     this.#actionSeq++;
@@ -299,7 +298,7 @@ export class HostMatchSession {
     if (this.#closing || this.#state === null) {
       return false;
     }
-    this.#cancelTimer();
+    this.#botScheduler.cancel();
     this.#state = null;
     this.#hasPendingStreetBeat = false;
     this.#tableStatus = null;
@@ -319,7 +318,7 @@ export class HostMatchSession {
     if (this.#closing === undefined) {
       const errors: unknown[] = [];
       this.#closing = Promise.resolve().then(() => this.#finishClose(errors));
-      this.#cancelTimer();
+      this.#botScheduler.cancel();
       disposeAll(this.#unsubscribes, errors);
       this.#unsubscribes.length = 0;
     }
@@ -531,7 +530,7 @@ export class HostMatchSession {
       return;
     }
 
-    this.#cancelTimer();
+    this.#botScheduler.cancel();
     this.#hasPendingStreetBeat =
       previous !== undefined && previous.street !== state.street && state.street !== "preflop";
     this.#onUpdate(this.getSnapshot());
@@ -556,21 +555,16 @@ export class HostMatchSession {
       return;
     }
 
-    const legalActions = getLegalActions(state, bot.id);
-    const delayMs = resolveBotDelay({
+    const actionSeq = this.#actionSeq;
+    this.#botScheduler.schedule({
       state,
-      legalActions,
+      seatId: bot.id,
       speed: this.#speed,
       isNewStreet: this.#hasPendingStreetBeat,
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
+      onDecision: (action) => this.#act(bot.id, state.handNumber, actionSeq, action, "bot"),
     });
-    const actionSeq = this.#actionSeq;
-    this.#timer = setTimeout(() => {
-      this.#timer = undefined;
-      const action = decideBotAction(projectTableView(state, bot.id), legalActions, this.#rng);
-      this.#act(bot.id, state.handNumber, actionSeq, action, "bot");
-    }, delayMs);
   }
 
   /** 전송할 때마다 받는 좌석을 기준으로 보이는 카드와 액션 제한을 다시 계산합니다. */
@@ -612,11 +606,6 @@ export class HostMatchSession {
         this.#pendingSends.delete(sending);
       }
     }
-  }
-
-  #cancelTimer() {
-    clearTimeout(this.#timer);
-    this.#timer = undefined;
   }
 
   /** 일부 게스트에게 전송하지 못해도 나머지 게스트 모두에게 마지막 알림을 보냅니다. */
