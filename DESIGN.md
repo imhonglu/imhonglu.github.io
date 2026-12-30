@@ -180,18 +180,18 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 
 홀덤에서는 다음 요소에 게임 전용 규칙을 적용합니다.
 
-| 요소                                                     | 타이포그래피                                                                                                              |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 패널 제목(트래커·액션 기록·로비 참가자·툴팁·용어집 그룹) | `text-sm leading-snug font-bold`                                                                                          |
-| 팟 금액                                                  | `text-2xl/tight`(모바일 `max-sm:text-lg/tight`)                                                                           |
-| 모달·P2P 카드 제목                                       | `text-xl leading-[1.32] font-semibold tracking-[-0.02em]`                                                                 |
-| 로비 방 코드                                             | `font-mono text-h1 leading-tight font-bold tracking-widest`                                                               |
-| 경기 중 방 코드 배지                                     | `font-mono text-xs font-bold tracking-widest`                                                                             |
-| 액션 기록 항목                                           | `text-xs/[1.4]`                                                                                                           |
-| 원형 마커(딜러·블라인드)                                 | `text-xs leading-none font-bold`                                                                                          |
-| 문자 카드 칩                                             | `text-xs leading-none font-semibold`                                                                                      |
-| 올인 강조 버튼·콜아웃                                    | `font-extrabold` 허용                                                                                                     |
-| 트럼프 카드 면                                           | 트럼프 카드 면에만 카드 크기에 따라 글자 크기를 조절할 수 있습니다. 굵기와 행간은 `font-bold leading-[1.1]`로 고정합니다. |
+| 요소                                                         | 타이포그래피                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| 패널 제목(트래커·액션 기록·로비 참가자·툴팁·용어집 그룹)     | `text-sm leading-snug font-bold`                                                                                          |
+| 팟 금액                                                      | `text-2xl/tight`(모바일 `max-sm:text-lg/tight`)                                                                           |
+| 모달·P2P 카드 제목                                           | `text-xl leading-[1.32] font-semibold tracking-[-0.02em]`                                                                 |
+| 로비 방 코드                                                 | `font-mono text-h1 leading-tight font-bold tracking-widest`                                                               |
+| 경기 중 방 코드 배지                                         | `font-mono text-xs font-bold tracking-widest`                                                                             |
+| 액션 기록 항목                                               | `text-xs/[1.4]`                                                                                                           |
+| 원형 마커(딜러·블라인드)                                     | `text-xs leading-none font-bold`                                                                                          |
+| 문자 카드 칩                                                 | `text-xs leading-none font-semibold`                                                                                      |
+| 올인·베팅/레이즈 주 액션 버튼, 최상위 족보 배지, 올인 콜아웃 | `font-extrabold` 허용                                                                                                     |
+| 트럼프 카드 면                                               | 트럼프 카드 면에만 카드 크기에 따라 글자 크기를 조절할 수 있습니다. 굵기와 행간은 `font-bold leading-[1.1]`로 고정합니다. |
 
 ## 4. Layout Principles & Spacing Scale
 
@@ -243,9 +243,13 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - 인용구(`blockquote`)는 `border-inline-start: 3px solid var(--line-strong)`과 `background-color: var(--panel)`을 사용합니다.
 - **버튼 위계 (앱·폼 공통)**:
   - **Primary** (`베팅/레이즈`, `다음 핸드`, `방 만들기`, 활성 세그먼트)에 `bg-ink text-canvas`를 적용합니다.
-  - **Secondary** (`체크/콜`, `새 매치`, 일반 버튼)에 `border border-control bg-elevated`를 적용합니다.
+  - **Secondary** (`새 매치`, 일반 버튼)에 `border border-control bg-elevated`를 적용합니다.
   - 솔로 플레이에서 탈락한 뒤 새 매치를 시작할 수 있으면 `다시 하기`를 **Primary**로, `다음 핸드`를 **Secondary**로 표시합니다.
-  - **Ghost** (`폴드`, 보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
+  - **Ghost** (보조 제어)에 `border border-control bg-transparent text-ink-muted`를 적용합니다.
+  - **홀덤 액션 버튼**은 3단계로 구분합니다. 모바일에서는 `min-w-11`로 최소 너비 `44px`을 확보합니다.
+    - `폴드`는 `border-dashed border-line-strong bg-transparent`로 테두리를 옅은 점선으로 표시합니다.
+    - `체크/콜`은 `border-[1.5px] border-ink bg-elevated font-bold`로 테두리와 글자를 강조합니다.
+    - `베팅/레이즈`는 **Primary**에 `flex-[1.35] font-extrabold`를 더해 버튼을 넓히고 글자를 더 굵게 표시합니다.
   - 다이얼로그 닫기에만 **무테 고스트 아이콘 버튼**(`rounded-lg border-transparent bg-transparent text-ink-muted hover:bg-panel hover:text-ink`)을 씁니다. `44×44px` 터치 영역 중앙에 `20px` 크기의 `×` SVG를 놓고 `aria-label`에 `닫기`처럼 문자 `X`가 아닌 행동을 적습니다.
   - **High-Emphasis Special** (`올인`)에는 단일 `2px` 크림슨 테두리와 강조 배경, 굵은 글자(`border-2 border-danger bg-danger-surface text-danger`)를 적용합니다. 이중 inset 그림자는 쓰지 않습니다. 호버 시 `bg-danger text-canvas`로 바꿉니다.
   - **위험 확인 실행 버튼**(`방 닫고 나가기` 등)은 크림슨으로 채웁니다(`border-danger bg-danger text-canvas`). 호버 시 임의의 `box-shadow`를 추가하지 않고 표면의 명도만 바꿉니다.
@@ -261,10 +265,10 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
   - 용어 툴팁은 뷰포트에 고정하고(`fixed z-30`) 글자는 최소 12px로 표시합니다. 데스크톱에서는 용어 버튼이나 액션 버튼에 마우스를 올리거나 키보드로 포커스를 옮기면 설명이 열립니다. 용어 버튼을 탭하면 설명이 열린 채로 유지됩니다. 액션 버튼을 클릭하거나 탭하면 즉시 액션을 실행합니다.
   - 족보와 툴팁의 예시에서 족보를 결정하는 카드 칩에는 다크 모드에서 `dark:bg-canvas`를 적용합니다. 빨간 수트(`text-danger`)의 명도 대비는 약 `6.0:1`로 WCAG 2.1 AA 일반 텍스트 기준을 충족합니다.
 - **홀덤 테이블과 액션 도크**는 내 패와 지금 할 일을 먼저 읽을 수 있게 배치합니다.
-  - 상대 좌석은 원형 테이블의 위쪽 가장자리를 따라 아치형으로 배치하고 홀 카드는 부채꼴로 겹칩니다.
+  - 상대 좌석은 원형 테이블의 위쪽 가장자리를 따라 아치형으로 배치하고 홀 카드는 부채꼴로 겹칩니다. `md` 미만에서는 좌석 간 높이 차를 작게 두고 `md` 이상에서는 높이 차를 키워 아치를 뚜렷하게 만듭니다.
   - 내 좌석은 히어로 패 트레이로 구성합니다. 족보 배지는 4단계 티어로 강조하고 옆의 5칸 핍으로 패의 강도를 표시합니다.
   - 액션 도크는 내 차례에 `border-caution ring-2 ring-caution/20`으로 점등하고, 상대 차례를 기다릴 때는 `border-line bg-panel/80`으로 낮춥니다. 정산 후에는 기본 표면으로 되돌립니다.
-  - 액션 도크의 버튼은 3단으로 구성합니다. 각 좌석의 마지막 액션은 현재 스트리트가 끝날 때까지 남겨 둡니다.
+  - 각 좌석의 마지막 액션은 현재 스트리트가 끝날 때까지 콜아웃으로 남겨 둡니다.
 - **2색 에디토리얼 플레잉 카드**는 두 테마 모두 흰색 카드 면에 수트를 단색으로 채웁니다.
   - 스페이드(♠)와 클럽(♣)은 먹색(`#14171f`), 하트(♥)와 다이아몬드(♦)는 크림슨(`--suit-red`, `#b81e2d`)을 씁니다.
 
@@ -275,12 +279,12 @@ HSL을 8비트 sRGB로 변환한 뒤 WCAG 2.1 기준으로 명도 대비를 계�
 - **컬러·배경 동시 전환**: 반전 토글(세그먼트 등)은 반드시 `color`와 `background-color`를 같은 시간으로 전환해 흰 글자 깜박임을 방지합니다.
 - **홀덤 쇼다운**에서는 새로 공개되는 상대의 홀 카드를 좌석별·카드별로 시차를 두고 3D로 뒤집습니다(`rotateY(180deg) -> rotateY(0deg)`). 한 장당 `slow 420ms`, `normal 340ms`, `fast 220ms`가 걸리며, 각 카드를 뒤집기 시작할 때 카드 소리를 냅니다.
   - 올인 시에는 상대의 홀 카드를 모두 뒤집은 뒤 남은 보드 카드를 차례로 펼칩니다. 세 가지 속도 모두 마지막 카드를 다 펼친 뒤에 승리 카드를 들어 올립니다. 이때 결과 요약을 표시하고 정산음을 재생합니다.
-  - 공개된 홀 카드는 테이블 중앙 쪽으로 밀어 보드와 함께 비교할 수 있게 합니다.
+  - 히어로의 홀 카드는 위로, 상대의 홀 카드는 아래로 밀어 보드 중앙에서 비교할 수 있게 합니다. 패배한 좌석의 홀 카드는 정산 시점(`--settle-delay`)에 맞춰 채도와 불투명도를 낮춥니다.
   - `prefers-reduced-motion: reduce`에서는 카드 앞면과 결과를 즉시 보여 줍니다. 홀 카드를 뒤집는 소리는 생략하고 보드 카드 소리와 정산음은 화면에 맞춰 지연 없이 재생합니다.
 - **홀덤 외곽 비네트**는 뷰포트 가장자리에만 옅은 방사형 그라디언트를 깔아 중앙의 카드와 글자를 가리지 않습니다.
   - 내 차례는 앰버, 핸드 승리와 매치 우승은 에메랄드로 표시하고 해당 상태가 끝날 때까지 옅게 유지합니다. 올인과 참가 패배는 크림슨으로 한 번만 짧게 표시합니다. 폴드했거나 관전 중인 핸드의 정산에는 표시하지 않습니다.
   - 승패 비네트는 승리 카드, 결과 요약, 정산음과 같은 시점에 시작합니다.
-  - 비네트는 `.holdem-app` 바로 아래에 `fixed z-10 pointer-events-none`으로 두고 `aria-hidden="true"`를 지정합니다. 규칙 모달(`z-20`)보다 아래에 있으며, 모달이나 대기실이 열리면 숨깁니다.
+  - 비네트는 `.holdem-app`의 첫 자식으로 두고 `fixed z-10 pointer-events-none`과 `aria-hidden="true"`를 적용합니다. 툴바보다 먼저 배치해 같은 `z-10`의 설정 팝오버 아래에 표시합니다. 규칙 모달(`z-20`)이나 대기실이 열리면 숨깁니다.
   - 모션 감소 설정에서는 올인과 패배 비네트를 생략하고 내 차례와 승리는 움직임 없이 표시합니다.
 - **모션 감소**는 Tailwind CSS의 기본 변형인 `motion-reduce:`로 처리합니다. CSS에서는 `@variant motion-reduce`를 사용합니다. 사용자가 모션 감소를 설정하면 비필수 애니메이션과 전환을 모두 끄고 선택이나 승리를 강조하는 최종 상태는 유지합니다.
 - **절제된 오디오**: 게임 앱은 외부 음원 없이 Web Audio API로 합성하며, 첫 사용자 입력 후에만 활성화하고 즉시 음소거(`M`)할 수 있어야 합니다.

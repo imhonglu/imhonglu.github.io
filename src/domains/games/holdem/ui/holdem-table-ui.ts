@@ -96,7 +96,7 @@ const vignetteStyles = {
   },
   "match-win": {
     tint: "var(--positive) 26%",
-    opacity: "opacity-40",
+    opacity: "opacity-45",
     animation:
       "motion-safe:animate-[holdem-vignette-match-win_900ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
   },
@@ -199,6 +199,7 @@ export class HoldemTableUi {
   readonly #rail: HTMLElement;
   // 올인 연출의 transform이 fixed 기준을 바꾸지 않도록 테이블 밖의 루트에 직접 둡니다.
   readonly #vignette = createElement("div", `${vignetteBase} opacity-0`, "", "viewport-vignette");
+  #vignetteSettleAtMs: number | null = null;
   readonly #dock = createElement(
     "div",
     [
@@ -327,7 +328,7 @@ export class HoldemTableUi {
       const { element, shortcutHelp } = this.#toolbar;
       this.#vignette.setAttribute("aria-hidden", "true");
       this.#vignette.addEventListener("animationend", () => this.#settleVignette(), { signal });
-      this.#root.append(element, stage, shortcutHelp, this.#vignette, this.#rules.backdrop);
+      this.#root.append(this.#vignette, element, stage, shortcutHelp, this.#rules.backdrop);
       this.#applyStaticLabels();
       this.#termTooltip = new HoldemTermTooltip({
         root: this.#root,
@@ -499,6 +500,10 @@ export class HoldemTableUi {
 
     if (!isTransitionEnabled || transition?.isNewHand) {
       this.cancelPendingAudio();
+
+      if (!isTransitionEnabled) {
+        this.#vignetteSettleAtMs = null;
+      }
     }
 
     const isLocaleRefresh = lastRender !== null && lastRender.locale !== labels.locale;
@@ -510,6 +515,8 @@ export class HoldemTableUi {
     // 같은 정산을 다시 받으면 카드 공개와 함께 재생 중인 비네트를 유지합니다.
     if (!isSameSettlement) {
       this.#syncVignette(transition);
+    } else if (previous.matchWinnerId !== view.matchWinnerId) {
+      this.#syncVignette(null);
     }
 
     const activeFocusKey =
@@ -635,6 +642,7 @@ export class HoldemTableUi {
     cleanup(() => this.#root.parentNode?.removeChild(this.#root));
     this.#lastRender = null;
     this.#lastHint = null;
+    this.#vignetteSettleAtMs = null;
 
     return errors;
   }
@@ -667,33 +675,43 @@ export class HoldemTableUi {
   /**
    * 현재 핸드 상태를 화면 외곽 비네트에 반영합니다.
    *
-   * @param transition - 연출 없이 현재 상태만 표시할 때는 `null`을 전달합니다.
+   * @param transition - 기존 정산 시점에 맞춰 현재 상태를 복원할 때는 `null`을 전달합니다.
    */
   #syncVignette(transition: TableTransition | null) {
     const view = this.#lastRender?.view;
+
+    // 규칙 모달이나 대기실이 테이블을 가린 동안에도 카드 공개는 계속됩니다.
+    if (!view || view.result === null) {
+      this.#vignetteSettleAtMs = null;
+    } else if (transition?.isSettledNow) {
+      this.#vignetteSettleAtMs =
+        transition.settlementDelayMs > 0 ? Date.now() + transition.settlementDelayMs : null;
+    }
 
     if (!view || this.#overlay.childElementCount > 0 || this.#rules.isOpen()) {
       this.#clearVignette();
       return;
     }
 
-    // 올인과 패배는 짧은 충격만 표시하므로 모션을 줄이면 생략합니다.
-    const canFlash = transition !== null && !isReducedMotion();
-
     if (view.result !== null) {
-      const { viewerOutcome, isSettledNow, settlementDelayMs } =
+      const { viewerOutcome } =
         transition ??
         describeTableTransition(null, view, HOLDEM_PACING_PROFILES[this.#toolbar.speed]);
-      const isAnimated = transition !== null && isSettledNow;
+      const remainingDelayMs =
+        transition === null && this.#vignetteSettleAtMs !== null
+          ? Math.max(0, this.#vignetteSettleAtMs - Date.now())
+          : 0;
+      const settlementDelayMs = transition?.settlementDelayMs ?? remainingDelayMs;
+      const isAnimated = transition === null ? remainingDelayMs > 0 : transition.isSettledNow;
 
       if (viewerOutcome === "match-won") {
         this.#showVignette("match-win", isAnimated, settlementDelayMs);
       } else if (viewerOutcome === "won") {
         this.#showVignette("win", isAnimated, settlementDelayMs);
       } else if (
-        canFlash &&
-        isSettledNow &&
-        (viewerOutcome === "lost" || viewerOutcome === "eliminated")
+        isAnimated &&
+        (viewerOutcome === "lost" || viewerOutcome === "eliminated") &&
+        !isReducedMotion()
       ) {
         this.#showVignette("loss", true, settlementDelayMs);
       } else {
@@ -703,7 +721,7 @@ export class HoldemTableUi {
       return;
     }
 
-    if (canFlash && transition.latestAction?.action.type === "all-in") {
+    if (transition?.latestAction?.action.type === "all-in" && !isReducedMotion()) {
       this.#showVignette("all-in", true);
     } else if (isViewerTurn(view)) {
       this.#showVignette("turn", transition?.isViewerTurnStart ?? false);
@@ -737,6 +755,10 @@ export class HoldemTableUi {
   /** 짧은 충격이 끝나면 비네트를 지우고, 내 차례라면 차례 표시로 되돌립니다. */
   #settleVignette() {
     const { vignette } = this.#vignette.dataset;
+
+    if (vignette === "win" || vignette === "match-win" || vignette === "loss") {
+      this.#vignetteSettleAtMs = null;
+    }
 
     if (vignette === "all-in" || vignette === "loss") {
       this.#syncVignette(null);

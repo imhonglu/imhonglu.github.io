@@ -6,7 +6,7 @@ import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
 import type { GameState } from "../types/game.ts";
-import { describeTableTransition } from "./describe-table-transition.ts";
+import { describeTableTransition, getSeatLastActions } from "./describe-table-transition.ts";
 
 const { slow, normal, fast } = HOLDEM_PACING_PROFILES;
 const match = createMatch(
@@ -58,6 +58,27 @@ function playThreePlayerShowdown() {
   return { previous, current };
 }
 
+describe("getSeatLastActions", () => {
+  it("returns only current street actions until settlement", () => {
+    const checked = projectTableView(applyAction(flopState, { type: "check" }), "B");
+
+    expect(getSeatLastActions(checked)).toEqual(new Map([["B", checked.log.at(-1)]]));
+    expect(getSeatLastActions(folded)).toEqual(new Map());
+  });
+
+  it("returns undefined for prototype names when neither seat has acted", () => {
+    const initial = createMatch(
+      ["toString", "constructor"].map((id) => ({ id, name: id, kind: "human" })),
+      undefined,
+      () => 0.5,
+    );
+    const actions = getSeatLastActions(projectTableView(initial, "toString"));
+
+    expect(actions.get("toString")).toBeUndefined();
+    expect(actions.get("constructor")).toBeUndefined();
+  });
+});
+
 describe("describeTableTransition", () => {
   it("starts without replaying earlier bets or highlighting initial balances", () => {
     expect(describeTableTransition(null, called, normal)).toEqual({
@@ -69,7 +90,7 @@ describe("describeTableTransition", () => {
       isAllInRunout: false,
       settlementDelayMs: 0,
       latestAction: null,
-      seatLastActions: { A: called.log[0] },
+      seatLastActions: new Map([["A", called.log[0]]]),
       hasPotChanged: false,
       changedStackSeatIds: [],
       isViewerTurnStart: true,
@@ -83,7 +104,10 @@ describe("describeTableTransition", () => {
     const raised = applyAction(calledState, { type: "raise", amount: 40 });
     const before = projectTableView(raised, "B");
     const after = projectTableView(applyAction(raised, { type: "raise", amount: 60 }), "B");
-    const actions = { A: after.log[2], B: after.log[1] };
+    const actions = new Map([
+      ["A", after.log[2]],
+      ["B", after.log[1]],
+    ]);
 
     expect(describeTableTransition(before, after, normal).seatLastActions).toEqual(actions);
     expect(describeTableTransition(after, after, normal).seatLastActions).toEqual(actions);
@@ -92,15 +116,15 @@ describe("describeTableTransition", () => {
   it("clears earlier actions on a new street and starts with its first check", () => {
     const checked = projectTableView(applyAction(flopState, { type: "check" }), "B");
 
-    expect(describeTableTransition(called, flop, normal).seatLastActions).toEqual({});
-    expect(describeTableTransition(flop, checked, normal).seatLastActions).toEqual({
-      B: checked.log.at(-1),
-    });
+    expect(describeTableTransition(called, flop, normal).seatLastActions).toEqual(new Map());
+    expect(describeTableTransition(flop, checked, normal).seatLastActions).toEqual(
+      new Map([["B", checked.log.at(-1)]]),
+    );
   });
 
   it("clears seat actions on settlement even when a fold ends the betting street", () => {
-    expect(describeTableTransition(opening, folded, normal).seatLastActions).toEqual({});
-    expect(describeTableTransition(opening, showdown, normal).seatLastActions).toEqual({});
+    expect(describeTableTransition(opening, folded, normal).seatLastActions).toEqual(new Map());
+    expect(describeTableTransition(opening, showdown, normal).seatLastActions).toEqual(new Map());
   });
 
   it("distinguishes a match win, elimination and a loss with chips left", () => {

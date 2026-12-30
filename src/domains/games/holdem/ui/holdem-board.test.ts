@@ -7,6 +7,7 @@ import { analyzeHandHint } from "../engine/analyze-hand-hint.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
+import type { Card } from "../types/card.ts";
 import type { SeatSetup, SeatTableView } from "../types/game.ts";
 import * as cardRenderer from "./create-card-element.ts";
 import { describeTableTransition, type TableTransition } from "./describe-table-transition.ts";
@@ -23,6 +24,9 @@ const match = createMatch(
   () => 0.5,
 );
 const opening = projectTableView(match, "a");
+const shoved = applyAction(match, { type: "all-in" });
+const beforeShowdown = projectTableView(shoved, "a");
+const showdown = projectTableView(applyAction(shoved, { type: "call" }), "a");
 const flop = projectTableView(
   applyAction(applyAction(match, { type: "call" }), { type: "check" }),
   "a",
@@ -76,9 +80,9 @@ describe("HoldemBoard", () => {
     expect(element.querySelector(".holdem-player")?.classList).toContain("max-w-102");
   });
 
-  const end = ["max-sm:translate-y-1.5", "md:translate-y-4"];
-  const outer = ["max-sm:translate-y-2", "md:translate-y-6"];
-  const inner = ["max-sm:translate-y-1", "md:translate-y-2"];
+  const end = ["md:translate-y-4", "translate-y-1.5"];
+  const outer = ["md:translate-y-6", "sm:translate-y-2"];
+  const inner = ["md:translate-y-2", "sm:translate-y-1"];
 
   it.each([
     { players: 2, offsets: [[]] },
@@ -87,7 +91,7 @@ describe("HoldemBoard", () => {
     { players: 5, offsets: [outer, inner, inner, outer] },
     { players: 6, offsets: [outer, inner, [], inner, outer] },
   ])(
-    "$players인 테이블에서 내 좌석을 제외한 상대 좌석을 아치로 배치한다",
+    "$players인 테이블에서 640~767px에도 기본 아치 배치를 유지하고 md부터 큰 화면용 배치를 적용한다",
     ({ players, offsets }) => {
       const board = new HoldemBoard();
       board.render(projectTableView(createTable(players), "1"), null, null, labels);
@@ -125,7 +129,8 @@ describe("HoldemBoard", () => {
     const opponents = board.element.querySelector(".holdem-opponents");
 
     expect(board.element.classList).toContain("gap-2");
-    expect(board.element.classList).toContain("max-sm:gap-3");
+    expect(board.element.classList).toContain("max-sm:gap-2");
+    expect(board.element.classList).toContain("max-sm:py-2");
     expect(opponents?.classList).toContain("flex-wrap");
     expect(opponents?.classList).toContain("gap-3");
     expect(opponents?.classList).toContain("max-sm:gap-2");
@@ -309,6 +314,61 @@ describe("HoldemBoard", () => {
     expect(cards.querySelector(".holdem-card--dealt")).toBeNull();
   });
 
+  it("힌트와 언어를 바꿔도 현재 스트리트의 마지막 행동만 남기고 콜아웃을 반복하지 않는다", () => {
+    const board = new HoldemBoard();
+    const called = projectTableView(applyAction(match, { type: "call" }), "a");
+    board.render(called, opening, transition(opening, called), labels);
+    expect(board.element.querySelector(".holdem-seat--acted")).not.toBeNull();
+
+    const ko = getHoldemLabels("ko");
+    const hint = analyzeHandHint(called.seats[0].holeCards, called.communityCards);
+    board.setLocale(ko);
+    board.render(called, called, null, ko, { hint });
+
+    const action = board.element.querySelector(".holdem-player .holdem-callout--persisted");
+    expect(action?.textContent).toBe(`${ko.actions.call} 10`);
+    expect(
+      board.element.querySelector('.holdem-seat--acted, [data-testid="holdem-action-callout"]'),
+    ).toBeNull();
+    expect(board.element.querySelector(".holdem-pot--pulse")).toBeNull();
+
+    board.render(flop, called, null, ko);
+    expect(board.element.querySelector(".holdem-callout--persisted")).toBeNull();
+  });
+
+  it("새 매치의 첫 핸드가 이전 매치의 첫 핸드보다 강해도 승급을 표시하지 않는다", () => {
+    const board = new HoldemBoard();
+
+    function firstHand(holeCards: readonly Card[]): SeatTableView {
+      const seats = opening.seats.map((seat) => (seat.id === "a" ? { ...seat, holeCards } : seat));
+
+      return { ...opening, seats, handNumber: 1 };
+    }
+
+    const previous = firstHand([
+      { rank: 7, suit: "hearts" },
+      { rank: 12, suit: "clubs" },
+    ]);
+    const next = firstHand([
+      { rank: 9, suit: "hearts" },
+      { rank: 9, suit: "clubs" },
+    ]);
+    board.render(previous, null, transition(null, previous), labels, {
+      hint: analyzeHandHint(previous.seats[0].holeCards, []),
+    });
+    expect(board.element.querySelector('.holdem-hand-badge[data-hand-tier="0"]')).not.toBeNull();
+
+    const timing = describeTableTransition(previous, next, HOLDEM_PACING_PROFILES.normal, {
+      isNewHandForced: true,
+    });
+    board.render(next, previous, timing, labels, {
+      hint: analyzeHandHint(next.seats[0].holeCards, []),
+    });
+    const badge = board.element.querySelector('.holdem-hand-badge[data-hand-tier="1"]');
+    expect.assert(badge);
+    expect(badge.classList).not.toContain("holdem-hand-badge--upgraded");
+  });
+
   it("내 좌석에 족보 강도와 승급 여부를 전달하고 힌트 공용 카드에만 같은 티어를 전달한다", () => {
     const renderSeat = vi.spyOn(seatRenderer, "renderSeat");
     onTestFinished(() => renderSeat.mockRestore());
@@ -381,13 +441,10 @@ describe("HoldemBoard", () => {
     expect(render({ ...fullHouse, handNumber: 3 }, nextTrips)?.isTierUpgraded).toBe(false);
   });
 
-  it("정산 화면을 복원하면 승자와 수령액만 표시하고 공개 연출을 반복하지 않는다", () => {
+  it("정산 화면을 복원하면 쇼다운 연출을 반복하지 않고 패배한 카드의 탈색을 유지한다", () => {
     const board = new HoldemBoard();
     board.setLocale(labels);
-    const shoved = applyAction(match, { type: "all-in" });
-    const previous = projectTableView(shoved, "a");
-    const showdown = projectTableView(applyAction(shoved, { type: "call" }), "a");
-    board.render(showdown, previous, transition(previous, showdown), labels);
+    board.render(showdown, beforeShowdown, transition(beforeShowdown, showdown), labels);
     const status = board.element.querySelector<HTMLElement>('[role="status"]');
     expect.assert(status);
     expect(status.style.getPropertyValue("--settle-delay")).toBe("2300ms");
@@ -398,11 +455,62 @@ describe("HoldemBoard", () => {
     expect(status.style.getPropertyValue("--settle-delay")).toBe("");
     expect(status.style.animationName).toBe("none");
     expect(board.element.querySelector(".holdem-card--dealt, .holdem-card--reveal")).toBeNull();
-    const winners = board.element.querySelectorAll<HTMLElement>(".holdem-card--winner");
-    expect(winners).toHaveLength(5);
 
-    for (const card of winners) {
-      expect(card.style.animationName).toBe("none");
+    for (const [selector, count] of [
+      [".holdem-seat--winner", 1],
+      [".holdem-card--winner", 5],
+      [".holdem-winnings", 1],
+      [".holdem-showdown-hand", 2],
+      [".holdem-card--showdown-up", 2],
+      [".holdem-card--showdown-down", 2],
+      [".holdem-card--loser", 2],
+    ] as const) {
+      const nodes = board.element.querySelectorAll<HTMLElement>(selector);
+      expect(nodes).toHaveLength(count);
+
+      for (const node of nodes) {
+        expect(node.style.animationName).toBe("none");
+      }
+    }
+
+    for (const card of board.element.querySelectorAll(".holdem-card--loser")) {
+      expect(card.classList).toContain("opacity-55");
+      expect(card.classList).toContain("grayscale-[45%]");
+    }
+  });
+
+  it("정산 도중 교체한 좌석은 쇼다운 연출을 반복하지 않고 최종 상태를 바로 표시한다", () => {
+    const board = new HoldemBoard();
+    board.render(showdown, beforeShowdown, transition(beforeShowdown, showdown), labels);
+    const renamed = {
+      ...showdown,
+      seats: showdown.seats.map((seat) => ({ ...seat, name: `${seat.name} 2` })),
+    };
+
+    expect(board.refreshSettledSeats(showdown, renamed, labels)).toBe(true);
+    expect(board.element.querySelector(".holdem-seat .holdem-card--reveal")).toBeNull();
+
+    for (const [selector, count] of [
+      [".holdem-seat", 2],
+      [".holdem-seat--winner", 1],
+      [".holdem-winnings", 1],
+      [".holdem-showdown-hand", 2],
+      [".holdem-card--showdown-up", 2],
+      [".holdem-card--showdown-down", 2],
+      [".holdem-card--loser", 2],
+    ] as const) {
+      const nodes = board.element.querySelectorAll<HTMLElement>(selector);
+      expect(nodes).toHaveLength(count);
+
+      for (const node of nodes) {
+        expect(node.style.getPropertyValue("--settle-delay")).toBe("");
+        expect(node.style.animationName).toBe("none");
+      }
+    }
+
+    for (const card of board.element.querySelectorAll(".holdem-card--loser")) {
+      expect(card.classList).toContain("opacity-55");
+      expect(card.classList).toContain("grayscale-[45%]");
     }
   });
 
