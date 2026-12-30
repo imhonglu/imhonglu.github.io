@@ -152,6 +152,14 @@ describe("renderDeckTracker", () => {
     expect(suits.reduce((sum, cell) => sum + Number(cell?.slice(2)), 0)).toBe(47);
   });
 
+  it("턴에서는 전체 아웃 수와 리버까지의 확률을 용어 버튼에 표시한다", () => {
+    const turn: Card[] = [...flop, { rank: 7, suit: "clubs" }];
+    const tracker = renderDeckTracker(analyzeHandHint(hole, turn), en);
+
+    expectTotal(tracker, "18 outs", "39.1%");
+    expect(terms(tracker, ".holdem-tracker-total")).toEqual([["table:outs", "tracker:total"]]);
+  });
+
   /** 미리보기 한도를 확인하기 위해 플롭의 아웃을 한 드로우에 모읍니다. */
   function renderPreview(count: number, labels = en) {
     const hint = analyzeHandHint(hole, flop);
