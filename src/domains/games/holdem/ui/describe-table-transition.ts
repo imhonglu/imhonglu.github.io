@@ -1,5 +1,15 @@
 import type { HoldemPacingProfile } from "../constants/pacing.ts";
-import type { ActionLogEntry, SeatId, SeatTableView } from "../types/game.ts";
+import type { ActionLogEntry, PublicSeatView, SeatId, SeatTableView } from "../types/game.ts";
+
+/** 내 좌석에서 본 핸드 정산 결과입니다. 정산 전에는 `null`입니다. */
+type ViewerSettlementOutcome =
+  | "match-won"
+  | "won"
+  | "lost"
+  | "eliminated"
+  | "folded"
+  | "spectating"
+  | null;
 
 /** 쇼다운에서 한 좌석의 홀 카드를 뒤집는 일정입니다. */
 interface RevealedSeatTiming {
@@ -34,6 +44,8 @@ export interface TableTransition {
   readonly settlementDelayMs: number;
   /** 같은 핸드에 추가된 마지막 행동입니다. 새 행동이 없으면 `null`입니다. */
   readonly latestAction: ActionLogEntry | null;
+  /** 현재 스트리트에서 각 좌석이 마지막으로 한 행동입니다. 정산 후에는 비웁니다. */
+  readonly seatLastActions: ReadonlyMap<SeatId, ActionLogEntry>;
   /** 팟 금액이 바뀌었는지 나타냅니다. */
   readonly hasPotChanged: boolean;
   /** 두 화면에 모두 있는 좌석 중 스택이 바뀐 좌석의 ID를 현재 순서대로 담습니다. */
@@ -44,12 +56,64 @@ export interface TableTransition {
   readonly isSettledNow: boolean;
   /** 내가 팟을 하나 이상 따냈는지 나타냅니다. */
   readonly isViewerWinner: boolean;
+  /** 내 좌석의 승패와 탈락, 폴드, 관전 여부를 구분합니다. */
+  readonly viewerOutcome: ViewerSettlementOutcome;
 }
 
 function isViewerTurn(view: SeatTableView): boolean {
   return (
     view.result === null && view.viewerSeatId !== null && view.actingSeatId === view.viewerSeatId
   );
+}
+
+/** 이번 핸드에서 탈락한 참가자와 이미 탈락해 관전 중인 좌석을 구분합니다. */
+function getViewerOutcome(
+  current: SeatTableView,
+  previousSeats: ReadonlyMap<SeatId, PublicSeatView>,
+): ViewerSettlementOutcome {
+  const { result, viewerSeatId } = current;
+  if (result === null) {
+    return null;
+  }
+  if (viewerSeatId === null) {
+    return "spectating";
+  }
+  if (result.winners.includes(viewerSeatId)) {
+    return current.matchWinnerId === viewerSeatId ? "match-won" : "won";
+  }
+
+  const viewerSeat = current.seats.find((seat) => seat.id === viewerSeatId);
+  if (
+    viewerSeat === undefined ||
+    viewerSeat.holeCardCount === 0 ||
+    (viewerSeat.isSittingOut &&
+      (previousSeats.get(viewerSeatId)?.isSittingOut ||
+        (viewerSeat.totalBet === 0 && !viewerSeat.hasFolded)))
+  ) {
+    return "spectating";
+  }
+  if (viewerSeat.hasFolded) {
+    return "folded";
+  }
+
+  return viewerSeat.stack === 0 ? "eliminated" : "lost";
+}
+
+/** 정산 전까지 현재 스트리트의 좌석별 마지막 행동을 반환합니다. */
+export function getSeatLastActions(current: SeatTableView): ReadonlyMap<SeatId, ActionLogEntry> {
+  if (current.result !== null) {
+    return new Map();
+  }
+
+  const actions = new Map<SeatId, ActionLogEntry>();
+  for (let index = current.log.length - 1; index >= 0; index--) {
+    const entry = current.log[index];
+    if (entry?.street === current.street && !actions.has(entry.actorId)) {
+      actions.set(entry.actorId, entry);
+    }
+  }
+
+  return actions;
 }
 
 /** 테이블 전환 시 이전 상태를 비교할지, 모션을 줄일지 지정합니다. */
@@ -142,6 +206,7 @@ export function describeTableTransition(
   const lastCueMs = dealtBoardCards.at(-1)?.delayMs ?? (hasReveals ? lastRevealEndMs : null);
   const settlementDelayMs =
     isSettledNow && !isReducedMotion && lastCueMs !== null ? lastCueMs + profile.settleLeadMs : 0;
+  const viewerOutcome = getViewerOutcome(current, previousSeats);
 
   return {
     isNewHand: isSameHand === false,
@@ -153,14 +218,13 @@ export function describeTableTransition(
     settlementDelayMs,
     latestAction:
       isSameHand && current.log.length > previous.log.length ? (current.log.at(-1) ?? null) : null,
+    seatLastActions: getSeatLastActions(current),
     hasPotChanged: previous !== null && previous.pot !== current.pot,
     changedStackSeatIds,
     isViewerTurnStart:
       isViewerTurn(current) && (isSameHand === false || isViewerTurn(previous) === false),
     isSettledNow,
-    isViewerWinner:
-      current.result !== null &&
-      current.viewerSeatId !== null &&
-      current.result.winners.includes(current.viewerSeatId),
+    isViewerWinner: viewerOutcome === "match-won" || viewerOutcome === "won",
+    viewerOutcome,
   };
 }

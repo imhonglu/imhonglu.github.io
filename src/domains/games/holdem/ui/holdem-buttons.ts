@@ -6,7 +6,7 @@ const buttonBase = [
 ].join(" ");
 const textButton = `${buttonBase} py-2 wrap-anywhere`;
 const standardButton = `${textButton} min-h-[44px] min-w-0 rounded-lg border px-3 font-semibold`;
-const actionButton = `${textButton} min-h-[48px] min-w-0 flex-auto rounded-lg px-3 max-sm:px-2 max-sm:text-xs`;
+const actionButton = `${textButton} min-h-[48px] min-w-11 rounded-lg px-3 max-sm:px-2 max-sm:text-xs`;
 const neutralHover = "enabled:hover:border-ink enabled:hover:bg-panel";
 const secondaryButton = `${standardButton} border-control bg-elevated text-ink ${neutralHover}`;
 const primaryColors = "border-ink bg-ink text-canvas enabled:hover:bg-ink/90";
@@ -30,10 +30,10 @@ export const holdemButtons = {
   primary: `${standardButton} ${primaryColors}`,
   iconClose: `${buttonBase} inline-flex size-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-transparent bg-transparent p-0 text-ink-muted enabled:hover:bg-panel enabled:hover:text-ink`,
   dangerSolid: `${standardButton} border-danger bg-danger text-canvas enabled:hover:bg-danger/90`,
-  ghost: `${actionButton} border border-control bg-transparent font-semibold text-ink-muted ${neutralHover} enabled:hover:text-ink`,
-  checkOrCall: `${actionButton} border border-control bg-elevated font-semibold text-ink ${neutralHover}`,
-  betOrRaise: `${actionButton} border font-semibold ${primaryColors}`,
-  allIn: `${actionButton} border-2 border-danger bg-danger-surface font-extrabold text-danger enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas`,
+  ghost: `${actionButton} flex-none border border-dashed border-line-strong bg-transparent font-medium text-ink-muted sm:min-w-26 ${neutralHover} enabled:hover:text-ink`,
+  checkOrCall: `${actionButton} flex-1 border-[1.5px] border-ink bg-elevated font-bold text-ink ${neutralHover}`,
+  betOrRaise: `${actionButton} flex-[1.35] border font-extrabold ${primaryColors}`,
+  allIn: `${actionButton} flex-none border-2 border-danger bg-danger-surface font-extrabold text-danger enabled:hover:border-danger enabled:hover:bg-danger enabled:hover:text-canvas sm:min-w-26`,
   segment: segmentButton,
   track: "flex flex-wrap items-center gap-0.5 rounded-lg bg-panel p-1",
 };

@@ -38,7 +38,7 @@ export interface HoldemMountOptions extends Pick<
   readonly isInitiallyMuted?: boolean;
   /** 저장한 힌트 설정보다 이 값을 우선합니다. 기본적으로 힌트를 켭니다. */
   readonly isHintInitiallyEnabled?: boolean;
-  /** 저장한 덱트래커 표시 설정보다 이 값을 우선합니다. 기본적으로 덱트래커를 표시합니다. */
+  /** 저장한 덱 트래커 표시 설정보다 이 값을 우선합니다. 기본적으로 덱 트래커를 표시합니다. */
   readonly isTrackerInitiallyVisible?: boolean;
   /** 호출자가 수명을 관리하는 사운드 플레이어를 선택적으로 지정합니다. */
   readonly sound?: HoldemSoundPlayer;

@@ -72,7 +72,7 @@ export interface HoldemP2pLabels {
   readonly trustNotice: string;
 }
 
-/** 내 패 힌트와 덱트래커에 표시하는 문구입니다. */
+/** 내 패 힌트와 덱 트래커에 표시하는 문구입니다. */
 interface HoldemHintLabels {
   readonly hintToggle: string;
   readonly trackerToggle: string;
@@ -173,12 +173,20 @@ export interface HoldemLabels {
   readonly splitPot: string;
   readonly matchOver: string;
   readonly yourTurn: string;
+  /** 히어로 좌석 상단에 표시하는 식별 배지의 문구입니다. */
+  readonly youTag: string;
+  /** 활성화된 액션 독 상단에 표시하는 안내 문구입니다. */
+  readonly yourTurnAction: string;
+  /** 족보 강도를 5칸으로 나타내는 핍의 접근성 이름입니다. */
+  readonly handStrength: string;
   readonly toAct: string;
   /** 플레이어가 다음 행동을 고민하는 동안 표시하는 문구입니다. */
   readonly thinking: string;
   readonly log: string;
-  /** 모바일 접이식 액션 기록 탭에 표시하는 짧은 제목입니다. */
+  /** 모바일 접이식 진행 기록 탭에 표시하는 짧은 제목입니다. */
   readonly logShort: string;
+  /** 진행 기록 헤더의 건수 뒤에 붙는 단위입니다. */
+  readonly logCountSuffix: string;
   readonly emptyLog: string;
   /** 상단 툴바에서 설정 팝오버를 여닫는 버튼의 문구입니다. */
   readonly settings: string;

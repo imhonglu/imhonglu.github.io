@@ -1,4 +1,5 @@
 import type { Card, Suit } from "../types/card.ts";
+import type { HandVisualTier } from "./classify-hand-tier.ts";
 import { formatCardCode } from "./format-card-code.ts";
 
 const suitPaths = {
@@ -34,6 +35,26 @@ const fullCard = [
   "in-[.holdem-player]:w-[clamp(3.125rem,5vw,4.5rem)] in-[.holdem-player]:text-[clamp(1.25rem,2.25vw,1.875rem)]",
   "max-sm:in-[.holdem-player]:w-14.5 max-sm:in-[.holdem-player]:text-2xl",
 ].join(" ");
+const fullFan = { left: "-rotate-[3deg]", right: "rotate-[3deg]" };
+const compactFan = { left: "-rotate-[5deg]", right: "rotate-[5deg]" };
+const showdownStyles = {
+  up: {
+    position: ["holdem-card--showdown-up", "-translate-y-1"],
+    push: "motion-safe:animate-[holdem-showdown-push-up_var(--duration-slow)_var(--ease-out)]",
+    pushAndLift:
+      "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both,holdem-showdown-push-up_var(--duration-slow)_var(--ease-out)]",
+    pushAndDim:
+      "motion-safe:animate-[holdem-showdown-push-up_var(--duration-slow)_var(--ease-out),holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+  },
+  down: {
+    position: ["holdem-card--showdown-down", "translate-y-1"],
+    push: "motion-safe:animate-[holdem-showdown-push-down_var(--duration-slow)_var(--ease-out)]",
+    pushAndLift:
+      "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both,holdem-showdown-push-down_var(--duration-slow)_var(--ease-out)]",
+    pushAndDim:
+      "motion-safe:animate-[holdem-showdown-push-down_var(--duration-slow)_var(--ease-out),holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+  },
+};
 
 /** 승리 테두리와 그림자를 표시할 수 있는 카드 앞면을 반환합니다. */
 function createRevealFront(wrapper: HTMLElement, isWinner: boolean) {
@@ -76,6 +97,14 @@ export interface CreateCardElementOptions {
   readonly isCompact?: boolean;
   /** 일반 표시 외에 진입·뒤집기·힌트 중 하나만 선택합니다. */
   readonly presentation?: CardPresentation;
+  /** 홀 카드 두 장을 부채꼴로 기울일 방향입니다. */
+  readonly fanAngle?: "left" | "right";
+  /** 쇼다운에서 테이블 중앙 쪽으로 내미는 방향입니다. */
+  readonly showdownPush?: "up" | "down";
+  /** 쇼다운에서 패배한 카드의 채도와 투명도를 낮춥니다. */
+  readonly isLosingShowdown?: boolean;
+  /** 힌트 강조 카드의 족보 시각 티어입니다. */
+  readonly hintTier?: HandVisualTier;
 }
 
 /**
@@ -89,13 +118,26 @@ export function createCardElement(
 ): HTMLElement {
   const isRevealed = card !== null && options.presentation === "reveal";
   const isWinner = card !== null && options.isWinner === true;
+  const isLosingShowdown = card !== null && options.isLosingShowdown === true && !isWinner;
   const element = document.createElement("span");
   const size = options.isCompact ? compactCard : fullCard;
   element.className = `${isRevealed ? revealedCardClasses : cardClasses} ${size}`;
   element.setAttribute("role", "img");
   element.lang = "en";
 
-  if (options.presentation === "deal") {
+  if (options.showdownPush !== undefined) {
+    const style = showdownStyles[options.showdownPush];
+    element.classList.add("rotate-0", ...style.position);
+
+    // 전진과 정산 효과가 서로 덮어쓰지 않도록 하나의 애니메이션 클래스로 묶습니다.
+    if (!isRevealed) {
+      element.classList.add(
+        isWinner ? style.pushAndLift : isLosingShowdown ? style.pushAndDim : style.push,
+      );
+    } else if (options.isCompact) {
+      element.classList.add("scale-[1.06]");
+    }
+  } else if (options.presentation === "deal" && !isLosingShowdown) {
     element.classList.add(
       "holdem-card--dealt",
       isWinner
@@ -106,6 +148,25 @@ export function createCardElement(
     element.classList.add(
       "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
     );
+  }
+
+  if (options.fanAngle !== undefined && options.showdownPush === undefined) {
+    const fan = options.isCompact ? compactFan : fullFan;
+    element.classList.add("origin-bottom", fan[options.fanAngle]);
+  }
+
+  if (isLosingShowdown) {
+    element.classList.add(
+      "holdem-card--loser",
+      "motion-reduce:opacity-55",
+      "motion-reduce:grayscale-[45%]",
+    );
+
+    if (isRevealed || options.showdownPush === undefined) {
+      element.classList.add(
+        "motion-safe:animate-[holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+      );
+    }
   }
 
   if (card === null) {
@@ -122,10 +183,18 @@ export function createCardElement(
   face.classList.add("bg-white", "dark:bg-[#f4f5f7]", "shadow-card");
 
   if (isWinner) {
-    element.classList.add("holdem-card--winner", "-translate-y-[6px]");
+    element.classList.add("holdem-card--winner");
+    if (options.showdownPush === undefined) {
+      element.classList.add("-translate-y-[6px]");
+    }
     face.classList.add("border-positive", "ring-2", "ring-positive");
   } else if (options.presentation === "hint") {
-    face.classList.add("holdem-card--hinted", "border-caution", "ring-2", "ring-caution");
+    face.classList.add("holdem-card--hinted", "ring-2");
+    if (options.hintTier === 3) {
+      face.classList.add("border-positive", "ring-positive", "-translate-y-[4px]");
+    } else {
+      face.classList.add("border-caution", "ring-caution", "-translate-y-[3px]");
+    }
   } else {
     face.classList.add("border-[#14171f]/16");
   }

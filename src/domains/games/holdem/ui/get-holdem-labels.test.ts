@@ -177,6 +177,37 @@ describe("getHoldemLabels", () => {
   });
 
   it.each([
+    ["ko", "진행 기록", "아직 기록이 없습니다.", "건", "덱 트래커"],
+    ["en", "Hand log", "No actions yet.", "", "Deck Tracker"],
+  ])(
+    "localizes the hand log and deck tracker in %s",
+    (locale, log, emptyLog, logCountSuffix, trackerTitle) => {
+      expect(getHoldemLabels(locale)).toMatchObject({
+        log,
+        emptyLog,
+        logCountSuffix,
+        hint: { trackerTitle },
+      });
+    },
+  );
+
+  it.each([
+    ["ko", "나", "내 차례 - 행동을 선택하세요", "족보 강도"],
+    ["en", "You", "Your turn - choose an action", "Hand strength"],
+  ])(
+    "localizes hero, action dock and hand strength labels in %s",
+    (locale, youTag, yourTurnAction, handStrength) => {
+      const labels = getHoldemLabels(locale);
+
+      for (const label of [labels.youTag, labels.yourTurnAction, labels.handStrength]) {
+        expect(label).toMatch(/\S/u);
+      }
+
+      expect(labels).toMatchObject({ youTag, yourTurnAction, handStrength });
+    },
+  );
+
+  it.each([
     ["en", "47 unseen"],
     ["ko", "미공개 47장"],
   ])("formats the unseen card count in %s", (locale, expected) => {
@@ -285,6 +316,7 @@ describe("getHoldemLabels", () => {
   it.each(["ko", "en"])("uses nonempty keyboard text throughout %s labels", (locale) => {
     const {
       hint: { unseenPrefix, ...hint },
+      logCountSuffix,
       ...table
     } = getHoldemLabels(locale);
 
@@ -300,6 +332,7 @@ describe("getHoldemLabels", () => {
     }
 
     checkText({ ...table, hint });
+    checkText(`3${logCountSuffix}`);
     checkText(`${unseenPrefix}47${hint.unseenSuffix}`);
     expect(unseenPrefix).toMatch(locale === "ko" ? /\S/u : /^$/u);
   });

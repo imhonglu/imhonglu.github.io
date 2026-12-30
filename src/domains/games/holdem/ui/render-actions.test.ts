@@ -79,6 +79,31 @@ function expectActionTerm(button: HTMLButtonElement, term: string) {
 }
 
 describe("renderActions", () => {
+  it("액션 영역 맨 위에 내 차례와 콜에 필요한 금액을 표시한다", () => {
+    const { element } = renderTurn();
+    const header = element.firstElementChild;
+    expect.assert(header);
+    expect(header.classList).toContain("holdem-actions-header");
+    expect(header.classList).toContain("justify-between");
+    expect(header.classList).toContain("border-b");
+    const turn = header.firstElementChild;
+    expect(turn?.textContent).toBe(getHoldemLabels("en").yourTurnAction);
+    expect(turn?.classList).toContain("text-caution");
+    expect(turn?.querySelector('[aria-hidden="true"]')?.classList).toContain("bg-caution");
+    expect(header.lastElementChild?.textContent).toBe("Call 10");
+    expect(header.lastElementChild?.classList).toContain("tabular-nums");
+  });
+
+  it("체크할 수 있으면 현재 언어로 내 차례와 팟을 표시한다", () => {
+    const called = applyAction(match, { type: "call" });
+    const labels = getHoldemLabels("ko");
+    const { element } = renderTurn(projectTableView(called, "B"), getLegalActions(called), labels);
+    const header = element.querySelector(".holdem-actions-header");
+
+    expect(header?.firstElementChild?.textContent).toBe(labels.yourTurnAction);
+    expect(header?.lastElementChild?.textContent).toBe("팟 40");
+  });
+
   it("슬라이더의 최소 조작 폭을 유지하고 공간이 부족하면 프리셋을 다음 줄로 보낸다", () => {
     const { element, slider } = renderTurn();
     const sizing = element.querySelector(".holdem-sizing");

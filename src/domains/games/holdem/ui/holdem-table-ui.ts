@@ -1,4 +1,4 @@
-// cspell:words preflop
+// cspell:words allin preflop
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
 import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
 import { HOLDEM_PACING_PROFILES, type HoldemSpeed } from "../constants/pacing.ts";
@@ -8,7 +8,7 @@ import type { HandHint } from "../types/hand-hint.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
-import { describeTableTransition } from "./describe-table-transition.ts";
+import { describeTableTransition, type TableTransition } from "./describe-table-transition.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemBoard } from "./holdem-board.ts";
@@ -73,6 +73,54 @@ export interface HoldemTableRenderOptions extends HoldemToolbarPermissions {
 const primary = `${holdemButtons.primary} flex-1`;
 const secondary = `${holdemButtons.secondary} flex-1`;
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
+
+const vignetteBase = `holdem-vignette pointer-events-none fixed inset-0 z-10 transition-opacity duration-(--duration-slow) ease-out motion-reduce:transition-none ${holdemSurfaces.hideInLobby}`;
+
+/** 화면 외곽에 표시하는 상태별 색과 정지 상태의 불투명도, 한 번만 재생하는 연출입니다. */
+const vignetteStyles = {
+  turn: {
+    tint: "var(--caution) 18%",
+    opacity: "opacity-55",
+    animation: "motion-safe:animate-[holdem-vignette-turn_550ms_var(--ease-out)_both]",
+  },
+  "all-in": {
+    tint: "var(--danger) 22%",
+    opacity: "opacity-0",
+    animation: "motion-safe:animate-[holdem-vignette-allin_340ms_var(--ease-out)_both]",
+  },
+  win: {
+    tint: "var(--positive) 20%",
+    opacity: "opacity-35",
+    animation:
+      "motion-safe:animate-[holdem-vignette-win_700ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
+  },
+  "match-win": {
+    tint: "var(--positive) 26%",
+    opacity: "opacity-45",
+    animation:
+      "motion-safe:animate-[holdem-vignette-match-win_900ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
+  },
+  loss: {
+    tint: "var(--danger) 22%",
+    opacity: "opacity-0",
+    animation:
+      "motion-safe:animate-[holdem-vignette-loss_380ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
+  },
+} as const;
+
+/** 화면 외곽 비네트로 알리는 상태입니다. */
+type VignetteState = keyof typeof vignetteStyles;
+
+function isReducedMotion() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function isViewerTurn({ result, viewerSeatId, actingSeatId }: SeatTableView) {
+  return result === null && viewerSeatId !== null && actingSeatId === viewerSeatId;
+}
 
 /** 모바일 화면에서 한 번에 하나만 펼칠 수 있는 보조 패널입니다. */
 type MobilePanel = "tracker" | "log";
@@ -149,6 +197,19 @@ export class HoldemTableUi {
   );
   readonly #main: HTMLElement;
   readonly #rail: HTMLElement;
+  // 올인 연출의 transform이 fixed 기준을 바꾸지 않도록 테이블 밖의 루트에 직접 둡니다.
+  readonly #vignette = createElement("div", `${vignetteBase} opacity-0`, "", "viewport-vignette");
+  #vignetteSettleAtMs: number | null = null;
+  readonly #dock = createElement(
+    "div",
+    [
+      `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 px-4 py-2`,
+      "max-sm:sticky max-sm:bottom-0 max-sm:z-[5] max-sm:p-2.5 max-sm:shadow-modal",
+      "[&.holdem-action-dock--active]:border-caution [&.holdem-action-dock--active]:ring-2 [&.holdem-action-dock--active]:ring-caution/20",
+      "[&.holdem-action-dock--waiting]:border-line [&.holdem-action-dock--waiting]:bg-panel/80",
+      "group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden",
+    ].join(" "),
+  );
   readonly #controls = createElement(
     "div",
     "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[100px]",
@@ -170,15 +231,19 @@ export class HoldemTableUi {
   );
   readonly #log = createElement(
     "div",
-    `holdem-log ${holdemSurfaces.railPanel} max-lg:data-[mobile-open=false]:hidden`,
+    `holdem-log ${holdemSurfaces.railPanel} max-lg:data-[mobile-open=false]:hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col`,
   );
   readonly #logTitle = createElement(
     "strong",
     `holdem-log-title block ${holdemTypography.panelTitle}`,
   );
+  readonly #logCount = createElement(
+    "span",
+    "holdem-log-count text-xs font-medium text-ink-muted tabular-nums",
+  );
   readonly #history = createElement(
     "ol",
-    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-y-auto pr-0.5 text-xs/[1.4]",
+    "holdem-history mt-1.5 grid min-h-25 max-h-56 content-start divide-y divide-line/60 overflow-y-auto pr-0.5 text-xs/[1.4] lg:min-h-0 lg:flex-1 lg:max-h-none",
   );
   readonly #overlay = createElement(
     "div",
@@ -212,6 +277,7 @@ export class HoldemTableUi {
         onOpen: () => {
           this.#toolbar.closeSettings();
           this.#termTooltip.hide();
+          this.#clearVignette();
         },
       });
       this.#toolbar = new HoldemToolbar({
@@ -242,16 +308,12 @@ export class HoldemTableUi {
         ].join(" "),
       );
       this.#main = createElement("div", "holdem-main flex min-w-0 flex-col gap-2.5 max-sm:gap-2");
-      const dock = createElement(
-        "div",
-        `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 px-4 py-2 max-sm:sticky max-sm:bottom-0 max-sm:z-[5] max-sm:p-2.5 max-sm:shadow-modal group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
-      );
-      dock.append(this.#controls);
-      this.#main.append(this.#board.element, dock);
+      this.#dock.append(this.#controls);
+      this.#main.append(this.#board.element, this.#dock);
 
       this.#rail = createElement(
         "aside",
-        `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
+        `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2 lg:h-0 lg:min-h-full`,
       );
       const mobileRailId = ++nextMobileRailId;
       this.#tracker.id = `holdem-mobile-tracker-panel-${mobileRailId}`;
@@ -260,7 +322,12 @@ export class HoldemTableUi {
       this.#mobileLogToggle = this.#createMobileToggle("log");
       this.#mobileRailBar.setAttribute("role", "region");
       this.#mobileRailBar.append(this.#mobileTrackerToggle, this.#mobileLogToggle);
-      this.#log.append(this.#logTitle, this.#history);
+      const logHeader = createElement(
+        "div",
+        "holdem-log-header flex items-baseline justify-between gap-2",
+      );
+      logHeader.append(this.#logTitle, this.#logCount);
+      this.#log.append(logHeader, this.#history);
       this.#setMobilePanel(null);
       this.#rail.append(this.#mobileRailBar, this.#tracker, this.#log);
       this.#rail.addEventListener("keydown", (event) => this.#dismissMobilePanel(event), {
@@ -268,7 +335,9 @@ export class HoldemTableUi {
       });
       stage.append(this.#main, this.#rail, this.#overlay);
       const { element, shortcutHelp } = this.#toolbar;
-      this.#root.append(element, stage, shortcutHelp, this.#rules.backdrop);
+      this.#vignette.setAttribute("aria-hidden", "true");
+      this.#vignette.addEventListener("animationend", () => this.#settleVignette(), { signal });
+      this.#root.append(this.#vignette, element, stage, shortcutHelp, this.#rules.backdrop);
       this.#applyStaticLabels();
       this.#termTooltip = new HoldemTermTooltip({
         root: this.#root,
@@ -277,6 +346,8 @@ export class HoldemTableUi {
       // 대기실은 테이블 갱신과 무관하게 열리거나 닫힐 수 있습니다.
       this.#overlayObserver = new MutationObserver(() => this.#syncOverlayVisibility());
       this.#overlayObserver.observe(this.#overlay, { childList: true });
+      // 규칙 모달을 닫으면 가려 둔 현재 상태의 비네트를 다시 표시합니다.
+      this.#overlayObserver.observe(this.#rules.backdrop, { childList: true });
       container.append(this.#root);
       this.#syncOverlayVisibility();
       this.#toolbar.bindShortcuts(this.#root, this.#overlay);
@@ -337,7 +408,7 @@ export class HoldemTableUi {
     this.#board.setLocale(labels);
     this.#logTitle.textContent = labels.log;
     this.#mobileRailBar.setAttribute("aria-label", labels.mobileRailLabel);
-    this.#syncMobileRail();
+    this.#syncRailSummary();
   }
 
   /** 컨트롤러에 변경을 알리지 않고 다음 전환부터 적용할 속도를 설정합니다. */
@@ -433,19 +504,30 @@ export class HoldemTableUi {
         ? null
         : describeTableTransition(previous, view, profile, {
             isNewHandForced,
-            isReducedMotion:
-              typeof window.matchMedia === "function" &&
-              window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+            isReducedMotion: isReducedMotion(),
           });
 
     if (!isTransitionEnabled || transition?.isNewHand) {
       this.cancelPendingAudio();
+
+      if (!isTransitionEnabled) {
+        this.#vignetteSettleAtMs = null;
+      }
     }
 
     const isLocaleRefresh = lastRender !== null && lastRender.locale !== labels.locale;
     this.#lastRender = { view, legalActions, options, locale: labels.locale };
 
     this.#toolbar.updateState(view, options);
+    this.#syncDock(view);
+
+    // 같은 정산을 다시 받으면 카드 공개와 함께 재생 중인 비네트를 유지합니다.
+    if (!isSameSettlement) {
+      this.#syncVignette(transition);
+    } else if (previous.matchWinnerId !== view.matchWinnerId) {
+      this.#syncVignette(null);
+    }
+
     const activeFocusKey =
       this.#root.querySelector<HTMLElement>(":focus[data-focus-key]")?.dataset.focusKey;
 
@@ -556,6 +638,7 @@ export class HoldemTableUi {
     cleanup(() => this.#overlayObserver?.disconnect());
     cleanup(() => this.#termTooltip?.dispose());
     cleanup(() => this.#rules?.dispose());
+    cleanup(() => this.#clearVignette());
 
     if (this.#isSoundOwner) {
       cleanup(() => this.#sound.dispose());
@@ -568,6 +651,7 @@ export class HoldemTableUi {
     cleanup(() => this.#root.parentNode?.removeChild(this.#root));
     this.#lastRender = null;
     this.#lastHint = null;
+    this.#vignetteSettleAtMs = null;
 
     return errors;
   }
@@ -582,6 +666,122 @@ export class HoldemTableUi {
       this.#toolbar.closeSettings();
       this.#termTooltip.hide();
     }
+
+    // 덮개가 닫히는 사이에 새로 시작한 연출은 끊지 않습니다.
+    if (hasOverlay || this.#vignette.dataset.vignette === undefined) {
+      this.#syncVignette(null);
+    }
+  }
+
+  /** 내 차례와 상대를 기다리는 동안을 액션 도크의 테두리와 배경으로 구분합니다. */
+  #syncDock(view: SeatTableView) {
+    const isActive = isViewerTurn(view);
+    const isWaiting = view.result === null && view.viewerSeatId !== null && !isActive;
+    this.#dock.classList.toggle("holdem-action-dock--active", isActive);
+    this.#dock.classList.toggle("holdem-action-dock--waiting", isWaiting);
+  }
+
+  /**
+   * 현재 핸드 상태를 화면 외곽 비네트에 반영합니다.
+   *
+   * @param transition - 기존 정산 시점에 맞춰 현재 상태를 복원할 때는 `null`을 전달합니다.
+   */
+  #syncVignette(transition: TableTransition | null) {
+    const view = this.#lastRender?.view;
+
+    // 규칙 모달이나 대기실이 테이블을 가린 동안에도 카드 공개는 계속됩니다.
+    if (!view || view.result === null) {
+      this.#vignetteSettleAtMs = null;
+    } else if (transition?.isSettledNow) {
+      this.#vignetteSettleAtMs =
+        transition.settlementDelayMs > 0 ? Date.now() + transition.settlementDelayMs : null;
+    }
+
+    if (!view || this.#overlay.childElementCount > 0 || this.#rules.isOpen()) {
+      this.#clearVignette();
+      return;
+    }
+
+    if (view.result !== null) {
+      const { viewerOutcome } =
+        transition ??
+        describeTableTransition(null, view, HOLDEM_PACING_PROFILES[this.#toolbar.speed]);
+      const remainingDelayMs =
+        transition === null && this.#vignetteSettleAtMs !== null
+          ? Math.max(0, this.#vignetteSettleAtMs - Date.now())
+          : 0;
+      const settlementDelayMs = transition?.settlementDelayMs ?? remainingDelayMs;
+      const isAnimated = transition === null ? remainingDelayMs > 0 : transition.isSettledNow;
+
+      if (viewerOutcome === "match-won") {
+        this.#showVignette("match-win", isAnimated, settlementDelayMs);
+      } else if (viewerOutcome === "won") {
+        this.#showVignette("win", isAnimated, settlementDelayMs);
+      } else if (
+        isAnimated &&
+        (viewerOutcome === "lost" || viewerOutcome === "eliminated") &&
+        !isReducedMotion()
+      ) {
+        this.#showVignette("loss", true, settlementDelayMs);
+      } else {
+        this.#clearVignette();
+      }
+
+      return;
+    }
+
+    if (transition?.latestAction?.action.type === "all-in" && !isReducedMotion()) {
+      this.#showVignette("all-in", true);
+    } else if (isViewerTurn(view)) {
+      this.#showVignette("turn", transition?.isViewerTurnStart ?? false);
+    } else {
+      this.#clearVignette();
+    }
+  }
+
+  /** 상태별 비네트를 표시하고, 같은 상태가 이어져도 연출은 처음부터 재생합니다. */
+  #showVignette(state: VignetteState, isAnimated: boolean, settlementDelayMs = 0) {
+    const { tint, opacity, animation } = vignetteStyles[state];
+    const node = this.#vignette;
+    node.dataset.vignette = state;
+    node.style.background = `radial-gradient(ellipse at center, transparent 58%, color-mix(in srgb, ${tint}, transparent) 100%)`;
+    // 정산을 기다리는 동안 불투명도 전환이 먼저 실행되어 승패가 드러나지 않게 합니다.
+    node.style.transition = isAnimated ? "none" : "";
+    node.className = `${vignetteBase} ${opacity}`;
+
+    if (isAnimated && settlementDelayMs > 0) {
+      node.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
+    } else {
+      node.style.removeProperty("--settle-delay");
+    }
+
+    if (isAnimated) {
+      node.getBoundingClientRect();
+      node.classList.add(animation);
+    }
+  }
+
+  /** 짧은 충격이 끝나면 비네트를 지우고, 내 차례라면 차례 표시로 되돌립니다. */
+  #settleVignette() {
+    const { vignette } = this.#vignette.dataset;
+
+    if (vignette === "win" || vignette === "match-win" || vignette === "loss") {
+      this.#vignetteSettleAtMs = null;
+    }
+
+    if (vignette === "all-in" || vignette === "loss") {
+      this.#syncVignette(null);
+    }
+  }
+
+  /** 진행 중인 연출까지 멈추고 비네트를 즉시 숨깁니다. */
+  #clearVignette() {
+    const node = this.#vignette;
+    delete node.dataset.vignette;
+    node.style.background = "";
+    node.style.transition = "";
+    node.style.removeProperty("--settle-delay");
+    node.className = `${vignetteBase} opacity-0`;
   }
 
   /** 테이블에서 확인할 수 있는 용어의 설명과 족보별 예시를 반환합니다. */
@@ -796,7 +996,7 @@ export class HoldemTableUi {
       this.#tracker.replaceChildren();
     }
 
-    this.#syncMobileRail();
+    this.#syncRailSummary();
   }
 
   /** 같은 버튼을 다시 누르면 패널을 접고, 다른 버튼을 누르면 그 패널만 펼칩니다. */
@@ -825,13 +1025,14 @@ export class HoldemTableUi {
     this.#mobileLogToggle.setAttribute("aria-expanded", isLogOpen);
   }
 
-  /** 최신 패와 기록 수를 모바일 버튼에 요약하고, 트래커를 끄면 펼친 트래커도 접습니다. */
-  #syncMobileRail() {
+  /** 기록 건수와 모바일 요약을 갱신하고, 트래커를 끄면 펼친 트래커도 접습니다. */
+  #syncRailSummary() {
     const labels = this.#labels;
     const { trackerToggle } = labels.hint;
     const { isTrackerVisible } = this.#toolbar;
     const hint = isTrackerVisible ? this.#lastHint : null;
     const logCount = this.#lastRender?.view.log.length ?? 0;
+    this.#logCount.textContent = `${logCount}${labels.logCountSuffix}`;
     this.#mobileTrackerToggle.hidden = !isTrackerVisible;
     this.#mobileTrackerToggle.textContent = hint
       ? `${trackerToggle} · ${describeTrackerSummary(hint, labels)}`

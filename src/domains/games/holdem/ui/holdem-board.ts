@@ -2,11 +2,12 @@
 import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
 import type { HandResult, PublicSeatView, SeatTableView, Street } from "../types/game.ts";
 import type { HandHint } from "../types/hand-hint.ts";
+import { classifyHandTier, type HandVisualTier } from "./classify-hand-tier.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
 import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
-import type { TableTransition } from "./describe-table-transition.ts";
+import { getSeatLastActions, type TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
@@ -35,6 +36,8 @@ const neutralTransition: TableTransition = {
   isViewerTurnStart: false,
   isSettledNow: false,
   isViewerWinner: false,
+  viewerOutcome: null,
+  seatLastActions: new Map(),
 };
 
 const emptySet: ReadonlySet<string> = new Set();
@@ -88,12 +91,16 @@ function winningCardCodes(result: HandResult | null) {
   );
 }
 
-/** 정산 결과를 복원할 때 새로 삽입한 요소에서 승리 연출이 반복되지 않게 합니다. */
+/** 정산 결과를 복원할 때 쇼다운 연출을 반복하지 않고 패배한 카드의 탈색을 유지합니다. */
 function suppressSettlementAnimation(container: HTMLElement) {
   for (const node of container.querySelectorAll<HTMLElement>(
-    ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
+    ".holdem-seat--winner, .holdem-card--winner, .holdem-card--loser, .holdem-winnings, .holdem-showdown-hand, .holdem-card--showdown-up, .holdem-card--showdown-down",
   )) {
     node.style.animationName = "none";
+
+    if (node.classList.contains("holdem-card--loser")) {
+      node.classList.add("opacity-55", "grayscale-[45%]");
+    }
   }
 }
 
@@ -119,15 +126,16 @@ export class HoldemBoard {
   readonly element = createElement(
     "div",
     [
-      `holdem-table ${holdemSurfaces.frame} grid flex-1 grid-rows-[auto_auto_1fr_auto] items-center gap-2 bg-panel`,
+      `holdem-table ${holdemSurfaces.frame} relative grid flex-1 grid-rows-[auto_auto_1fr_auto] items-center gap-2 overflow-hidden bg-panel`,
+      "md:before:pointer-events-none md:before:absolute md:before:inset-x-10 md:before:inset-y-11 md:before:rounded-full md:before:border md:before:border-line-strong/60 md:before:bg-canvas/40 md:before:content-['']",
       "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
-      "max-sm:gap-3 max-sm:px-2 max-sm:py-3",
+      "max-sm:gap-2 max-sm:px-2 max-sm:py-2",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
     ].join(" "),
   );
   readonly #meta = createElement(
     "div",
-    "holdem-table-meta flex items-center justify-center gap-1.5 text-xs leading-none font-medium text-ink-muted tabular-nums",
+    "holdem-table-meta relative z-[1] flex items-center justify-center gap-1.5 text-xs leading-none font-medium text-ink-muted tabular-nums",
   );
   readonly #seats = createElement("span", "holdem-table-seats");
   readonly #hand = createElement("span", "holdem-hand");
@@ -137,15 +145,15 @@ export class HoldemBoard {
   );
   readonly #opponents = createElement(
     "div",
-    "holdem-opponents flex flex-wrap justify-center gap-3 max-sm:gap-2",
+    "holdem-opponents relative z-[1] flex w-full max-w-224 flex-wrap justify-center gap-3 justify-self-center pb-2 max-sm:gap-2 max-sm:pb-1",
   );
   readonly #player = createElement(
     "div",
-    "holdem-player w-full max-w-88 justify-self-center empty:hidden",
+    "holdem-player relative z-[1] w-full max-w-102 justify-self-center empty:hidden",
   );
   readonly #center = createElement(
     "div",
-    "holdem-center grid w-full grid-cols-1 justify-items-center gap-1 self-center",
+    "holdem-center relative z-[1] grid w-full grid-cols-1 justify-items-center gap-1 self-center",
   );
   readonly #streets = createElement(
     "div",
@@ -170,6 +178,9 @@ export class HoldemBoard {
     "div",
     "holdem-status min-h-8.5 w-full max-w-92 rounded-md border border-line bg-elevated px-3 py-1.5 text-sm leading-snug font-semibold text-balance max-sm:[&.holdem-status--routine]:sr-only [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
+
+  #lastHandNumber: number | null = null;
+  #lastHandTier: HandVisualTier | null = null;
 
   /** 블라인드, 진행 단계와 팟 버튼은 차례가 바뀌어도 같은 요소를 유지합니다. */
   constructor() {
@@ -217,14 +228,28 @@ export class HoldemBoard {
   ): void {
     const { result, config } = view;
     const { hint = null } = options;
-    const transition = timing ?? neutralTransition;
+    const transition: TableTransition = timing ?? {
+      ...neutralTransition,
+      seatLastActions: getSeatLastActions(view),
+    };
     const isTransitionEnabled = timing !== null;
     const isHintVisible = result === null && hint !== null;
     const hintedCards = isHintVisible ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
     const handBadge = isHintVisible ? formatHandSummary(hint, labels) : null;
     const handTermKey = isHintVisible ? getHandTermKey(hint) : null;
+    const { tier, pips } = isHintVisible ? classifyHandTier(hint) : { tier: null, pips: null };
+    const isTierUpgraded =
+      isTransitionEnabled &&
+      transition.isSameHand &&
+      previous !== null &&
+      this.#lastHandNumber === view.handNumber &&
+      this.#lastHandTier !== null &&
+      tier !== null &&
+      tier > this.#lastHandTier;
     const winningCards = winningCardCodes(result);
 
+    this.#lastHandNumber = view.handNumber;
+    this.#lastHandTier = tier;
     this.#seats.textContent = `${view.seats.length}P`;
     this.#hand.textContent = `${labels.hand} #${view.handNumber}`;
     this.#blinds.textContent = `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`;
@@ -232,6 +257,9 @@ export class HoldemBoard {
       hintedCards,
       handBadge,
       handTermKey,
+      handTier: tier,
+      handPips: pips,
+      isTierUpgraded,
     });
     this.#renderStreets(
       view.street,
@@ -256,7 +284,7 @@ export class HoldemBoard {
       }
     }
 
-    this.#renderCards(view, transition, winningCards, hintedCards);
+    this.#renderCards(view, transition, winningCards, hintedCards, tier);
 
     const isRoutine = result === null && options.statusMessage == null;
     const isViewerTurn =
@@ -300,6 +328,27 @@ export class HoldemBoard {
         this.#opponents.append(renderSeat(seat, view, labels, winningCards, transition));
       }
     }
+
+    this.#positionOpponents();
+  }
+
+  /** 양 끝에서 같은 거리에 있는 상대 좌석을 같은 높이에 놓습니다. */
+  #positionOpponents() {
+    const opponents = Array.from(this.#opponents.children);
+    const count = opponents.length;
+
+    for (const [index, seat] of opponents.entries()) {
+      const distance = Math.min(index, count - 1 - index);
+      const isEnd = count > 1 && count <= 3 && distance === 0;
+      const isOuter = count >= 4 && distance === 0;
+      const isInner = count >= 4 && distance === 1;
+      seat.classList.toggle("translate-y-1.5", isEnd);
+      seat.classList.toggle("md:translate-y-4", isEnd);
+      seat.classList.toggle("sm:translate-y-2", isOuter);
+      seat.classList.toggle("md:translate-y-6", isOuter);
+      seat.classList.toggle("sm:translate-y-1", isInner);
+      seat.classList.toggle("md:translate-y-2", isInner);
+    }
   }
 
   /** 새로 배분한 카드만 공개하고 승리한 카드는 정산 시점에 맞춰 강조합니다. */
@@ -308,6 +357,7 @@ export class HoldemBoard {
     transition: TableTransition,
     winningCards: ReadonlySet<string>,
     hintedCards: ReadonlySet<string>,
+    tier: HandVisualTier | null,
   ) {
     const dealtByIndex = new Map(
       transition.dealtBoardCards.map(({ index, delayMs }) => [index, delayMs]),
@@ -331,10 +381,12 @@ export class HoldemBoard {
       const delayMs = dealtByIndex.get(index);
       const code = formatCardCode(card);
       const isWinner = winningCards.has(code);
+      const presentation =
+        delayMs !== undefined ? "deal" : !isWinner && hintedCards.has(code) ? "hint" : undefined;
       const face = createCardElement(card, {
         isWinner,
-        presentation:
-          delayMs !== undefined ? "deal" : !isWinner && hintedCards.has(code) ? "hint" : undefined,
+        presentation,
+        hintTier: presentation === "hint" && tier !== null ? tier : undefined,
       });
 
       if (delayMs !== undefined) {
@@ -392,6 +444,10 @@ export class HoldemBoard {
         container.lastElementChild?.remove();
         hasChanges = true;
       }
+    }
+
+    if (hasChanges) {
+      this.#positionOpponents();
     }
 
     return hasChanges;
