@@ -12,6 +12,7 @@ import { getHandTermKey } from "./get-hand-term-key.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { holdemTypography } from "./holdem-typography.ts";
+import { selectTrackerSummary } from "./select-tracker-summary.ts";
 
 const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } satisfies Record<
   Suit,
@@ -63,23 +64,20 @@ function termLabel(
 /** 프리플롭에서는 첫 드로우의 아웃을, 플롭과 턴에서는 중복을 뺀 전체 아웃을 표시합니다. */
 function renderTotal(hint: HandHint, labels: HoldemLabels) {
   const classes = "holdem-tracker-total shrink-0";
-  const draw = hint.street === "preflop" ? hint.draws[0] : undefined;
+  const summary = selectTrackerSummary(hint);
 
-  if (hint.street === "preflop" && !draw) {
-    return createElement("span", `${classes} font-semibold text-ink-muted`, "");
-  }
-
-  if (hint.street === "river" || (!draw && hint.totalUniqueOuts === 0)) {
-    const message = hint.street === "river" ? labels.hint.riverLocked : labels.hint.noDraws;
+  if (summary === null) {
+    const message =
+      hint.street === "preflop"
+        ? ""
+        : hint.street === "river"
+          ? labels.hint.riverLocked
+          : labels.hint.noDraws;
 
     return createElement("span", `${classes} font-semibold text-ink-muted`, message);
   }
 
-  const { outs, percent, label } = formatOdds(
-    draw?.outs.length ?? hint.totalUniqueOuts,
-    draw?.probability ?? hint.totalImproveProbability,
-    labels,
-  );
+  const { outs, percent, label } = formatOdds(summary.outs, summary.probability, labels);
 
   return termLabel(
     "table:outs",

@@ -1,4 +1,3 @@
-// cspell:words allin preflop
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
 import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
 import { HOLDEM_PACING_PROFILES, type HoldemSpeed } from "../constants/pacing.ts";
@@ -8,11 +7,11 @@ import type { HandHint } from "../types/hand-hint.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
-import { describeTableTransition, type TableTransition } from "./describe-table-transition.ts";
-import { formatHandSummary } from "./format-hand-summary.ts";
+import { describeTableTransition } from "./describe-table-transition.ts";
 import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemBoard } from "./holdem-board.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
+import { HoldemRail } from "./holdem-rail.ts";
 import { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { HoldemTermTooltip, type HoldemTooltipContent } from "./holdem-term-tooltip.ts";
@@ -22,11 +21,11 @@ import {
   type HoldemToolbarPreferences,
   type HoldemToolbarPermissions,
 } from "./holdem-toolbar.ts";
-import { holdemTypography } from "./holdem-typography.ts";
+import { HoldemVignette } from "./holdem-vignette.ts";
+import { isReducedMotion } from "./is-reduced-motion.ts";
+import { isViewerTurn } from "./is-viewer-turn.ts";
 import { playTableTransition } from "./play-table-transition.ts";
-import { renderActionHistory } from "./render-action-history.ts";
 import { renderActions } from "./render-actions.ts";
-import { renderDeckTracker } from "./render-deck-tracker.ts";
 
 import "./holdem.css";
 
@@ -73,75 +72,6 @@ export interface HoldemTableRenderOptions extends HoldemToolbarPermissions {
 const primary = `${holdemButtons.primary} flex-1`;
 const secondary = `${holdemButtons.secondary} flex-1`;
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
-
-const vignetteBase = `holdem-vignette pointer-events-none fixed inset-0 z-10 transition-opacity duration-(--duration-slow) ease-out motion-reduce:transition-none ${holdemSurfaces.hideInLobby}`;
-
-/** 화면 외곽에 표시하는 상태별 색과 정지 상태의 불투명도, 한 번만 재생하는 연출입니다. */
-const vignetteStyles = {
-  turn: {
-    tint: "var(--caution) 18%",
-    opacity: "opacity-55",
-    animation: "motion-safe:animate-[holdem-vignette-turn_550ms_var(--ease-out)_both]",
-  },
-  "all-in": {
-    tint: "var(--danger) 22%",
-    opacity: "opacity-0",
-    animation: "motion-safe:animate-[holdem-vignette-allin_340ms_var(--ease-out)_both]",
-  },
-  win: {
-    tint: "var(--positive) 20%",
-    opacity: "opacity-35",
-    animation:
-      "motion-safe:animate-[holdem-vignette-win_700ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
-  },
-  "match-win": {
-    tint: "var(--positive) 26%",
-    opacity: "opacity-45",
-    animation:
-      "motion-safe:animate-[holdem-vignette-match-win_900ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
-  },
-  loss: {
-    tint: "var(--danger) 22%",
-    opacity: "opacity-0",
-    animation:
-      "motion-safe:animate-[holdem-vignette-loss_380ms_var(--ease-out)_var(--settle-delay,0ms)_both]",
-  },
-} as const;
-
-/** 화면 외곽 비네트로 알리는 상태입니다. */
-type VignetteState = keyof typeof vignetteStyles;
-
-function isReducedMotion() {
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-function isViewerTurn({ result, viewerSeatId, actingSeatId }: SeatTableView) {
-  return result === null && viewerSeatId !== null && actingSeatId === viewerSeatId;
-}
-
-/** 모바일 화면에서 한 번에 하나만 펼칠 수 있는 보조 패널입니다. */
-type MobilePanel = "tracker" | "log";
-
-let nextMobileRailId = 0;
-
-/** 접힌 트래커에 아웃 수와 확률을 요약하고, 아웃이 없으면 현재 패를 표시합니다. */
-function describeTrackerSummary(hint: HandHint, labels: HoldemLabels) {
-  const draw = hint.draws[0];
-
-  if (!draw) {
-    return formatHandSummary(hint, labels);
-  }
-
-  // 프리플롭 힌트는 전체 아웃을 집계하지 않으므로 첫 드로우의 값을 씁니다.
-  const isPreflop = hint.street === "preflop";
-  const count = isPreflop ? draw.outs.length : hint.totalUniqueOuts;
-  const probability = isPreflop ? draw.probability : hint.totalImproveProbability;
-
-  return `${count} ${labels.hint.outsLabel} ${(probability * 100).toFixed(0)}%`;
-}
 
 function waitingStatus(message: string) {
   return createElement("p", dockStatus, message, "dock-status");
@@ -196,10 +126,8 @@ export class HoldemTableUi {
     "app",
   );
   readonly #main: HTMLElement;
-  readonly #rail: HTMLElement;
-  // 올인 연출의 transform이 fixed 기준을 바꾸지 않도록 테이블 밖의 루트에 직접 둡니다.
-  readonly #vignette = createElement("div", `${vignetteBase} opacity-0`, "", "viewport-vignette");
-  #vignetteSettleAtMs: number | null = null;
+  readonly #rail: HoldemRail;
+  readonly #vignette: HoldemVignette;
   readonly #dock = createElement(
     "div",
     [
@@ -213,37 +141,6 @@ export class HoldemTableUi {
   readonly #controls = createElement(
     "div",
     "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[100px]",
-  );
-  #mobileActivePanel: MobilePanel | null = null;
-  readonly #mobileRailBar = createElement(
-    "div",
-    "holdem-mobile-rail-bar hidden max-lg:grid max-lg:grid-cols-2 max-lg:gap-2 has-[button[hidden]]:max-lg:grid-cols-1",
-    "",
-    "mobile-rail-bar",
-  );
-  readonly #mobileTrackerToggle: HTMLButtonElement;
-  readonly #mobileLogToggle: HTMLButtonElement;
-  readonly #tracker = createElement(
-    "div",
-    "holdem-tracker-slot empty:hidden max-lg:data-[mobile-open=false]:hidden",
-    "",
-    "tracker-slot",
-  );
-  readonly #log = createElement(
-    "div",
-    `holdem-log ${holdemSurfaces.railPanel} max-lg:data-[mobile-open=false]:hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col`,
-  );
-  readonly #logTitle = createElement(
-    "strong",
-    `holdem-log-title block ${holdemTypography.panelTitle}`,
-  );
-  readonly #logCount = createElement(
-    "span",
-    "holdem-log-count text-xs font-medium text-ink-muted tabular-nums",
-  );
-  readonly #history = createElement(
-    "ol",
-    "holdem-history mt-1.5 grid min-h-25 max-h-56 content-start divide-y divide-line/60 overflow-y-auto pr-0.5 text-xs/[1.4] lg:min-h-0 lg:flex-1 lg:max-h-none",
   );
   readonly #overlay = createElement(
     "div",
@@ -277,7 +174,7 @@ export class HoldemTableUi {
         onOpen: () => {
           this.#toolbar.closeSettings();
           this.#termTooltip.hide();
-          this.#clearVignette();
+          this.#vignette.clear();
         },
       });
       this.#toolbar = new HoldemToolbar({
@@ -294,7 +191,7 @@ export class HoldemTableUi {
         applyMuted: (isMuted) => this.#trySound(() => this.#sound.setMuted(isMuted)),
         refreshHint: () => this.#renderSnapshot(),
         refreshTracker: () => {
-          this.#renderTracker();
+          this.#rail.renderTracker(this.#lastHint, this.#toolbar.isTrackerVisible, this.#labels);
           this.#termTooltip.sync();
         },
       });
@@ -311,33 +208,16 @@ export class HoldemTableUi {
       this.#dock.append(this.#controls);
       this.#main.append(this.#board.element, this.#dock);
 
-      this.#rail = createElement(
-        "aside",
-        `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2 lg:h-0 lg:min-h-full`,
-      );
-      const mobileRailId = ++nextMobileRailId;
-      this.#tracker.id = `holdem-mobile-tracker-panel-${mobileRailId}`;
-      this.#log.id = `holdem-mobile-log-panel-${mobileRailId}`;
-      this.#mobileTrackerToggle = this.#createMobileToggle("tracker");
-      this.#mobileLogToggle = this.#createMobileToggle("log");
-      this.#mobileRailBar.setAttribute("role", "region");
-      this.#mobileRailBar.append(this.#mobileTrackerToggle, this.#mobileLogToggle);
-      const logHeader = createElement(
-        "div",
-        "holdem-log-header flex items-baseline justify-between gap-2",
-      );
-      logHeader.append(this.#logTitle, this.#logCount);
-      this.#log.append(logHeader, this.#history);
-      this.#setMobilePanel(null);
-      this.#rail.append(this.#mobileRailBar, this.#tracker, this.#log);
-      this.#rail.addEventListener("keydown", (event) => this.#dismissMobilePanel(event), {
+      this.#rail = new HoldemRail({
+        labels: this.#labels,
         signal,
+        isTrackerVisible: this.#toolbar.isTrackerVisible,
       });
-      stage.append(this.#main, this.#rail, this.#overlay);
+      stage.append(this.#main, this.#rail.element, this.#overlay);
       const { element, shortcutHelp } = this.#toolbar;
-      this.#vignette.setAttribute("aria-hidden", "true");
-      this.#vignette.addEventListener("animationend", () => this.#settleVignette(), { signal });
-      this.#root.append(this.#vignette, element, stage, shortcutHelp, this.#rules.backdrop);
+      this.#vignette = new HoldemVignette({ signal });
+      // 올인 연출의 transform이 fixed 기준을 바꾸지 않도록 테이블 밖의 루트에 직접 둡니다.
+      this.#root.append(this.#vignette.element, element, stage, shortcutHelp, this.#rules.backdrop);
       this.#applyStaticLabels();
       this.#termTooltip = new HoldemTermTooltip({
         root: this.#root,
@@ -415,9 +295,7 @@ export class HoldemTableUi {
     const labels = this.#labels;
     this.#root.lang = labels.locale;
     this.#board.setLocale(labels);
-    this.#logTitle.textContent = labels.log;
-    this.#mobileRailBar.setAttribute("aria-label", labels.mobileRailLabel);
-    this.#syncRailSummary();
+    this.#rail.setLocale(labels);
   }
 
   /** 컨트롤러에 변경을 알리지 않고 다음 전환부터 적용할 속도를 설정합니다. */
@@ -468,7 +346,7 @@ export class HoldemTableUi {
     return this.#overlay;
   }
 
-  /** 규칙 대화상자가 열려 있는지 반환합니다. */
+  /** 규칙 모달이 열려 있는지 반환합니다. */
   isRulesDialogOpen(): boolean {
     return this.#rules.isOpen();
   }
@@ -518,10 +396,6 @@ export class HoldemTableUi {
 
     if (!isTransitionEnabled || transition?.isNewHand) {
       this.cancelPendingAudio();
-
-      if (!isTransitionEnabled) {
-        this.#vignetteSettleAtMs = null;
-      }
     }
 
     const isLocaleRefresh = lastRender !== null && lastRender.locale !== labels.locale;
@@ -531,10 +405,18 @@ export class HoldemTableUi {
     this.#syncDock(view);
 
     // 같은 정산을 다시 받으면 카드 공개와 함께 재생 중인 비네트를 유지합니다.
-    if (!isSameSettlement) {
-      this.#syncVignette(transition);
-    } else if (previous.matchWinnerId !== view.matchWinnerId) {
-      this.#syncVignette(null);
+    if (!isSameSettlement || previous.matchWinnerId !== view.matchWinnerId) {
+      if (!isTransitionEnabled && view.result !== null) {
+        // 오버레이를 닫아도 취소한 정산 지연이 다시 적용되지 않도록 합니다.
+        this.#vignette.reset();
+      }
+
+      this.#vignette.sync({
+        view,
+        transition,
+        speed: this.#toolbar.speed,
+        isObscured: this.#overlay.childElementCount > 0 || this.#rules.isOpen(),
+      });
     }
 
     const activeFocusKey =
@@ -551,23 +433,21 @@ export class HoldemTableUi {
         hasFolded: viewerSeat?.hasFolded,
       });
       this.#lastHint = hint;
-      this.#renderTracker();
+      this.#rail.renderTracker(hint, this.#toolbar.isTrackerVisible, labels);
       this.#board.render(view, previous, transition, labels, {
         hint: this.#toolbar.isHintEnabled ? hint : null,
         statusMessage: options.statusMessage ?? description?.status,
       });
-      renderActionHistory(this.#history, view, labels, transition?.latestAction != null);
+      this.#rail.renderHistory(view, labels, transition?.latestAction != null);
     }
 
     // 호스트는 경고만 바뀌어도 새 뷰와 허용 액션을 전달합니다.
     const canPreserveBet =
       isSamePosition &&
       lastRender !== null &&
-      view.result === null &&
-      previous.result === null &&
+      isViewerTurn(view) &&
+      isViewerTurn(previous) &&
       viewerSeat !== undefined &&
-      viewerSeat.id === view.actingSeatId &&
-      previous.actingSeatId === viewerSeat.id &&
       previous.street === view.street &&
       previous.currentBet === view.currentBet &&
       previous.seats.find(({ id }) => id === viewerSeat.id)?.streetBet === viewerSeat.streetBet &&
@@ -647,7 +527,7 @@ export class HoldemTableUi {
     cleanup(() => this.#overlayObserver?.disconnect());
     cleanup(() => this.#termTooltip?.dispose());
     cleanup(() => this.#rules?.dispose());
-    cleanup(() => this.#clearVignette());
+    cleanup(() => this.#vignette?.reset());
 
     if (this.#isSoundOwner) {
       cleanup(() => this.#sound.dispose());
@@ -660,7 +540,6 @@ export class HoldemTableUi {
     cleanup(() => this.#root.parentNode?.removeChild(this.#root));
     this.#lastRender = null;
     this.#lastHint = null;
-    this.#vignetteSettleAtMs = null;
 
     return errors;
   }
@@ -669,16 +548,21 @@ export class HoldemTableUi {
   #syncOverlayVisibility() {
     const hasOverlay = this.#overlay.childElementCount > 0;
     this.#main.inert = hasOverlay;
-    this.#rail.inert = hasOverlay;
+    this.#rail.element.inert = hasOverlay;
 
     if (hasOverlay) {
       this.#toolbar.closeSettings();
       this.#termTooltip.hide();
     }
 
-    // 덮개가 닫히는 사이에 새로 시작한 연출은 끊지 않습니다.
-    if (hasOverlay || this.#vignette.dataset.vignette === undefined) {
-      this.#syncVignette(null);
+    // 오버레이가 닫히는 사이에 새로 시작한 연출은 끊지 않습니다.
+    if (hasOverlay || !this.#vignette.isVisible) {
+      this.#vignette.sync({
+        view: this.#lastRender?.view ?? null,
+        transition: null,
+        speed: this.#toolbar.speed,
+        isObscured: hasOverlay || this.#rules.isOpen(),
+      });
     }
   }
 
@@ -688,109 +572,6 @@ export class HoldemTableUi {
     const isWaiting = view.result === null && view.viewerSeatId !== null && !isActive;
     this.#dock.classList.toggle("holdem-action-dock--active", isActive);
     this.#dock.classList.toggle("holdem-action-dock--waiting", isWaiting);
-  }
-
-  /**
-   * 현재 핸드 상태를 화면 외곽 비네트에 반영합니다.
-   *
-   * @param transition - 기존 정산 시점에 맞춰 현재 상태를 복원할 때는 `null`을 전달합니다.
-   */
-  #syncVignette(transition: TableTransition | null) {
-    const view = this.#lastRender?.view;
-
-    // 규칙 모달이나 대기실이 테이블을 가린 동안에도 카드 공개는 계속됩니다.
-    if (!view || view.result === null) {
-      this.#vignetteSettleAtMs = null;
-    } else if (transition?.isSettledNow) {
-      this.#vignetteSettleAtMs =
-        transition.settlementDelayMs > 0 ? Date.now() + transition.settlementDelayMs : null;
-    }
-
-    if (!view || this.#overlay.childElementCount > 0 || this.#rules.isOpen()) {
-      this.#clearVignette();
-      return;
-    }
-
-    if (view.result !== null) {
-      const { viewerOutcome } =
-        transition ??
-        describeTableTransition(null, view, HOLDEM_PACING_PROFILES[this.#toolbar.speed]);
-      const remainingDelayMs =
-        transition === null && this.#vignetteSettleAtMs !== null
-          ? Math.max(0, this.#vignetteSettleAtMs - Date.now())
-          : 0;
-      const settlementDelayMs = transition?.settlementDelayMs ?? remainingDelayMs;
-      const isAnimated = transition === null ? remainingDelayMs > 0 : transition.isSettledNow;
-
-      if (viewerOutcome === "match-won") {
-        this.#showVignette("match-win", isAnimated, settlementDelayMs);
-      } else if (viewerOutcome === "won") {
-        this.#showVignette("win", isAnimated, settlementDelayMs);
-      } else if (
-        isAnimated &&
-        (viewerOutcome === "lost" || viewerOutcome === "eliminated") &&
-        !isReducedMotion()
-      ) {
-        this.#showVignette("loss", true, settlementDelayMs);
-      } else {
-        this.#clearVignette();
-      }
-
-      return;
-    }
-
-    if (transition?.latestAction?.action.type === "all-in" && !isReducedMotion()) {
-      this.#showVignette("all-in", true);
-    } else if (isViewerTurn(view)) {
-      this.#showVignette("turn", transition?.isViewerTurnStart ?? false);
-    } else {
-      this.#clearVignette();
-    }
-  }
-
-  /** 상태별 비네트를 표시하고, 같은 상태가 이어져도 연출은 처음부터 재생합니다. */
-  #showVignette(state: VignetteState, isAnimated: boolean, settlementDelayMs = 0) {
-    const { tint, opacity, animation } = vignetteStyles[state];
-    const node = this.#vignette;
-    node.dataset.vignette = state;
-    node.style.background = `radial-gradient(ellipse at center, transparent 58%, color-mix(in srgb, ${tint}, transparent) 100%)`;
-    // 정산을 기다리는 동안 불투명도 전환이 먼저 실행되어 승패가 드러나지 않게 합니다.
-    node.style.transition = isAnimated ? "none" : "";
-    node.className = `${vignetteBase} ${opacity}`;
-
-    if (isAnimated && settlementDelayMs > 0) {
-      node.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
-    } else {
-      node.style.removeProperty("--settle-delay");
-    }
-
-    if (isAnimated) {
-      node.getBoundingClientRect();
-      node.classList.add(animation);
-    }
-  }
-
-  /** 짧은 충격이 끝나면 비네트를 지우고, 내 차례라면 차례 표시로 되돌립니다. */
-  #settleVignette() {
-    const { vignette } = this.#vignette.dataset;
-
-    if (vignette === "win" || vignette === "match-win" || vignette === "loss") {
-      this.#vignetteSettleAtMs = null;
-    }
-
-    if (vignette === "all-in" || vignette === "loss") {
-      this.#syncVignette(null);
-    }
-  }
-
-  /** 진행 중인 연출까지 멈추고 비네트를 즉시 숨깁니다. */
-  #clearVignette() {
-    const node = this.#vignette;
-    delete node.dataset.vignette;
-    node.style.background = "";
-    node.style.transition = "";
-    node.style.removeProperty("--settle-delay");
-    node.className = `${vignetteBase} opacity-0`;
   }
 
   /** 테이블에서 확인할 수 있는 용어의 설명과 족보별 예시를 반환합니다. */
@@ -817,7 +598,7 @@ export class HoldemTableUi {
     const { seats, actingSeatId } = view;
     const labels = this.#labels;
 
-    if (view.viewerSeatId === actingSeatId) {
+    if (isViewerTurn(view)) {
       const { element, shortcuts } = renderActions(
         view,
         legalActions,
@@ -996,74 +777,4 @@ export class HoldemTableUi {
     this.#trySound(() => this.#sound.unlock());
     this.#trySound(() => this.#sound.playUiClick());
   };
-
-  /** 트래커를 다시 켜면 가장 최근에 분석한 패를 표시합니다. */
-  #renderTracker() {
-    if (this.#toolbar.isTrackerVisible) {
-      this.#tracker.replaceChildren(renderDeckTracker(this.#lastHint, this.#labels));
-    } else {
-      this.#tracker.replaceChildren();
-    }
-
-    this.#syncRailSummary();
-  }
-
-  /** 같은 버튼을 다시 누르면 패널을 접고, 다른 버튼을 누르면 그 패널만 펼칩니다. */
-  #createMobileToggle(panel: MobilePanel) {
-    const toggle = createHoldemButton({
-      testId: `mobile-${panel}-toggle`,
-      className: `holdem-mobile-rail-toggle ${holdemButtons.secondary} justify-between px-3 text-xs`,
-      label: "",
-      signal: this.#lifetime.signal,
-      onClick: () => this.#setMobilePanel(this.#mobileActivePanel === panel ? null : panel),
-    });
-    const { id } = panel === "tracker" ? this.#tracker : this.#log;
-    toggle.setAttribute("aria-controls", id);
-
-    return toggle;
-  }
-
-  /** 펼침 상태는 모바일 배치에만 반영하고 트래커 표시 설정은 바꾸지 않습니다. */
-  #setMobilePanel(panel: MobilePanel | null) {
-    const isTrackerOpen = String(panel === "tracker");
-    const isLogOpen = String(panel === "log");
-    this.#mobileActivePanel = panel;
-    this.#tracker.dataset.mobileOpen = isTrackerOpen;
-    this.#mobileTrackerToggle.setAttribute("aria-expanded", isTrackerOpen);
-    this.#log.dataset.mobileOpen = isLogOpen;
-    this.#mobileLogToggle.setAttribute("aria-expanded", isLogOpen);
-  }
-
-  /** 기록 건수와 모바일 요약을 갱신하고, 트래커를 끄면 펼친 트래커도 접습니다. */
-  #syncRailSummary() {
-    const labels = this.#labels;
-    const { trackerToggle } = labels.hint;
-    const { isTrackerVisible } = this.#toolbar;
-    const hint = isTrackerVisible ? this.#lastHint : null;
-    const logCount = this.#lastRender?.view.log.length ?? 0;
-    this.#logCount.textContent = `${logCount}${labels.logCountSuffix}`;
-    this.#mobileTrackerToggle.hidden = !isTrackerVisible;
-    this.#mobileTrackerToggle.textContent = hint
-      ? `${trackerToggle} · ${describeTrackerSummary(hint, labels)}`
-      : trackerToggle;
-    this.#mobileLogToggle.textContent = `${labels.logShort} (${logCount})`;
-
-    if (!isTrackerVisible && this.#mobileActivePanel === "tracker") {
-      this.#setMobilePanel(null);
-    }
-  }
-
-  /** 레일 안에서 Escape를 누르면 패널을 접고 포커스를 해당 버튼으로 되돌립니다. */
-  #dismissMobilePanel(event: KeyboardEvent) {
-    const panel = this.#mobileActivePanel;
-
-    if (event.key !== "Escape" || event.defaultPrevented || event.repeat || panel === null) {
-      return;
-    }
-
-    event.preventDefault();
-    this.#setMobilePanel(null);
-    const toggle = panel === "tracker" ? this.#mobileTrackerToggle : this.#mobileLogToggle;
-    toggle.focus();
-  }
 }

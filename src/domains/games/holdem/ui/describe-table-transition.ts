@@ -1,5 +1,6 @@
 import type { HoldemPacingProfile } from "../constants/pacing.ts";
 import type { ActionLogEntry, PublicSeatView, SeatId, SeatTableView } from "../types/game.ts";
+import { isViewerTurn } from "./is-viewer-turn.ts";
 
 /** 내 좌석에서 본 핸드 정산 결과입니다. 정산 전에는 `null`입니다. */
 type ViewerSettlementOutcome =
@@ -58,12 +59,6 @@ export interface TableTransition {
   readonly isViewerWinner: boolean;
   /** 내 좌석의 승패와 탈락, 폴드, 관전 여부를 구분합니다. */
   readonly viewerOutcome: ViewerSettlementOutcome;
-}
-
-function isViewerTurn(view: SeatTableView): boolean {
-  return (
-    view.result === null && view.viewerSeatId !== null && view.actingSeatId === view.viewerSeatId
-  );
 }
 
 /** 이번 핸드에서 탈락한 참가자와 이미 탈락해 관전 중인 좌석을 구분합니다. */
