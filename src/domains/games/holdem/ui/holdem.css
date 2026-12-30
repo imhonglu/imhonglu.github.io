@@ -1,3 +1,4 @@
+/* cspell:words allin */
 @keyframes holdem-overlay-in {
   from {
     opacity: 0;
@@ -101,5 +102,84 @@
   from {
     opacity: 0;
     transform: translateX(-5px);
+  }
+}
+@keyframes holdem-vignette-turn {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+@keyframes holdem-vignette-win {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+@keyframes holdem-vignette-match-win {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0.45;
+  }
+}
+@keyframes holdem-vignette-loss {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes holdem-vignette-allin {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes holdem-tier-pop {
+  0% {
+    scale: 0.9;
+  }
+  55% {
+    scale: 1.08;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes holdem-showdown-push-up {
+  from {
+    transform: translateY(10px) scale(0.96);
+  }
+}
+@keyframes holdem-showdown-push-down {
+  from {
+    transform: translateY(-8px) scale(0.96);
   }
 }

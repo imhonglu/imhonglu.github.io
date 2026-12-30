@@ -173,6 +173,12 @@ export interface HoldemLabels {
   readonly splitPot: string;
   readonly matchOver: string;
   readonly yourTurn: string;
+  /** 히어로 좌석 상단에 표시하는 식별 배지의 문구입니다. */
+  readonly youTag: string;
+  /** 활성화된 액션 독 상단에 표시하는 안내 문구입니다. */
+  readonly yourTurnAction: string;
+  /** 족보 강도를 5칸으로 나타내는 핍의 접근성 이름입니다. */
+  readonly handStrength: string;
   readonly toAct: string;
   /** 플레이어가 다음 행동을 고민하는 동안 표시하는 문구입니다. */
   readonly thinking: string;

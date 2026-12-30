@@ -69,12 +69,90 @@ describe("describeTableTransition", () => {
       isAllInRunout: false,
       settlementDelayMs: 0,
       latestAction: null,
+      seatLastActions: { A: called.log[0] },
       hasPotChanged: false,
       changedStackSeatIds: [],
       isViewerTurnStart: true,
       isSettledNow: false,
       isViewerWinner: false,
+      viewerOutcome: null,
     });
+  });
+
+  it("keeps each seat's latest action on the same street across repeated views", () => {
+    const raised = applyAction(calledState, { type: "raise", amount: 40 });
+    const before = projectTableView(raised, "B");
+    const after = projectTableView(applyAction(raised, { type: "raise", amount: 60 }), "B");
+    const actions = { A: after.log[2], B: after.log[1] };
+
+    expect(describeTableTransition(before, after, normal).seatLastActions).toEqual(actions);
+    expect(describeTableTransition(after, after, normal).seatLastActions).toEqual(actions);
+  });
+
+  it("clears earlier actions on a new street and starts with its first check", () => {
+    const checked = projectTableView(applyAction(flopState, { type: "check" }), "B");
+
+    expect(describeTableTransition(called, flop, normal).seatLastActions).toEqual({});
+    expect(describeTableTransition(flop, checked, normal).seatLastActions).toEqual({
+      B: checked.log.at(-1),
+    });
+  });
+
+  it("clears seat actions on settlement even when a fold ends the betting street", () => {
+    expect(describeTableTransition(opening, folded, normal).seatLastActions).toEqual({});
+    expect(describeTableTransition(opening, showdown, normal).seatLastActions).toEqual({});
+  });
+
+  it("distinguishes a match win, elimination and a loss with chips left", () => {
+    const winner = showdown.matchWinnerId;
+    const loser = showdown.seats.find((seat) => seat.stack === 0);
+    assert.isNotNull(winner);
+    assert.isDefined(loser);
+
+    const winningView = { ...showdown, viewerSeatId: winner };
+    const eliminatedView = { ...showdown, viewerSeatId: loser.id };
+    const losingView = { ...riverShowdown, viewerSeatId: loser.id };
+
+    expect(describeTableTransition(opening, winningView, normal)).toMatchObject({
+      viewerOutcome: "match-won",
+      isViewerWinner: true,
+    });
+    expect(describeTableTransition(opening, eliminatedView, normal).viewerOutcome).toBe(
+      "eliminated",
+    );
+    expect(describeTableTransition(river, losingView, normal).viewerOutcome).toBe("lost");
+  });
+
+  it("reports a fold for the player who folded even on a restored view", () => {
+    const player = { ...folded, viewerSeatId: "A" };
+
+    expect(describeTableTransition(null, player, normal).viewerOutcome).toBe("folded");
+  });
+
+  it("treats missing seats and seats without cards as spectators before checking folds", () => {
+    const missing = { ...folded, viewerSeatId: "C" };
+    const withoutCards = {
+      ...folded,
+      viewerSeatId: "A",
+      seats: folded.seats.map((seat) => ({ ...seat, holeCardCount: 0 })),
+    };
+
+    expect(describeTableTransition(null, missing, normal).viewerOutcome).toBe("spectating");
+    expect(describeTableTransition(null, withoutCards, normal).viewerOutcome).toBe("spectating");
+  });
+
+  it("distinguishes a new elimination from a seat already sitting out", () => {
+    const loser = showdown.seats.find((seat) => seat.stack === 0);
+    assert.isDefined(loser);
+    const before = { ...opening, viewerSeatId: loser.id };
+    const sittingOut = { ...loser, isSittingOut: true };
+    const after = { ...showdown, viewerSeatId: loser.id, seats: [sittingOut] };
+    const absent = { ...before, seats: [sittingOut] };
+    const restored = { ...after, seats: [{ ...sittingOut, totalBet: 0 }] };
+
+    expect(describeTableTransition(before, after, normal).viewerOutcome).toBe("eliminated");
+    expect(describeTableTransition(absent, after, normal).viewerOutcome).toBe("spectating");
+    expect(describeTableTransition(null, restored, normal).viewerOutcome).toBe("spectating");
   });
 
   it("resets on New Match before any action in hand one without comparing balances", () => {
@@ -388,6 +466,7 @@ describe("describeTableTransition", () => {
       revealDurationMs: 0,
       isSettledNow: true,
       isViewerWinner: true,
+      viewerOutcome: "won",
       isViewerTurnStart: false,
       settlementDelayMs: 0,
       latestAction: { action: { type: "fold" } },
@@ -397,6 +476,7 @@ describe("describeTableTransition", () => {
     ).toMatchObject({
       isSettledNow: false,
       isViewerWinner: false,
+      viewerOutcome: "spectating",
     });
     expect(describeTableTransition(null, folded, normal).isSettledNow).toBe(true);
     expect(describeTableTransition(folded, { ...folded, handNumber: 2 }, normal).isSettledNow).toBe(
