@@ -97,6 +97,7 @@ describe("GuestMatchSession", () => {
       selfPeerId: "guest",
       connectionState: "connecting",
       hostPeerId: null,
+      tableStatus: null,
       lobby: null,
     });
     expect(session.getSnapshot()).toMatchObject({
@@ -200,6 +201,29 @@ describe("GuestMatchSession", () => {
       { peerId: "host", reason: "Mismatched roomCode in lobby." },
       { peerId: "host", reason: "Mismatched viewerSeatId in table state." },
     ]);
+  });
+
+  it("clears a structured departure on a legacy update or return to the lobby", () => {
+    const { session, send } = openGuest();
+    send({ type: "lobby", lobby });
+    const departure = {
+      ...table,
+      tableStatus: { code: "seat-left", seatName: "Carol" },
+      statusMessage: "Carol left the table.",
+    } satisfies HostToClientMessage;
+    send(departure);
+    expect(session.getSnapshot()).toMatchObject({
+      tableStatus: departure.tableStatus,
+      statusMessage: departure.statusMessage,
+    });
+
+    send({ ...table, actionSeq: 24 });
+    expect(session.getSnapshot()).toMatchObject({ tableStatus: null, statusMessage: "Your turn" });
+
+    send({ ...departure, actionSeq: 25 });
+    expect(session.getSnapshot().tableStatus).toEqual(departure.tableStatus);
+    send({ type: "lobby", lobby: { ...lobby, status: "waiting" } });
+    expect(session.getSnapshot()).toMatchObject({ tableStatus: null, statusMessage: null });
   });
 
   it("sends only a live turn to the pinned host and clears the table while waiting", () => {

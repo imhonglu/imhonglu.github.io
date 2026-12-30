@@ -19,6 +19,7 @@ import type {
 } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { HostToClientMessage, LobbySeatInfo, LobbySnapshot } from "../types/p2p-protocol.ts";
+import type { P2pTableStatus } from "../types/p2p-table-status.ts";
 import type { P2pTransport, P2pTransportError } from "../types/p2p-transport.ts";
 import { disposeAll } from "./dispose-all.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
@@ -33,6 +34,8 @@ export interface HostSessionSnapshot {
   readonly view: SeatTableView | null;
   readonly legalActions: LegalActions | null;
   readonly statusMessage: string | null;
+  /** UI가 현재 언어로 표시할 구조화된 테이블 상태입니다. */
+  readonly tableStatus: P2pTableStatus | null;
   readonly error: P2pTransportError | null;
 }
 
@@ -72,6 +75,11 @@ function isGuest(seat: LobbySeatInfo) {
   return seat.kind === "human" && seat.isHost === false;
 }
 
+/** 구버전 피어가 표시할 영어 퇴장 안내 문구를 만듭니다. */
+function formatLegacyTableStatus(status: P2pTableStatus | null): string | null {
+  return status === null ? null : `${status.seatName} left the table.`;
+}
+
 /** 게임 상태를 최종적으로 결정하고 연결된 각 게스트에게 해당 좌석에서 볼 수 있는 정보만 보냅니다. */
 export class HostMatchSession {
   readonly #transport: P2pTransport;
@@ -88,7 +96,7 @@ export class HostMatchSession {
   #state: GameState | null = null;
   #actionSeq = 0;
   #isInitialized = false;
-  #statusMessage: string | null = null;
+  #tableStatus: P2pTableStatus | null = null;
   #error: P2pTransportError | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #hasPendingStreetBeat = false;
@@ -152,7 +160,8 @@ export class HostMatchSession {
       },
       view: state && projectTableView(state, selfPeerId),
       legalActions: state && getLegalActions(state, selfPeerId),
-      statusMessage: this.#statusMessage,
+      statusMessage: formatLegacyTableStatus(this.#tableStatus),
+      tableStatus: this.#tableStatus,
       error: this.#error,
     };
   }
@@ -246,7 +255,7 @@ export class HostMatchSession {
     this.#state = state;
     this.#actionSeq++;
     this.#hasPendingStreetBeat = false;
-    this.#statusMessage = null;
+    this.#tableStatus = null;
     this.#emit({
       ...this.#context(),
       type: "match-started",
@@ -280,7 +289,7 @@ export class HostMatchSession {
     this.#state = startNextHand(state, this.#rng);
     this.#actionSeq++;
     this.#hasPendingStreetBeat = false;
-    this.#statusMessage = null;
+    this.#tableStatus = null;
     this.#publishTable(this.#state);
     return true;
   }
@@ -293,7 +302,7 @@ export class HostMatchSession {
     this.#cancelTimer();
     this.#state = null;
     this.#hasPendingStreetBeat = false;
-    this.#statusMessage = null;
+    this.#tableStatus = null;
     this.#publishLobby();
     return true;
   }
@@ -393,7 +402,7 @@ export class HostMatchSession {
       this.#actionSeq++;
     }
     if (state) {
-      this.#statusMessage = `${seat.name} left the table.`;
+      this.#tableStatus = { code: "seat-left", seatName: seat.name };
     }
 
     this.#emit({ ...this.#context(), type: "peer-left", peerId });
@@ -471,7 +480,7 @@ export class HostMatchSession {
     }
     this.#state = next;
     this.#actionSeq++;
-    this.#statusMessage = null;
+    this.#tableStatus = null;
     const actionType = next.log.at(-1)?.action.type;
     if (actionType !== undefined) {
       this.#emit({
@@ -571,7 +580,8 @@ export class HostMatchSession {
       actionSeq: this.#actionSeq,
       view: projectTableView(state, guestId),
       legalActions: getLegalActions(state, guestId),
-      statusMessage: this.#statusMessage,
+      statusMessage: formatLegacyTableStatus(this.#tableStatus),
+      tableStatus: this.#tableStatus,
     });
   }
 

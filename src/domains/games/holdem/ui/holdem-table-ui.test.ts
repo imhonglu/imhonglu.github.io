@@ -382,6 +382,84 @@ describe("HoldemTableUi", () => {
     expect(onAction.mock.calls).toEqual([[{ type: "raise", amount: 240 }]]);
   });
 
+  it("퇴장 문구를 번역하거나 지워도 레이즈 금액과 슬라이더 포커스를 유지한다", () => {
+    const { ui, container } = mountTable(undefined, {}, "ko");
+    ui.render(facingBet, raising, { statusMessage: "Bob님이 테이블을 떠났습니다." });
+    const status = () => container.querySelector(".holdem-status")?.textContent;
+    const slider = container.querySelector("input");
+    expect.assert(slider);
+    slider.value = "240";
+    slider.dispatchEvent(new Event("input"));
+    slider.focus();
+
+    ui.setLocale("en", { statusMessage: "Bob left the table." });
+
+    expect(status()).toBe("Bob left the table.");
+    const translated = container.querySelector("input");
+    expect(translated?.value).toBe("240");
+    expect(document.activeElement).toBe(translated);
+
+    ui.setLocale("en", { waitingMessage: null });
+    expect(status()).toBe("Bob left the table.");
+
+    ui.setLocale("en", { statusMessage: null });
+    expect(status()).toBe("Your turn");
+    expect(container.querySelector("input")?.value).toBe("240");
+    expect(document.activeElement).toBe(container.querySelector("input"));
+  });
+
+  it("언어 전환 시 문구와 함께 전달한 추가 속성으로 새 매치와 재경기를 허용하지 않는다", () => {
+    const { ui, container, button } = mountTable();
+    ui.render({ ...finished, matchWinnerId: "B" }, raising, {
+      isSoloControlsVisible: false,
+      canStartNewMatch: false,
+    });
+    const overrides = {
+      waitingMessage: "호스트 응답 대기 중",
+      statusMessage: "Bob님이 테이블을 떠났습니다.",
+      isSoloControlsVisible: true,
+      canStartNewMatch: true,
+    };
+
+    ui.setLocale("ko", overrides);
+
+    expect(container.querySelector(".holdem-status")?.textContent).toBe(overrides.statusMessage);
+    expect(container.querySelector(".holdem-dock-status")?.textContent).toBe(
+      overrides.waitingMessage,
+    );
+    expect(button("new-match").hidden).toBe(true);
+    expect(button("new-match").disabled).toBe(true);
+    expect(container.querySelector(".holdem-rematch")).toBeNull();
+  });
+
+  it("같은 언어에서 상태 문구의 getter를 한 번만 읽고 첫 값을 표시한다", () => {
+    const { ui, container } = mountTable();
+    ui.render(facingBet, raising);
+    let reads = 0;
+
+    ui.setLocale("en", {
+      get statusMessage() {
+        return ++reads === 1 ? "Bob left the table." : "Alice left the table.";
+      },
+    });
+
+    expect(reads).toBe(1);
+    expect(container.querySelector(".holdem-status")?.textContent).toBe("Bob left the table.");
+  });
+
+  it("열거할 수 없는 자체 속성으로 null을 전달해도 퇴장 문구를 지운다", () => {
+    const { ui, container } = mountTable();
+    ui.render(facingBet, raising, { statusMessage: "Bob left the table." });
+    const overrides = { statusMessage: null };
+    Object.defineProperty(overrides, "statusMessage", { enumerable: false });
+    const status = () => container.querySelector(".holdem-status")?.textContent;
+    expect(status()).toBe("Bob left the table.");
+
+    ui.setLocale("en", overrides);
+
+    expect(status()).toBe("Your turn");
+  });
+
   it("열린 규칙 가이드의 족보 탭과 포커스를 유지하며 내용을 번역한다", () => {
     const { ui, container, button } = mountTable(undefined, {}, "ko");
     ui.render(opening, betting);

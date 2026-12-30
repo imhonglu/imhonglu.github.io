@@ -487,6 +487,81 @@ describe("HostMatchSession", () => {
     });
   });
 
+  it("publishes both departure messages until the next action", () => {
+    const { session, join, send, hub, received } = openRoom();
+    join("a");
+    join("b");
+    send("a", { type: "hello", name: "Alice" });
+    session.startMatch();
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    hub.disconnect("a");
+
+    const departure = {
+      tableStatus: { code: "seat-left", seatName: "Alice" },
+      statusMessage: "Alice left the table.",
+    };
+    expect(session.getSnapshot()).toMatchObject(departure);
+    expect(received("b").at(-1)).toMatchObject({ type: "table-state", ...departure });
+
+    send("b", { type: "action", handNumber: 1, actionSeq: 3, action: { type: "check" } });
+    expect(session.getSnapshot()).toMatchObject({ tableStatus: null, statusMessage: null });
+    expect(received("b").at(-1)).toMatchObject({
+      type: "table-state",
+      tableStatus: null,
+      statusMessage: null,
+    });
+  });
+
+  it("clears the departure when starting the next hand", () => {
+    const { session, join, hub, received } = openRoom();
+    join("a");
+    join("b");
+    session.startMatch();
+    expect(session.submitAction({ type: "fold" })).toBe(true);
+    hub.disconnect("a");
+    expect(session.getSnapshot().tableStatus).toEqual({ code: "seat-left", seatName: "Guest" });
+
+    expect(session.nextHand()).toBe(true);
+    expect(session.getSnapshot()).toMatchObject({ tableStatus: null, statusMessage: null });
+    expect(received("b").at(-1)).toMatchObject({
+      type: "table-state",
+      tableStatus: null,
+      statusMessage: null,
+    });
+  });
+
+  it("정산 후 한 명이 나가고 바로 재경기를 시작하면 호스트와 남은 게스트의 퇴장 안내를 지운다", () => {
+    const { session, hub, join } = openRoom({ config: { startingStack: 20 }, rng: () => 0.25 });
+    const guest = new GuestMatchSession({
+      transport: hub.connect("a"),
+      playerName: "Alice",
+      onUpdate: () => undefined,
+    });
+    onTestFinished(() => guest.close());
+    join("b");
+    expect(session.startMatch()).toBe(true);
+    expect(session.submitAction({ type: "call" })).toBe(true);
+    expect(guest.submitAction({ type: "call" })).toBe(true);
+    expect(session.getSnapshot().view?.result?.reason).toBe("showdown");
+
+    hub.disconnect("b");
+    for (const peer of [session, guest]) {
+      expect(peer.getSnapshot()).toMatchObject({
+        tableStatus: { code: "seat-left", seatName: "Guest" },
+        statusMessage: "Guest left the table.",
+      });
+    }
+
+    expect(session.rematch()).toBe(true);
+    for (const peer of [session, guest]) {
+      expect(peer.getSnapshot()).toMatchObject({
+        view: { handNumber: 1, result: null },
+        tableStatus: null,
+        statusMessage: null,
+      });
+    }
+  });
+
   it("forfeits a departing player, advances the turn and settles only once", () => {
     const { session, join, hub, events, received } = openRoom();
     join("a");
@@ -516,7 +591,9 @@ describe("HostMatchSession", () => {
       { handNumber: 1, reason: "fold", potAwarded: 50, winners: ["host"] },
     ]);
     expect(session.nextHand()).toBe(false);
+    expect(session.getSnapshot().tableStatus).toEqual({ code: "seat-left", seatName: "Guest" });
     expect(session.returnToLobby()).toBe(true);
+    expect(session.getSnapshot()).toMatchObject({ tableStatus: null, statusMessage: null });
     expect(session.getSnapshot().lobby.seats).toMatchObject([{ id: "host" }]);
   });
 

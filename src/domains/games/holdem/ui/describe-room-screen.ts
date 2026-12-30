@@ -108,6 +108,10 @@ export function describeRoomScreen(
         ? labels.waitingForNextHand
         : labels.waitingForRematch;
   const liveNotice = [rejection, alert, waitingMessage].filter(Boolean).join(" ");
+  const statusMessage =
+    snapshot.tableStatus?.code === "seat-left"
+      ? `${snapshot.tableStatus.seatName}${labels.seatLeftSuffix}`
+      : snapshot.statusMessage;
 
   return {
     kind: "live",
@@ -121,7 +125,7 @@ export function describeRoomScreen(
       canRematch: isHost && canStartMatch,
       canReturnToLobby: isHost,
       waitingMessage,
-      statusMessage: snapshot.statusMessage,
+      statusMessage,
     },
   };
 }

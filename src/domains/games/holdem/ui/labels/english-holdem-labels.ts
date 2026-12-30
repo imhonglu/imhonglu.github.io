@@ -135,6 +135,7 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     youBadge: "You",
     botBadge: "Bot",
     seatsHeading: "Seated Players",
+    seatLeftSuffix: " left the table.",
     addBot: "+ Bot",
     removeBot: "- Bot",
     startMatch: "Start Match",
