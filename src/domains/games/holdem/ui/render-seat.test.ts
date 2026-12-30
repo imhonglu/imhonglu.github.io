@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-// cspell:words allin
+// cspell:words allin preflop
 import { describe, expect, it } from "vitest";
 
 import { HOLDEM_PACING_PROFILES } from "../constants/pacing.ts";
 import { applyAction } from "../engine/apply-action.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
-import type { PlayerAction } from "../types/game.ts";
+import type { GameState, PlayerAction } from "../types/game.ts";
 import { describeTableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
@@ -37,6 +37,11 @@ function createShowdown() {
   );
 
   return { shoved, showdown, winningCards, winnerId: result.winners[0] };
+}
+
+/** 한 요소에서 서로 덮어쓸 수 있는 애니메이션 유틸리티를 모두 찾습니다. */
+function animationClasses(element: Element) {
+  return Array.from(element.classList).filter((name) => name.includes("animate-"));
 }
 
 function expectSeatLabel(element: Element | null, leading: "leading-none" | "leading-tight") {
@@ -688,6 +693,122 @@ describe("renderSeat", () => {
     }
   });
 
+  it("keeps the winning seat animation separate from the final river check", () => {
+    const initial = createMatch(
+      match.seats.map(({ id, name, kind }) => ({ id, name, kind })),
+      undefined,
+      () => 0.3,
+    );
+    let state = applyAction(initial, { type: "call" });
+    for (let index = 0; index < 6; index++) {
+      state = applyAction(state, { type: "check" });
+    }
+
+    const previous = projectTableView(state, "A");
+    const view = projectTableView(applyAction(state, { type: "check" }), "A");
+    const transition = describeTableTransition(previous, view, normal);
+    const root = renderSeat(view.seats[0], view, labels, new Set(), transition);
+    const cards = root.querySelector(".holdem-hole.holdem-hole--checked");
+
+    expect(previous.street).toBe("river");
+    expect(view.result?.reason).toBe("showdown");
+    expect(root.classList).toContain("holdem-seat--winner");
+    expect.assert(cards);
+    expect(animationClasses(root)).toEqual([expect.stringContaining("holdem-seat-settle")]);
+    expect(animationClasses(cards)).toEqual([expect.stringContaining("holdem-check-tap")]);
+  });
+
+  it("keeps the big blind's thinking ring separate from the preflop check", () => {
+    const called = applyAction(match, { type: "call" });
+    const previous = projectTableView(called, "A");
+    const view = projectTableView(applyAction(called, { type: "check" }), "A");
+    const transition = describeTableTransition(previous, view, normal);
+    const root = renderSeat(view.seats[1], view, labels, new Set(), transition);
+    const cards = root.querySelector(".holdem-hole.holdem-hole--checked");
+
+    expect(previous.actingSeatId).toBe(previous.bigBlindSeatId);
+    expect(view.street).toBe("flop");
+    expect(root.classList).toContain("holdem-seat--thinking");
+    expect.assert(cards);
+    expect(animationClasses(root)).toEqual([expect.stringContaining("holdem-think-ring")]);
+    expect(animationClasses(cards)).toEqual([expect.stringContaining("holdem-check-tap")]);
+  });
+
+  describe.each(["up", "down"])("seat motion toward the board (%s)", (direction) => {
+    const flop = applyAction(applyAction(match, { type: "call" }), { type: "check" });
+
+    /** 행동 직후와 같은 화면을 다시 그렸을 때의 좌석을 비교합니다. */
+    function renderAction(state: GameState, action: PlayerAction) {
+      const opponent = state.seats.find(({ id }) => id !== state.actingSeatId);
+      expect.assert(opponent);
+      const viewerId = direction === "up" ? state.actingSeatId : opponent.id;
+      const previous = projectTableView(state, viewerId);
+      const view = projectTableView(applyAction(state, action), viewerId);
+      const seat = view.seats.find(({ id }) => id === state.actingSeatId);
+      expect.assert(seat);
+      const transition = describeTableTransition(previous, view, normal);
+      const refresh = describeTableTransition(view, view, normal);
+      expect(refresh.latestAction).toBeNull();
+
+      return {
+        latest: renderSeat(seat, view, labels, new Set(), transition),
+        refreshed: renderSeat(seat, view, labels, new Set(), refresh),
+      };
+    }
+
+    it("moves folded cards once and keeps their visibility on refresh", () => {
+      const { latest, refreshed } = renderAction(table, { type: "fold" });
+      const cards = latest.querySelector(".holdem-hole--muck");
+      expect(cards?.classList).toContain(
+        `motion-safe:animate-[holdem-card-muck-${direction}_320ms_var(--ease-out)_both]`,
+      );
+      const resting = refreshed.querySelector(".holdem-hole");
+      expect(resting?.classList.contains("opacity-40")).toBe(direction === "down");
+      expect(resting?.classList).not.toContain("holdem-hole--muck");
+      expect(resting?.className).not.toContain("holdem-card-muck");
+    });
+
+    it("taps the hole cards twice only on a fresh check", () => {
+      const { latest, refreshed } = renderAction(flop, { type: "check" });
+      const cards = latest.querySelector(".holdem-hole.holdem-hole--checked");
+      expect(latest.classList).toContain("holdem-seat--checked");
+      expect(latest.className).not.toContain("holdem-check-tap");
+      expect(cards?.classList).toContain(
+        "motion-safe:animate-[holdem-check-tap_280ms_var(--ease-out)]",
+      );
+      expect(refreshed.classList).not.toContain("holdem-seat--checked");
+      expect(refreshed.className).not.toContain("holdem-check-tap");
+      expect(refreshed.querySelector(".holdem-hole--checked")).toBeNull();
+      expect(refreshed.querySelector(".holdem-hole")?.className).not.toContain("holdem-check-tap");
+    });
+
+    it.each([
+      [{ type: "call" }, "toss", "var(--duration-slow)"],
+      [{ type: "bet", amount: 40 }, "toss", "var(--duration-slow)"],
+      [{ type: "raise", amount: 80 }, "toss", "var(--duration-slow)"],
+      [{ type: "all-in" }, "shove", "340ms"],
+    ] satisfies [PlayerAction, string, string][])(
+      "animates chips once for %j and restores the static pill",
+      (action, motion, duration) => {
+        const { latest, refreshed } = renderAction(action.type === "bet" ? flop : match, action);
+        const chip = latest.querySelector(".holdem-commitment");
+        expect(chip?.classList).toContain(`holdem-commitment--${motion}`);
+        expect(chip?.classList).toContain(
+          `motion-safe:animate-[holdem-chip-${motion}-${direction}_${duration}_var(--ease-out)_both]`,
+        );
+        const danger = ".border-danger.bg-danger-surface.font-bold.text-danger";
+        const neutral = ".border-line.bg-panel.font-semibold";
+        expect(chip?.matches(danger)).toBe(action.type === "all-in");
+        expect(chip?.matches(neutral)).toBe(action.type !== "all-in");
+
+        const resting = refreshed.querySelector(".holdem-commitment");
+        expect(resting?.textContent).toBe(chip?.textContent);
+        expect(resting?.matches(neutral)).toBe(true);
+        expect(resting?.className).not.toMatch(/holdem-commitment--|animate-|danger/u);
+      },
+    );
+  });
+
   it("shows the fold callout once and keeps only the folded state on refresh", () => {
     const ko = getHoldemLabels("ko");
     const view = projectTableView(applyAction(table, { type: "fold" }), "A");
@@ -763,6 +884,9 @@ describe("renderSeat", () => {
       const viewer = renderSeat(view.seats[1], view, labels, new Set(), transition);
 
       expect(actor.classList).toContain("holdem-seat--acted");
+      const blind = viewer.querySelector(".holdem-commitment");
+      expect(blind?.textContent).toBe("Bet 20");
+      expect(blind?.className).not.toContain("animate-");
       const callout = actor.querySelector('.holdem-callout[data-testid="holdem-action-callout"]');
       expect(actor.querySelector(".holdem-callout--persisted")).toBeNull();
       expect(callout?.childElementCount).toBe(0);

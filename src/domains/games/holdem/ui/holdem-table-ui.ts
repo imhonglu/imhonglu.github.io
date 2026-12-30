@@ -231,15 +231,19 @@ export class HoldemTableUi {
   );
   readonly #log = createElement(
     "div",
-    `holdem-log ${holdemSurfaces.railPanel} max-lg:data-[mobile-open=false]:hidden`,
+    `holdem-log ${holdemSurfaces.railPanel} max-lg:data-[mobile-open=false]:hidden lg:flex lg:min-h-0 lg:flex-1 lg:flex-col`,
   );
   readonly #logTitle = createElement(
     "strong",
     `holdem-log-title block ${holdemTypography.panelTitle}`,
   );
+  readonly #logCount = createElement(
+    "span",
+    "holdem-log-count text-xs font-medium text-ink-muted tabular-nums",
+  );
   readonly #history = createElement(
     "ol",
-    "holdem-history mt-1.5 grid h-25 content-start gap-0.5 overflow-y-auto pr-0.5 text-xs/[1.4]",
+    "holdem-history mt-1.5 grid min-h-25 max-h-56 content-start divide-y divide-line/60 overflow-y-auto pr-0.5 text-xs/[1.4] lg:min-h-0 lg:flex-1 lg:max-h-none",
   );
   readonly #overlay = createElement(
     "div",
@@ -309,7 +313,7 @@ export class HoldemTableUi {
 
       this.#rail = createElement(
         "aside",
-        `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
+        `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2 lg:h-0 lg:min-h-full`,
       );
       const mobileRailId = ++nextMobileRailId;
       this.#tracker.id = `holdem-mobile-tracker-panel-${mobileRailId}`;
@@ -318,7 +322,12 @@ export class HoldemTableUi {
       this.#mobileLogToggle = this.#createMobileToggle("log");
       this.#mobileRailBar.setAttribute("role", "region");
       this.#mobileRailBar.append(this.#mobileTrackerToggle, this.#mobileLogToggle);
-      this.#log.append(this.#logTitle, this.#history);
+      const logHeader = createElement(
+        "div",
+        "holdem-log-header flex items-baseline justify-between gap-2",
+      );
+      logHeader.append(this.#logTitle, this.#logCount);
+      this.#log.append(logHeader, this.#history);
       this.#setMobilePanel(null);
       this.#rail.append(this.#mobileRailBar, this.#tracker, this.#log);
       this.#rail.addEventListener("keydown", (event) => this.#dismissMobilePanel(event), {
@@ -399,7 +408,7 @@ export class HoldemTableUi {
     this.#board.setLocale(labels);
     this.#logTitle.textContent = labels.log;
     this.#mobileRailBar.setAttribute("aria-label", labels.mobileRailLabel);
-    this.#syncMobileRail();
+    this.#syncRailSummary();
   }
 
   /** 컨트롤러에 변경을 알리지 않고 다음 전환부터 적용할 속도를 설정합니다. */
@@ -987,7 +996,7 @@ export class HoldemTableUi {
       this.#tracker.replaceChildren();
     }
 
-    this.#syncMobileRail();
+    this.#syncRailSummary();
   }
 
   /** 같은 버튼을 다시 누르면 패널을 접고, 다른 버튼을 누르면 그 패널만 펼칩니다. */
@@ -1016,13 +1025,14 @@ export class HoldemTableUi {
     this.#mobileLogToggle.setAttribute("aria-expanded", isLogOpen);
   }
 
-  /** 최신 패와 기록 수를 모바일 버튼에 요약하고, 트래커를 끄면 펼친 트래커도 접습니다. */
-  #syncMobileRail() {
+  /** 기록 건수와 모바일 요약을 갱신하고, 트래커를 끄면 펼친 트래커도 접습니다. */
+  #syncRailSummary() {
     const labels = this.#labels;
     const { trackerToggle } = labels.hint;
     const { isTrackerVisible } = this.#toolbar;
     const hint = isTrackerVisible ? this.#lastHint : null;
     const logCount = this.#lastRender?.view.log.length ?? 0;
+    this.#logCount.textContent = `${logCount}${labels.logCountSuffix}`;
     this.#mobileTrackerToggle.hidden = !isTrackerVisible;
     this.#mobileTrackerToggle.textContent = hint
       ? `${trackerToggle} · ${describeTrackerSummary(hint, labels)}`

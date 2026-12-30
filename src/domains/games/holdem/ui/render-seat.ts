@@ -29,6 +29,18 @@ const viewerCards = [
   "max-sm:h-[calc(3.625rem*7/5)] max-sm:w-30",
 ].join(" ");
 const seatRow = "flex max-w-full flex-nowrap items-center justify-center";
+const seatMotion = {
+  up: {
+    muck: "motion-safe:animate-[holdem-card-muck-up_320ms_var(--ease-out)_both]",
+    toss: "motion-safe:animate-[holdem-chip-toss-up_var(--duration-slow)_var(--ease-out)_both]",
+    shove: "motion-safe:animate-[holdem-chip-shove-up_340ms_var(--ease-out)_both]",
+  },
+  down: {
+    muck: "motion-safe:animate-[holdem-card-muck-down_320ms_var(--ease-out)_both]",
+    toss: "motion-safe:animate-[holdem-chip-toss-down_var(--duration-slow)_var(--ease-out)_both]",
+    shove: "motion-safe:animate-[holdem-chip-shove-down_340ms_var(--ease-out)_both]",
+  },
+};
 const badgeStyles = {
   0: "border-line bg-panel font-medium text-ink-muted",
   1: "border-ink bg-ink font-bold text-canvas",
@@ -119,7 +131,9 @@ export function renderSeat(
   hint?: RenderSeatHintOptions,
 ): HTMLElement {
   const { settlementDelayMs, latestAction } = transition;
+  const latestSeatAction = latestAction?.actorId === seat.id ? latestAction.action.type : null;
   const isOpponent = seat.id !== view.viewerSeatId;
+  const direction = isOpponent ? "down" : "up";
   const isWinner = view.result?.winners.includes(seat.id) ?? false;
   const showdownEntry =
     view.result?.reason === "showdown"
@@ -200,13 +214,24 @@ export function renderSeat(
 
   const tier = hint?.handTier ?? ((hint?.hintedCards?.size ?? 0) > 0 ? 1 : 0);
   const hintedCards = isOpponent || showdownEntry ? undefined : hint?.hintedCards;
-  const showdownPush = showdownEntry ? (isOpponent ? "down" : "up") : undefined;
+  const showdownPush = showdownEntry ? direction : undefined;
   const cards = createElement(
     "div",
     `holdem-hole ${seatRow} ${isOpponent ? opponentCards : viewerCards}`,
   );
   cards.classList.add(showdownEntry ? "gap-1" : isOpponent ? "-space-x-2" : "-space-x-1.5");
   cards.classList.toggle("opacity-40", seat.hasFolded && seat.holeCards === null);
+
+  if (latestSeatAction === "fold") {
+    cards.classList.add("holdem-hole--muck", seatMotion[direction].muck);
+  } else if (latestSeatAction === "check") {
+    root.classList.add("holdem-seat--checked");
+    cards.classList.add(
+      "holdem-hole--checked",
+      "motion-safe:animate-[holdem-check-tap_280ms_var(--ease-out)]",
+    );
+  }
+
   const revealed = transition.revealedHoleCards.find(({ seatId }) => seatId === seat.id);
 
   for (let index = 0; index < seat.holeCardCount; index++) {
@@ -297,7 +322,7 @@ export function renderSeat(
   if (latestAction?.actorId === seat.id) {
     root.classList.add("holdem-seat--acted");
     const calloutStyle =
-      latestAction.action.type === "all-in"
+      latestSeatAction === "all-in"
         ? "holdem-callout--allin scale-106 border border-danger bg-danger font-extrabold text-canvas ring-1 ring-danger"
         : "bg-ink font-bold text-canvas";
     actionSlot.append(
@@ -324,13 +349,21 @@ export function renderSeat(
   );
 
   if (seat.streetBet > 0 && view.result === null) {
-    metaSlot.append(
-      createElement(
-        "span",
-        `holdem-commitment ${holdemTypography.chipAmount} truncate rounded-full border border-line bg-panel px-2 py-0.5 text-xs/[1.4] font-semibold before:text-caution ${isDimmed ? "text-ink" : "text-ink-muted"}`,
-        `${labels.actions.bet} ${seat.streetBet}`,
-      ),
+    const style =
+      latestSeatAction === "all-in"
+        ? `holdem-commitment--shove border-danger bg-danger-surface font-bold text-danger ${seatMotion[direction].shove}`
+        : `border-line bg-panel font-semibold before:text-caution ${isDimmed ? "text-ink" : "text-ink-muted"}`;
+    const commitment = createElement(
+      "span",
+      `holdem-commitment ${holdemTypography.chipAmount} truncate rounded-full border px-2 py-0.5 text-xs/[1.4] ${style}`,
+      `${labels.actions.bet} ${seat.streetBet}`,
     );
+
+    if (latestSeatAction === "call" || latestSeatAction === "bet" || latestSeatAction === "raise") {
+      commitment.classList.add("holdem-commitment--toss", seatMotion[direction].toss);
+    }
+
+    metaSlot.append(commitment);
   }
 
   if (isWinner) {
