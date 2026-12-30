@@ -1,7 +1,7 @@
 // cspell:words preflop
 import { describe, expect, it } from "vitest";
 
-import type { Rank, Suit } from "../types/card.ts";
+import type { Rank, Suit } from "../constants/cards.ts";
 import type { HandHint, PreflopShape } from "../types/hand-hint.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";

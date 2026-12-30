@@ -1,6 +1,7 @@
 // cspell:words holdem
+import type { Rank } from "../constants/cards.ts";
 import { HAND_CATEGORY_SCORE } from "../constants/holdem.ts";
-import type { Card, Rank } from "../types/card.ts";
+import type { Card } from "../types/card.ts";
 import type { EvaluatedHand, HandCategory } from "../types/hand-rank.ts";
 
 /** 족보를 평가할 카드 5장의 조합을 나타냅니다. */

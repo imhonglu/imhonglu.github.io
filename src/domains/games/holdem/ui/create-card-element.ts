@@ -1,4 +1,5 @@
-import type { Card, Suit } from "../types/card.ts";
+import type { Suit } from "../constants/cards.ts";
+import type { Card } from "../types/card.ts";
 import type { HandVisualTier } from "./classify-hand-tier.ts";
 import { formatCardCode } from "./format-card-code.ts";
 

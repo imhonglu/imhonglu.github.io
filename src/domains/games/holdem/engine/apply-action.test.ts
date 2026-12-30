@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Card, Rank } from "../types/card.ts";
+import type { Rank } from "../constants/cards.ts";
+import type { Card } from "../types/card.ts";
 import type { GameState, PlayerAction, SeatSetup } from "../types/game.ts";
 import { applyAction } from "./apply-action.ts";
 import { createMatch } from "./create-match.ts";

@@ -31,3 +31,17 @@ export function readObject(
 export function readOwn(record: Record<string, unknown>, key: string): unknown {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
+
+/**
+ * 객체가 직접 소유한 필수 필드의 값을 한 번 읽어 반환합니다.
+ *
+ * @throws `TypeError` 객체가 필드를 직접 소유하지 않으면 동기적으로 던집니다.
+ * @throws 필드의 getter가 던진 예외를 동기적으로 전파합니다.
+ */
+export function readRequiredOwn(record: Record<string, unknown>, key: string): unknown {
+  if (!Object.hasOwn(record, key)) {
+    throw new TypeError("Expected an own property.");
+  }
+
+  return record[key];
+}
