@@ -129,6 +129,7 @@ export class HoldemBoard {
     "div",
     "holdem-table-meta flex items-center justify-center gap-1.5 text-xs leading-none font-medium text-ink-muted tabular-nums",
   );
+  readonly #seats = createElement("span", "holdem-table-seats");
   readonly #hand = createElement("span", "holdem-hand");
   readonly #blinds = createTermButton(
     "table:blinds",
@@ -175,7 +176,7 @@ export class HoldemBoard {
     const separator = createElement("span", "", "·");
     separator.setAttribute("aria-hidden", "true");
     this.#blinds.dataset.focusKey = "table:blinds";
-    this.#meta.append(this.#hand, separator, this.#blinds);
+    this.#meta.append(this.#seats, separator, this.#hand, separator.cloneNode(true), this.#blinds);
     const summary = createElement(
       "div",
       "flex flex-wrap items-center justify-center gap-3 max-sm:gap-2",
@@ -224,6 +225,7 @@ export class HoldemBoard {
     const handTermKey = isHintVisible ? getHandTermKey(hint) : null;
     const winningCards = winningCardCodes(result);
 
+    this.#seats.textContent = `${view.seats.length}P`;
     this.#hand.textContent = `${labels.hand} #${view.handNumber}`;
     this.#blinds.textContent = `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`;
     this.#renderSeats(view, labels, winningCards, transition, {

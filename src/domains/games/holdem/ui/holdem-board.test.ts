@@ -42,33 +42,47 @@ describe("HoldemBoard", () => {
     expect(opponents?.classList).toContain("max-sm:gap-2");
   });
 
-  it("테이블 맨 위에 핸드 번호와 블라인드를 표시하고 번역해도 같은 용어 버튼을 유지한다", () => {
+  it("인원, 핸드 번호, 블라인드를 순서대로 표시하고 인원과 언어가 바뀌어도 노드를 유지한다", () => {
     const board = new HoldemBoard();
     board.setLocale(labels);
     board.render(opening, null, transition(null, opening), labels);
     expect(board.element.classList).toContain("grid-rows-[auto_auto_1fr_auto]");
+    expect(board.element.childElementCount).toBe(4);
     const meta = board.element.firstElementChild;
     expect.assert(meta);
     expect(meta.classList).toContain("holdem-table-meta");
     expect(meta.nextElementSibling?.classList).toContain("holdem-opponents");
-    expect(meta.querySelector('[aria-hidden="true"]')?.textContent).toBe("·");
+    const seats = meta.querySelector("span.holdem-table-seats");
+    const separators = meta.querySelectorAll('span[aria-hidden="true"]');
     const hand = meta.querySelector("span.holdem-hand");
     const blinds = meta.querySelector<HTMLButtonElement>("button.holdem-blinds");
+    expect.assert(seats);
     expect.assert(hand);
     expect.assert(blinds);
+    expect(Array.from(meta.children)).toEqual([seats, separators[0], hand, separators[1], blinds]);
+    expect(Array.from(separators, (separator) => separator.textContent)).toEqual(["·", "·"]);
+    expect(seats.textContent).toBe("2P");
     expect(hand.textContent).toBe("Hand #1");
     expect(blinds.textContent).toBe("Blinds 10/20");
     expect(blinds.dataset.term).toBe("table:blinds");
     expect(blinds.dataset.focusKey).toBe("table:blinds");
 
+    const sixPlayerMatch = createMatch(
+      ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, name: id, kind: "human" })),
+      undefined,
+      () => 0.5,
+    );
     const next = {
-      ...opening,
+      ...projectTableView(sixPlayerMatch, "a"),
       handNumber: 2,
       config: { ...opening.config, smallBlind: 25, bigBlind: 50 },
     };
     const ko = getHoldemLabels("ko");
     board.setLocale(ko);
     board.render(next, opening, null, ko);
+    expect(board.element.firstElementChild).toBe(meta);
+    expect(meta.firstElementChild).toBe(seats);
+    expect(seats.textContent).toBe("6P");
     expect(meta.querySelector(".holdem-hand")).toBe(hand);
     expect(meta.querySelector(".holdem-blinds")).toBe(blinds);
     expect(hand.textContent).toBe("핸드 #2");

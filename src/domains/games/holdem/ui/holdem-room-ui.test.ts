@@ -1028,10 +1028,12 @@ describe("HoldemRoomUi", () => {
     const bar = toolbarExtra.querySelector(".holdem-p2p-bar");
     const leave = button("leave-room");
     expect(bar?.classList).toContain(holdemSurfaces.hideInLobby);
+    expect(bar?.hasAttribute("data-lobby-hidden")).toBe(true);
     expect(bar?.contains(button("copy-invite"))).toBe(true);
     expect(bar?.contains(leave)).toBe(true);
 
     ui.showLiveBar(lobby);
+    expect(bar?.hasAttribute("data-lobby-hidden")).toBe(false);
     expect(ui.isOverlayOpen()).toBe(false);
     expect(button("leave-room")).toBe(leave);
     leave.click();
@@ -1043,6 +1045,7 @@ describe("HoldemRoomUi", () => {
     ui.showLiveBar({ roomCode, isHost: true, notice: labels.relayWarning });
     const bar = toolbarExtra.querySelector(".holdem-p2p-bar");
     expect(Array.from(toolbarExtra.children)).toEqual([find("mode-switch"), bar]);
+    expect(find("mode-switch")?.classList).not.toContain("max-sm:w-full");
     expect(bar?.classList).not.toContain("justify-end");
     expect(bar?.classList).toContain("max-sm:w-full");
     expect(bar?.lastElementChild).toBe(find("p2p-live-banner"));

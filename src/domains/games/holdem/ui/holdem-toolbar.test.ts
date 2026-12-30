@@ -77,6 +77,44 @@ function mountToolbar() {
   };
 }
 
+/** 모바일 너비에서 시작하고 같은 미디어 쿼리로 화면 폭 변경을 알립니다. */
+function mountCompactToolbar() {
+  const query = window.matchMedia("(width < 40rem)");
+  let isCompact = true;
+  Object.defineProperty(query, "matches", { get: () => isCompact });
+  const matchMedia = vi.spyOn(window, "matchMedia").mockReturnValue(query);
+  onTestFinished(() => matchMedia.mockRestore());
+
+  const mounted = mountToolbar();
+  const { container, popover } = mounted;
+  const primary = container.querySelector<HTMLElement>(".holdem-toolbar-primary");
+  const divider = container.querySelector<HTMLElement>(".holdem-toolbar-divider");
+  const section = popover.querySelector<HTMLElement>(".holdem-settings-match");
+  const picker = container.querySelector<HTMLElement>(".holdem-seat-count");
+  expect.assert(primary && divider && section && picker);
+
+  function changeWidth(matches: boolean) {
+    isCompact = matches;
+    query.dispatchEvent(Object.assign(new Event("change"), { matches }));
+  }
+
+  return { ...mounted, matchMedia, changeWidth, primary, divider, section, picker };
+}
+
+function createTwoSeatView() {
+  return projectTableView(
+    createMatch(
+      [
+        { id: "a", kind: "human", name: "Alice" },
+        { id: "b", kind: "human", name: "Bob" },
+      ],
+      undefined,
+      () => 0.5,
+    ),
+    "a",
+  );
+}
+
 function press(key: string, target: EventTarget = document.body, options: KeyboardEventInit = {}) {
   const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options });
   target.dispatchEvent(event);
@@ -108,6 +146,7 @@ describe("HoldemToolbar", () => {
     expect(utils.classList).toContain("ms-auto");
     expect(utils.classList).toContain("shrink-0");
     expect(divider?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelector<HTMLElement>(".holdem-settings-match")?.hidden).toBe(true);
     expect(container.querySelector(".holdem-hand, .holdem-blinds")).toBeNull();
   });
 
@@ -331,6 +370,118 @@ describe("HoldemToolbar", () => {
     );
   });
 
+  it("40rem 미만에서는 매치 조작부를 설정 맨 위에 배치하고 제목을 번역한다", () => {
+    const { toolbar, button, popover, matchMedia, primary, divider, section, picker } =
+      mountCompactToolbar();
+    const slot = toolbar.getExtraSlot();
+    const title = section.querySelector(".holdem-settings-match-title");
+
+    expect(matchMedia).toHaveBeenCalledWith("(width < 40rem)");
+    expect(Array.from(primary.children)).toEqual([slot, divider]);
+    const visibleBar = ".holdem-p2p-bar:not([data-lobby-hidden])";
+    expect(primary.classList).toContain(`has-[${visibleBar}]:max-sm:basis-full`);
+    const bar = document.createElement("div");
+    bar.className = "holdem-p2p-bar";
+    bar.setAttribute("data-lobby-hidden", "");
+    slot.append(bar);
+    expect(primary.querySelector(visibleBar)).toBeNull();
+    bar.removeAttribute("data-lobby-hidden");
+    expect(primary.querySelector(visibleBar)).toBe(bar);
+    expect(slot.classList).not.toContain("max-sm:flex-auto");
+    expect(slot.classList).toContain("has-[>:nth-child(2)]:flex-auto");
+    expect(divider.hidden).toBe(true);
+    expect(popover.firstElementChild).toBe(section);
+    expect(section.hidden).toBe(false);
+    expect(section.contains(picker)).toBe(true);
+    expect(picker.nextElementSibling).toBe(button("new-match"));
+    expect(title?.textContent).toBe("Match");
+
+    toolbar.setLocale(getHoldemLabels("ko"));
+    expect(title?.textContent).toBe("매치");
+  });
+
+  it("모바일에서 인원 선택과 새 매치 실행 후 설정을 닫고 포커스를 복원한다", () => {
+    const { toolbar, button, popover, onSeatCountChange, onNewMatch } = mountCompactToolbar();
+    toolbar.setLocale(getHoldemLabels("ko"));
+    const toggle = button("settings-toggle");
+    const seat = button("seat-count-6");
+    const restart = button("new-match");
+
+    toggle.click();
+    seat.focus();
+    expect(popover.hidden).toBe(false);
+    seat.click();
+    expect(onSeatCountChange.mock.calls).toEqual([[6]]);
+    expect(popover.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+
+    toggle.click();
+    restart.focus();
+    expect(popover.hidden).toBe(false);
+    restart.click();
+    expect(onNewMatch).toHaveBeenCalledOnce();
+    expect(popover.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it("모바일에서 솔로 조작부를 숨기면 매치 섹션과 구분선도 숨긴다", () => {
+    const { toolbar, button, section, divider, picker, changeWidth } = mountCompactToolbar();
+    const view = createTwoSeatView();
+    toolbar.updateState(view, { isSoloControlsVisible: false });
+    expect(section.hidden).toBe(true);
+    expect(divider.hidden).toBe(true);
+    expect(picker.hidden).toBe(true);
+    expect(button("new-match").hidden).toBe(true);
+
+    changeWidth(false);
+    expect(divider.hidden).toBe(true);
+    changeWidth(true);
+    expect(section.hidden).toBe(true);
+
+    toolbar.updateState(view);
+    expect(section.hidden).toBe(false);
+    expect(divider.hidden).toBe(true);
+    expect(picker.hidden).toBe(false);
+    expect(button("new-match").hidden).toBe(false);
+  });
+
+  it("화면 폭 전환 시 매치 조작부와 상태를 유지하고 수명 종료 후에는 이동을 멈춘다", () => {
+    const { toolbar, button, lifetime, changeWidth, primary, divider, section, picker } =
+      mountCompactToolbar();
+    const seat = button("seat-count-2");
+    const restart = button("new-match");
+    toolbar.updateState(createTwoSeatView(), { canStartNewMatch: false });
+
+    changeWidth(false);
+    expect(section.hidden).toBe(true);
+    expect(divider.hidden).toBe(false);
+    expect(picker.parentElement).toBe(primary);
+    expect(divider.nextElementSibling).toBe(picker);
+    expect(picker.nextElementSibling).toBe(restart);
+    expect(button("seat-count-2")).toBe(seat);
+    expect(seat.getAttribute("aria-pressed")).toBe("true");
+    expect(seat.disabled).toBe(true);
+    expect(restart.disabled).toBe(true);
+
+    changeWidth(true);
+    expect(section.hidden).toBe(false);
+    expect(divider.hidden).toBe(true);
+    expect(section.contains(picker)).toBe(true);
+    expect(picker.nextElementSibling).toBe(restart);
+    expect(button("seat-count-2")).toBe(seat);
+    expect(seat.getAttribute("aria-pressed")).toBe("true");
+    expect(seat.disabled).toBe(true);
+    expect(restart.disabled).toBe(true);
+
+    lifetime.abort();
+    changeWidth(false);
+    expect(section.hidden).toBe(false);
+    expect(section.contains(picker)).toBe(true);
+    expect(section.contains(restart)).toBe(true);
+  });
+
   it("수명 신호가 중단되면 설정 버튼과 바깥 클릭, Escape를 무시한다", () => {
     const { button, popover, lifetime } = mountToolbar();
     const toggle = button("settings-toggle");
@@ -410,17 +561,7 @@ describe("HoldemToolbar", () => {
 
   it("인원과 속도 선택 그룹의 곡률을 유지하고 P2P 전환 중에도 확장 요소를 보존한다", () => {
     const { toolbar, button, container, onNewMatch, onSeatCountChange } = mountToolbar();
-    const view = projectTableView(
-      createMatch(
-        [
-          { id: "a", kind: "human", name: "Alice" },
-          { id: "b", kind: "human", name: "Bob" },
-        ],
-        undefined,
-        () => 0.5,
-      ),
-      "a",
-    );
+    const view = createTwoSeatView();
     const slot = toolbar.getExtraSlot();
     const mode = document.createElement("button");
     slot.append(mode);
@@ -434,7 +575,10 @@ describe("HoldemToolbar", () => {
         expect(control.classList).toContain("rounded-sm");
       }
     }
-    expect(container.querySelector(".holdem-seat-count")?.classList).toContain("max-sm:flex-auto");
+    const picker = container.querySelector(".holdem-seat-count");
+    expect(picker?.classList).toContain("max-sm:w-full");
+    expect(picker?.classList).toContain("max-sm:*:flex-auto");
+    expect(button("new-match").classList).toContain("max-sm:w-full");
     expect(button("seat-count-4").getAttribute("aria-pressed")).toBe("true");
     toolbar.updateState(view, { isSoloControlsVisible: false });
     expect(container.querySelector<HTMLElement>(".holdem-toolbar-divider")?.hidden).toBe(true);

@@ -10,6 +10,8 @@ import type { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 
+const COMPACT_TOOLBAR_QUERY = "(width < 40rem)";
+
 let nextSettingsId = 0;
 
 /** 매치 시작과 설정 변경을 컨트롤러에 알립니다. */
@@ -147,6 +149,12 @@ export class HoldemToolbar {
   readonly #rules: HoldemToolbarOptions["rules"];
   readonly #options: HoldemToolbarOptions;
   #labels: HoldemLabels;
+  readonly #primary = createElement(
+    "div",
+    "holdem-toolbar-primary flex min-w-0 flex-wrap items-center gap-2 max-sm:gap-1.5 has-[.holdem-p2p-bar:not([data-lobby-hidden])]:max-sm:basis-full",
+  );
+  #isCompact = false;
+  #isSoloControlsVisible = true;
   readonly #picker;
   readonly #restart: HTMLButtonElement;
   readonly #matchDivider = toolbarDivider();
@@ -162,6 +170,15 @@ export class HoldemToolbar {
     "",
     "settings-popover",
   );
+  readonly #matchSection = createElement(
+    "div",
+    "holdem-settings-match grid gap-2 border-b border-line pb-3",
+  );
+  readonly #matchTitle = createElement(
+    "span",
+    `holdem-settings-match-title ${holdemTypography.microLabel} text-ink-muted`,
+  );
+  readonly #matchControls = createElement("div", "grid gap-2");
   readonly #displayTitle = createElement(
     "span",
     `holdem-settings-display-title ${holdemTypography.microLabel} text-ink-muted`,
@@ -180,7 +197,7 @@ export class HoldemToolbar {
   readonly #turnShortcuts = new Map<string, HTMLButtonElement>();
   readonly #extra = createElement(
     "div",
-    `holdem-toolbar-extra ${holdemSurfaces.compactRow} max-w-full empty:hidden has-[>:nth-child(2)]:flex-auto max-sm:flex-auto`,
+    `holdem-toolbar-extra ${holdemSurfaces.compactRow} max-w-full empty:hidden has-[>:nth-child(2)]:flex-auto`,
     "",
     "toolbar-extra",
   );
@@ -204,7 +221,7 @@ export class HoldemToolbar {
       });
 
     this.#picker = createSegmentGroup({
-      className: "holdem-seat-count max-sm:flex-auto",
+      className: "holdem-seat-count max-sm:w-full max-sm:*:flex-auto",
       label: labels.seatCount,
       options: SOLO_SEAT_COUNTS.map((count) => ({
         value: count,
@@ -214,6 +231,11 @@ export class HoldemToolbar {
       signal,
       onSelect: (count) => {
         playClick();
+
+        if (this.#isCompact) {
+          this.closeSettings(true);
+        }
+
         callbacks.onSeatCountChange?.(count);
       },
     });
@@ -222,8 +244,13 @@ export class HoldemToolbar {
       choice.disabled = callbacks.onSeatCountChange === undefined;
     }
 
-    this.#restart = button("new-match", holdemButtons.secondary, () => {
+    this.#restart = button("new-match", `${holdemButtons.secondary} max-sm:w-full`, () => {
       playClick();
+
+      if (this.#isCompact) {
+        this.closeSettings(true);
+      }
+
       callbacks.onNewMatch();
     });
     this.#speedPicker = createSegmentGroup({
@@ -282,17 +309,30 @@ export class HoldemToolbar {
     // 규칙 버튼은 툴바를 거치지 않고 규칙 창을 직접 열기 때문에 클릭도 따로 구독합니다.
     rules.toggleButton.addEventListener("click", () => this.closeSettings(), { signal });
 
-    const primary = createElement(
-      "div",
-      "holdem-toolbar-primary flex min-w-0 flex-wrap items-center gap-2 max-sm:gap-1.5",
-    );
-    primary.append(this.#extra, this.#matchDivider, this.#picker.element, this.#restart);
+    this.#primary.append(this.#extra, this.#matchDivider);
     const utils = createElement(
       "div",
       "holdem-toolbar-utils ms-auto flex shrink-0 items-center gap-1.5",
     );
     utils.append(this.#soundToggle, this.#settingsWrap, rules.toggleButton);
-    this.element.append(primary, utils);
+    this.element.append(this.#primary, utils);
+
+    const compactQuery =
+      typeof window.matchMedia === "function" ? window.matchMedia(COMPACT_TOOLBAR_QUERY) : null;
+    this.#applyCompactLayout(compactQuery?.matches ?? false);
+    if (typeof compactQuery?.addEventListener === "function" && !signal.aborted) {
+      const onCompactChange = (event: MediaQueryListEvent) =>
+        this.#applyCompactLayout(event.matches);
+      compactQuery.addEventListener("change", onCompactChange);
+      signal.addEventListener(
+        "abort",
+        () => compactQuery.removeEventListener?.("change", onCompactChange),
+        {
+          once: true,
+        },
+      );
+    }
+
     this.setSpeed(this.#speed);
     this.#hintToggle.setAttribute("aria-pressed", String(this.#isHintEnabled));
     this.#trackerToggle.setAttribute("aria-pressed", String(this.#isTrackerVisible));
@@ -310,13 +350,14 @@ export class HoldemToolbar {
     this.#settingsButton.setAttribute("aria-expanded", "false");
     this.#settingsButton.setAttribute("aria-controls", popover.id);
 
+    this.#matchSection.append(this.#matchTitle, this.#matchControls);
     this.#displayToggles.setAttribute("role", "group");
     this.#displayToggles.append(this.#hintToggle, this.#trackerToggle);
     const display = createElement("div", "grid gap-1.5");
     display.append(this.#displayTitle, this.#displayToggles);
     const speed = createElement("div", "grid gap-1.5");
     speed.append(this.#speedTitle, this.#speedPicker.element);
-    popover.append(display, speed);
+    popover.append(this.#matchSection, display, speed);
     this.#settingsWrap.append(this.#settingsButton, popover);
 
     const closeIfOutside = (event: Event) => {
@@ -331,6 +372,25 @@ export class HoldemToolbar {
       capture: true,
       signal,
     });
+  }
+
+  #applyCompactLayout(isCompact: boolean) {
+    this.#isCompact = isCompact;
+    this.#syncMatchControls();
+  }
+
+  /** 화면 폭에 따라 매치 조작부를 옮기고 솔로 모드에서만 해당 구분선을 표시합니다. */
+  #syncMatchControls() {
+    const target = this.#isCompact ? this.#matchControls : this.#primary;
+
+    if (this.#picker.element.parentElement !== target) {
+      target.append(this.#picker.element, this.#restart);
+    }
+
+    this.#matchDivider.hidden = this.#isCompact || !this.#isSoloControlsVisible;
+    this.#matchSection.hidden = !this.#isCompact || !this.#isSoloControlsVisible;
+    this.#picker.element.hidden = !this.#isSoloControlsVisible;
+    this.#restart.hidden = !this.#isSoloControlsVisible;
   }
 
   #toggleSettings() {
@@ -403,6 +463,7 @@ export class HoldemToolbar {
     this.#settingsButton.setAttribute("aria-label", labels.settings);
     this.#settingsButton.title = labels.settings;
     this.#settingsPopover.setAttribute("aria-label", labels.settingsMenu);
+    this.#matchTitle.textContent = labels.matchSettings;
     this.#displayTitle.textContent = labels.displaySettings;
     this.#displayToggles.setAttribute("aria-label", labels.displaySettings);
     this.#hintToggle.textContent = labels.hint.hintToggle;
@@ -416,10 +477,9 @@ export class HoldemToolbar {
     view: Pick<SeatTableView, "seats" | "config" | "handNumber">,
     { isSoloControlsVisible = true, canStartNewMatch = true }: HoldemToolbarPermissions = {},
   ): void {
-    this.#picker.element.hidden = isSoloControlsVisible === false;
-    this.#restart.hidden = isSoloControlsVisible === false;
-    this.#matchDivider.hidden = this.#restart.hidden;
-    this.#restart.disabled = this.#restart.hidden || canStartNewMatch === false;
+    this.#isSoloControlsVisible = isSoloControlsVisible;
+    this.#syncMatchControls();
+    this.#restart.disabled = !isSoloControlsVisible || !canStartNewMatch;
 
     const seatCount = [...this.#picker.buttons.keys()].find((count) => count === view.seats.length);
     this.#picker.setSelected(seatCount ?? null);

@@ -233,6 +233,7 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
   settings: "설정",
   settingsMenu: "테이블 설정",
   displaySettings: "화면 표시",
+  matchSettings: "매치",
   mobileRailLabel: "보조 정보",
   shortcuts:
     "F 폴드 / C 체크 또는 콜 / R 베팅 또는 레이즈 / N 또는 Enter 다음 / H 힌트 / T 트래커 / ? 규칙 / M 음소거",

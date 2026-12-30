@@ -138,10 +138,17 @@ describe("getHoldemLabels", () => {
   });
 
   it.each(["ko", "en"])("localizes settings and mobile rail labels in %s", (locale) => {
-    const { settings, settingsMenu, displaySettings, mobileRailLabel, logShort } =
+    const { settings, settingsMenu, displaySettings, matchSettings, mobileRailLabel, logShort } =
       getHoldemLabels(locale);
     const isKorean = locale === "ko";
-    const labels = { settings, settingsMenu, displaySettings, mobileRailLabel, logShort };
+    const labels = {
+      settings,
+      settingsMenu,
+      displaySettings,
+      matchSettings,
+      mobileRailLabel,
+      logShort,
+    };
 
     for (const label of Object.values(labels)) {
       expect(label).toMatch(/\S/u);
@@ -154,6 +161,7 @@ describe("getHoldemLabels", () => {
             settings: "설정",
             settingsMenu: "테이블 설정",
             displaySettings: "화면 표시",
+            matchSettings: "매치",
             mobileRailLabel: "보조 정보",
             logShort: "기록",
           }
@@ -161,6 +169,7 @@ describe("getHoldemLabels", () => {
             settings: "Settings",
             settingsMenu: "Table settings",
             displaySettings: "Display",
+            matchSettings: "Match",
             mobileRailLabel: "Table tools",
             logShort: "Log",
           },

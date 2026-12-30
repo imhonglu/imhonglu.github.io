@@ -238,6 +238,7 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
   settings: "Settings",
   settingsMenu: "Table settings",
   displaySettings: "Display",
+  matchSettings: "Match",
   mobileRailLabel: "Table tools",
   shortcuts:
     "F Fold / C Check or call / R Bet or raise / N or Enter Next / H Hint / T Tracker / ? Rules / M Mute",
