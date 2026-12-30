@@ -65,7 +65,7 @@ function expectTermButton(badge: Element) {
 }
 
 describe("renderSeat", () => {
-  it.each(["ko", "en"])("labels the compact dealer and blind markers in %s", (locale) => {
+  it.each(["ko", "en"])("renders a round dealer button and blind capsules in %s", (locale) => {
     const copy = getHoldemLabels(locale);
     const transition = describeTableTransition(null, opening, normal);
     const titles = [copy.dealerTitle, copy.smallBlindTitle, copy.bigBlindTitle];
@@ -96,10 +96,28 @@ describe("renderSeat", () => {
       expect(marker.hasAttribute("role")).toBe(false);
       expectSeatLabel(marker, "leading-none");
       expect(marker.classList).toContain("cursor-help");
-      expect(marker.classList).toContain("size-5.5");
+      expect(marker.classList).toContain("rounded-full");
       expect(marker.classList).toContain("font-bold");
       expect(marker.classList).not.toContain("font-extrabold");
-      expect(marker.classList).toContain("max-sm:size-5");
+      expect(marker.classList).toContain("max-sm:not-last:after:-translate-x-3.5");
+      expect(marker.classList).toContain("max-sm:[.holdem-dealer+&]:after:translate-x-1.5");
+    }
+
+    const [dealer, ...blinds] = markers;
+    expect.assert(dealer);
+    expect(dealer.classList).toContain("holdem-dealer");
+    expect(dealer.classList).toContain("size-5.5");
+    expect(dealer.classList).toContain("max-sm:size-5");
+
+    for (const blind of blinds) {
+      expect(blind.classList).toContain("holdem-blind");
+      expect(blind.classList).toContain("h-5.5");
+      expect(blind.classList).toContain("min-w-5.5");
+      expect(blind.classList).toContain("px-1.5");
+      expect(blind.classList).toContain("max-sm:h-5");
+      expect(blind.classList).toContain("max-sm:min-w-5");
+      expect(blind.classList).not.toContain("size-5.5");
+      expect(blind.classList).not.toContain("max-sm:size-5");
     }
   });
 
