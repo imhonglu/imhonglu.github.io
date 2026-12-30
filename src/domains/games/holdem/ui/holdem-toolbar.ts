@@ -1,8 +1,10 @@
+import type { AppIconName } from "../../../../catalog/app-icon-paths.ts";
 import { DEFAULT_HOLDEM_SPEED, HOLDEM_SPEEDS, type HoldemSpeed } from "../constants/pacing.ts";
 import { SOLO_SEAT_COUNTS, type SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import type { SeatTableView } from "../types/game.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
+import { createHoldemIcon } from "./create-holdem-icon.ts";
 import { createSegmentGroup } from "./create-segment-group.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
@@ -96,42 +98,15 @@ function toolbarDivider() {
 }
 
 /** 버튼 이름은 버튼 자체에 지정하고 아이콘은 보조 기술에서 숨깁니다. */
-export function toolbarIcon(className: string, pathData: string) {
+function iconBox(className: string, name: AppIconName) {
   const icon = createElement(
     "span",
     `${className} inline-flex size-4 flex-none items-center justify-center`,
   );
   icon.setAttribute("aria-hidden", "true");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "16");
-  svg.setAttribute("height", "16");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", pathData);
-  path.setAttribute("fill", "none");
-  path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "2");
-  path.setAttribute("stroke-linejoin", "round");
-  path.setAttribute("stroke-linecap", "round");
-  svg.append(path);
-  icon.append(svg);
+  icon.append(createHoldemIcon(name, 16));
 
   return icon;
-}
-
-function soundIcon(isMuted: boolean) {
-  const indicator = isMuted ? "M3 3L21 21" : "M15 8Q19 12 15 16M18 5Q25 12 18 19";
-
-  return toolbarIcon("holdem-sound-icon", `M3 9H7L12 5V19L7 15H3Z${indicator}`);
-}
-
-function settingsIcon() {
-  const hub = "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0";
-  const rim = "M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0";
-  const teeth =
-    "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1";
-
-  return toolbarIcon("holdem-settings-icon", `${hub}${rim}${teeth}`);
 }
 
 /** 모드·매치 컨트롤과 소리·설정·규칙 버튼을 차례가 바뀌어도 유지합니다. */
@@ -270,22 +245,18 @@ export class HoldemToolbar {
       },
     });
 
-    this.#soundToggle = button(
-      "sound-toggle",
-      `${holdemButtons.toolbarUtility} size-11 p-0`,
-      () => {
-        const isMuted = !(
-          options.readMuted() ?? this.#soundToggle.getAttribute("aria-pressed") === "false"
-        );
-        this.setMuted(isMuted);
+    this.#soundToggle = button("sound-toggle", holdemButtons.toolbarUtility, () => {
+      const isMuted = !(
+        options.readMuted() ?? this.#soundToggle.getAttribute("aria-pressed") === "false"
+      );
+      this.setMuted(isMuted);
 
-        if (!isMuted) {
-          playClick();
-        }
+      if (!isMuted) {
+        playClick();
+      }
 
-        callbacks.onMuteChange?.(isMuted);
-      },
-    );
+      callbacks.onMuteChange?.(isMuted);
+    });
     this.#hintToggle = button("hint-toggle", holdemButtons.preferenceToggle, () => {
       this.setHintEnabled(!this.#isHintEnabled);
       callbacks.onHintChange?.(this.#isHintEnabled);
@@ -299,12 +270,10 @@ export class HoldemToolbar {
       ["t", this.#trackerToggle],
       ["m", this.#soundToggle],
     ]);
-    this.#settingsButton = button(
-      "settings-toggle",
-      `${holdemButtons.toolbarUtility} size-11 p-0`,
-      () => this.#toggleSettings(),
+    this.#settingsButton = button("settings-toggle", holdemButtons.toolbarUtility, () =>
+      this.#toggleSettings(),
     );
-    this.#settingsButton.append(settingsIcon(), this.#settingsLabel);
+    this.#settingsButton.append(iconBox("holdem-settings-icon", "setting"), this.#settingsLabel);
     this.#buildSettings();
     // 규칙 버튼은 툴바를 거치지 않고 규칙 창을 직접 열기 때문에 클릭도 따로 구독합니다.
     rules.toggleButton.addEventListener("click", () => this.closeSettings(), { signal });
@@ -519,7 +488,10 @@ export class HoldemToolbar {
 
     this.#options.applyMuted(isMuted);
     this.#soundToggle.setAttribute("aria-pressed", String(!isMuted));
-    this.#soundToggle.replaceChildren(soundIcon(isMuted), this.#soundLabel);
+    this.#soundToggle.replaceChildren(
+      iconBox("holdem-sound-icon", isMuted ? "volume-mute" : "volume"),
+      this.#soundLabel,
+    );
     this.#applySoundLabel();
   }
 

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { APP_ICON_PATHS } from "../../../../catalog/app-icon-paths.ts";
 import { createDialogHeader } from "./create-dialog-header.ts";
 
 const labels = {
@@ -58,7 +59,11 @@ describe("createDialogHeader", () => {
     expect(icon).toBeInstanceOf(SVGSVGElement);
     expect(icon?.getAttribute("aria-hidden")).toBe("true");
     expect(icon?.getAttribute("focusable")).toBe("false");
-    expect(icon?.querySelectorAll("path")).toHaveLength(2);
+    expect(icon?.getAttribute("width")).toBe("20");
+    expect(icon?.getAttribute("height")).toBe("20");
+    expect(icon?.getAttribute("fill")).toBe("currentColor");
+    expect(icon?.querySelectorAll("path")).toHaveLength(1);
+    expect(icon?.querySelector("path")?.getAttribute("d")).toBe(APP_ICON_PATHS.close);
 
     setCloseLabel("닫기");
 

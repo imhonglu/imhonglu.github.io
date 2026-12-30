@@ -2,6 +2,7 @@
 // cspell:words haspopup
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { APP_ICON_PATHS } from "../../../../catalog/app-icon-paths.ts";
 import { createMatch } from "../engine/create-match.ts";
 import { projectTableView } from "../engine/project-table-view.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
@@ -363,18 +364,27 @@ describe("HoldemToolbar", () => {
   });
 
   it("모든 화면에서 소리, 설정, 규칙 버튼에 같은 크기의 아이콘만 표시한다", () => {
-    const { button } = mountToolbar();
+    const { toolbar, button } = mountToolbar();
     const labels = getHoldemLabels("en");
-    for (const [key, label] of [
-      ["sound", labels.soundOn],
-      ["settings", labels.settings],
-      ["rules", labels.rules.toggle],
+    for (const [key, label, iconName] of [
+      ["sound", labels.soundOn, "volume"],
+      ["sound", labels.soundOff, "volume-mute"],
+      ["settings", labels.settings, "setting"],
+      ["rules", labels.rules.toggle, "question-circle"],
     ] as const) {
+      toolbar.setMuted(iconName === "volume-mute");
       const toggle = button(`${key}-toggle`);
       expect(toggle.classList).toContain("size-11");
       expect(toggle.classList).toContain("p-0");
+      expect(toggle.classList).not.toContain("px-2.5");
+      expect(toggle.classList).not.toContain("gap-1.5");
       expect(toggle.querySelector(`.holdem-${key}-label`)?.classList).toContain("sr-only");
-      expect(toggle.querySelector(`.holdem-${key}-icon[aria-hidden="true"] svg`)).not.toBeNull();
+      const svg = toggle.querySelector(`.holdem-${key}-icon[aria-hidden="true"] svg`);
+      expect.assert(svg);
+      expect(svg.getAttribute("width")).toBe("16");
+      expect(svg.getAttribute("height")).toBe("16");
+      expect(svg.getAttribute("fill")).toBe("currentColor");
+      expect(svg.querySelector("path")?.getAttribute("d")).toBe(APP_ICON_PATHS[iconName]);
       expect(toggle.textContent).toBe(label);
       expect(toggle.getAttribute("aria-label")).toBe(label);
       expect(toggle.title).toBe(label);

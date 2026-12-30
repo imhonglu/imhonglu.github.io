@@ -2,6 +2,7 @@
 // cspell:words haspopup labelledby
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { APP_ICON_PATHS } from "../../../../catalog/app-icon-paths.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 
@@ -53,14 +54,12 @@ describe("HoldemRulesDialog", () => {
     expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
     expect(svg.getAttribute("width")).toBe("16");
     expect(svg.getAttribute("height")).toBe("16");
+    expect(svg.getAttribute("fill")).toBe("currentColor");
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.getAttribute("focusable")).toBe("false");
     const path = svg.querySelector("path");
     expect.assert(path);
-    expect(path.getAttribute("d")).toBe("M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01");
-    expect(path.getAttribute("fill")).toBe("none");
-    expect(path.getAttribute("stroke")).toBe("currentColor");
-    expect(path.getAttribute("stroke-width")).toBe("2");
-    expect(path.getAttribute("stroke-linecap")).toBe("round");
-    expect(path.getAttribute("stroke-linejoin")).toBe("round");
+    expect(path.getAttribute("d")).toBe(APP_ICON_PATHS["question-circle"]);
     expect(toggleButton.querySelector(".holdem-rules-label")?.classList).toContain("sr-only");
     expect(toggleButton.textContent).toBe(en.rules.toggle);
     expect(toggleButton.title).toBe(en.rules.toggle);
