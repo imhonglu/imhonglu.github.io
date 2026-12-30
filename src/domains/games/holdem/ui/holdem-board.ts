@@ -35,6 +35,8 @@ const neutralTransition: TableTransition = {
   isViewerTurnStart: false,
   isSettledNow: false,
   isViewerWinner: false,
+  viewerOutcome: null,
+  seatLastActions: {},
 };
 
 const emptySet: ReadonlySet<string> = new Set();

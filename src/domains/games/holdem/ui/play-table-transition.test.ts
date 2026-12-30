@@ -19,6 +19,8 @@ const unchanged: TableTransition = {
   isViewerTurnStart: false,
   isSettledNow: false,
   isViewerWinner: false,
+  viewerOutcome: null,
+  seatLastActions: {},
 };
 
 describe("playTableTransition", () => {

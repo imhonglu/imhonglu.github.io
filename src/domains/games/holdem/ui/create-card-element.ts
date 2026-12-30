@@ -1,4 +1,5 @@
 import type { Card, Suit } from "../types/card.ts";
+import type { HandVisualTier } from "./classify-hand-tier.ts";
 import { formatCardCode } from "./format-card-code.ts";
 
 const suitPaths = {
@@ -76,6 +77,14 @@ export interface CreateCardElementOptions {
   readonly isCompact?: boolean;
   /** 일반 표시 외에 진입·뒤집기·힌트 중 하나만 선택합니다. */
   readonly presentation?: CardPresentation;
+  /** 홀 카드 두 장을 부채꼴로 기울일 방향입니다. */
+  readonly fanAngle?: "left" | "right";
+  /** 쇼다운에서 테이블 중앙 쪽으로 내미는 방향입니다. */
+  readonly showdownPush?: "up" | "down";
+  /** 쇼다운에서 패배한 카드의 채도와 투명도를 낮춥니다. */
+  readonly isLosingShowdown?: boolean;
+  /** 힌트 강조 카드의 족보 시각 티어입니다. */
+  readonly hintTier?: HandVisualTier;
 }
 
 /**

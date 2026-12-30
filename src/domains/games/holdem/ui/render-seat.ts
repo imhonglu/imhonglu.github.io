@@ -1,6 +1,7 @@
 // cspell:words allin
 import type { PublicSeatView, SeatTableView } from "../types/game.ts";
 import type { HoldemTermKey } from "../types/holdem-term-key.ts";
+import type { HandVisualTier } from "./classify-hand-tier.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
 import { createTermButton } from "./create-term-button.ts";
@@ -50,6 +51,12 @@ export interface RenderSeatHintOptions {
   readonly handBadge?: string | null;
   /** 용어 키를 생략하거나 `null`로 지정하면 배지를 일반 텍스트로 표시합니다. */
   readonly handTermKey?: HoldemTermKey | null;
+  /** 족보 배지에 적용할 4단계 시각 티어입니다. */
+  readonly handTier?: HandVisualTier | null;
+  /** 족보 강도 5칸 핍의 채움 개수입니다. */
+  readonly handPips?: 1 | 2 | 3 | 4 | 5 | null;
+  /** 같은 핸드에서 직전보다 높은 족보 티어로 승급됐는지 나타냅니다. */
+  readonly isTierUpgraded?: boolean;
 }
 
 /** 내게 공개된 정보로 좌석 하나를 그리며, 보이지 않는 카드는 뒷면만 표시합니다. */

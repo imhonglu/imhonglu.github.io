@@ -177,6 +177,22 @@ describe("getHoldemLabels", () => {
   });
 
   it.each([
+    ["ko", "나", "내 차례 - 액션을 선택하세요", "족보 강도"],
+    ["en", "You", "Your turn - choose an action", "Hand strength"],
+  ])(
+    "localizes hero, action dock and hand strength labels in %s",
+    (locale, youTag, yourTurnAction, handStrength) => {
+      const labels = getHoldemLabels(locale);
+
+      for (const label of [labels.youTag, labels.yourTurnAction, labels.handStrength]) {
+        expect(label).toMatch(/\S/u);
+      }
+
+      expect(labels).toMatchObject({ youTag, yourTurnAction, handStrength });
+    },
+  );
+
+  it.each([
     ["en", "47 unseen"],
     ["ko", "미공개 47장"],
   ])("formats the unseen card count in %s", (locale, expected) => {
