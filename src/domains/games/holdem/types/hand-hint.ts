@@ -1,5 +1,6 @@
 // cspell:words preflop
-import type { Card, Rank, Suit } from "./card.ts";
+import type { Rank, Suit } from "../constants/cards.ts";
+import type { Card } from "./card.ts";
 import type { HandCategory } from "./hand-rank.ts";
 
 /** 자신이 받은 시작 패 두 장의 관계를 나타내며 A와 2도 커넥터로 봅니다. */

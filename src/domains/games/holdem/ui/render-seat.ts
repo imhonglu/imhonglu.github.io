@@ -9,12 +9,11 @@ import type { TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatDecisionText } from "./format-decision-text.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
+import { HOLDEM_BADGE_TOUCH_TARGET } from "./holdem-touch-targets.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 
-const badgeTarget =
-  "relative max-sm:after:absolute max-sm:after:-inset-2.5 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px] max-sm:after:content-['']";
 // 두 명이 플레이할 때 딜러와 스몰 블라인드 마커의 터치 영역이 겹치지 않도록 양쪽으로 나눕니다.
-const markerBase = `inline-grid flex-none cursor-help place-items-center rounded-full text-xs leading-none font-bold max-sm:not-last:after:-translate-x-3.5 max-sm:[.holdem-dealer+&]:after:translate-x-1.5 ${badgeTarget}`;
+const markerBase = `inline-grid flex-none cursor-help place-items-center rounded-full text-xs leading-none font-bold max-sm:not-last:after:-translate-x-3.5 max-sm:[.holdem-dealer+&]:after:translate-x-1.5 ${HOLDEM_BADGE_TOUCH_TARGET}`;
 const blind = `holdem-blind ${markerBase} h-5.5 min-w-5.5 px-1.5 max-sm:h-5 max-sm:min-w-5 border border-line-strong bg-panel`;
 const opponentSeat = [
   "flex max-w-48 min-w-0 flex-[1_1_6.5rem] flex-col justify-center gap-1 border p-2",
@@ -88,7 +87,7 @@ function createHandBadge(
   const badge = hint.handTermKey
     ? createTermButton(
         hint.handTermKey,
-        `${classes} ${badgeTarget} cursor-help underline decoration-dotted underline-offset-[2px]`,
+        `${classes} ${HOLDEM_BADGE_TOUCH_TARGET} cursor-help underline decoration-dotted underline-offset-[2px]`,
       )
     : createElement("span", classes);
   badge.dataset.testid = "holdem-hand-badge";

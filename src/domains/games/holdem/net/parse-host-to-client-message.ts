@@ -1,5 +1,6 @@
-// cspell:words preflop
-import { HAND_CATEGORY_SCORE, MAX_SEATS, MIN_SEATS, RANKS, SUITS } from "../constants/holdem.ts";
+import { RANKS, SUITS } from "../constants/cards.ts";
+import { HOLDEM_STREETS, type Street } from "../constants/holdem-streets.ts";
+import { HAND_CATEGORY_SCORE, MAX_SEATS, MIN_SEATS } from "../constants/holdem.ts";
 import type { Card } from "../types/card.ts";
 import type {
   ActionLogEntry,
@@ -10,7 +11,6 @@ import type {
   SeatId,
   SeatTableView,
   SidePot,
-  Street,
 } from "../types/game.ts";
 import type { EvaluatedHand, HandCategory } from "../types/hand-rank.ts";
 import type { HostToClientMessage, LobbySeatInfo, LobbySnapshot } from "../types/p2p-protocol.ts";
@@ -19,16 +19,8 @@ import { normalizeRoomCode } from "./normalize-room-code.ts";
 import { parseWireMessage } from "./parse-wire-message.ts";
 import { readAction } from "./read-action.ts";
 import { readInteger } from "./read-integer.ts";
-import { readObject } from "./read-object.ts";
+import { readObject, readRequiredOwn } from "./read-object.ts";
 import { readString } from "./read-string.ts";
-
-/** 상속된 필드는 getter를 호출하지 않고 거부합니다. */
-function readOwn(record: Record<string, unknown>, key: string) {
-  if (!Object.hasOwn(record, key)) {
-    throw new TypeError("Expected an own property.");
-  }
-  return record[key];
-}
 
 /** ID나 닉네임이 빈 문자열이거나 공백뿐이면 거부하고, 그 외에는 원래 값을 반환합니다. */
 function readNonBlankString(value: unknown) {
@@ -77,21 +69,21 @@ function readList<T>(value: unknown, read: (item: unknown) => T, min = 0, max = 
 /** 방 코드를 정규화하고 좌석 목록의 길이가 로비에 명시된 정원을 넘지 않는지 확인합니다. */
 function readLobby(value: unknown): LobbySnapshot {
   const lobby = readObject(value);
-  const roomCode = normalizeRoomCode(readString(readOwn(lobby, "roomCode")));
+  const roomCode = normalizeRoomCode(readString(readRequiredOwn(lobby, "roomCode")));
   if (roomCode === null) {
     throw new RangeError("Invalid room code.");
   }
 
-  const maxSeats = readInteger(readOwn(lobby, "maxSeats"), MIN_SEATS, MAX_SEATS);
+  const maxSeats = readInteger(readRequiredOwn(lobby, "maxSeats"), MIN_SEATS, MAX_SEATS);
   const seats = readList(
-    readOwn(lobby, "seats"),
+    readRequiredOwn(lobby, "seats"),
     (item): LobbySeatInfo => {
       const seat = readObject(item);
       return {
-        id: readNonBlankString(readOwn(seat, "id")),
-        name: readString(readOwn(seat, "name")),
-        kind: readChoice(readOwn(seat, "kind"), ["human", "bot"]),
-        isHost: readBoolean(readOwn(seat, "isHost")),
+        id: readNonBlankString(readRequiredOwn(seat, "id")),
+        name: readString(readRequiredOwn(seat, "name")),
+        kind: readChoice(readRequiredOwn(seat, "kind"), ["human", "bot"]),
+        isHost: readBoolean(readRequiredOwn(seat, "isHost")),
       };
     },
     0,
@@ -100,8 +92,8 @@ function readLobby(value: unknown): LobbySnapshot {
 
   return {
     roomCode,
-    hostPeerId: readNonBlankString(readOwn(lobby, "hostPeerId")),
-    status: readChoice(readOwn(lobby, "status"), ["waiting", "playing"]),
+    hostPeerId: readNonBlankString(readRequiredOwn(lobby, "hostPeerId")),
+    status: readChoice(readRequiredOwn(lobby, "status"), ["waiting", "playing"]),
     maxSeats,
     seats,
   };
@@ -110,57 +102,64 @@ function readLobby(value: unknown): LobbySnapshot {
 function readCard(value: unknown): Card {
   const card = readObject(value);
   return {
-    rank: readChoice(readOwn(card, "rank"), RANKS),
-    suit: readChoice(readOwn(card, "suit"), SUITS),
+    rank: readChoice(readRequiredOwn(card, "rank"), RANKS),
+    suit: readChoice(readRequiredOwn(card, "suit"), SUITS),
   };
 }
 
 function readStreet(value: unknown): Street {
-  return readChoice(value, ["preflop", "flop", "turn", "river", "showdown"]);
+  return readChoice(value, HOLDEM_STREETS);
 }
 
 /** 홀 카드가 공개되면 실제 장수가 좌석 정보에 명시된 장수와 일치하는지 확인합니다. */
 function readSeat(value: unknown): PublicSeatView {
   const seat = readObject(value);
-  const holeCardCount = readInteger(readOwn(seat, "holeCardCount"), 0, 2);
+  const holeCardCount = readInteger(readRequiredOwn(seat, "holeCardCount"), 0, 2);
   return {
-    id: readNonBlankString(readOwn(seat, "id")),
-    name: readString(readOwn(seat, "name")),
-    kind: readChoice(readOwn(seat, "kind"), ["human", "bot"]),
-    stack: readInteger(readOwn(seat, "stack")),
-    holeCards: readNullable(readOwn(seat, "holeCards"), (cards) =>
+    id: readNonBlankString(readRequiredOwn(seat, "id")),
+    name: readString(readRequiredOwn(seat, "name")),
+    kind: readChoice(readRequiredOwn(seat, "kind"), ["human", "bot"]),
+    stack: readInteger(readRequiredOwn(seat, "stack")),
+    holeCards: readNullable(readRequiredOwn(seat, "holeCards"), (cards) =>
       readList(cards, readCard, holeCardCount, holeCardCount),
     ),
     holeCardCount,
-    streetBet: readInteger(readOwn(seat, "streetBet")),
-    totalBet: readInteger(readOwn(seat, "totalBet")),
-    hasFolded: readBoolean(readOwn(seat, "hasFolded")),
-    isAllIn: readBoolean(readOwn(seat, "isAllIn")),
-    isSittingOut: readBoolean(readOwn(seat, "isSittingOut")),
+    streetBet: readInteger(readRequiredOwn(seat, "streetBet")),
+    totalBet: readInteger(readRequiredOwn(seat, "totalBet")),
+    hasFolded: readBoolean(readRequiredOwn(seat, "hasFolded")),
+    isAllIn: readBoolean(readRequiredOwn(seat, "isAllIn")),
+    isSittingOut: readBoolean(readRequiredOwn(seat, "isSittingOut")),
   };
 }
 
 function readSidePot(value: unknown): SidePot {
   const pot = readObject(value);
   return {
-    amount: readInteger(readOwn(pot, "amount")),
-    eligibleSeatIds: readList(readOwn(pot, "eligibleSeatIds"), readNonBlankString, 0, MAX_SEATS),
+    amount: readInteger(readRequiredOwn(pot, "amount")),
+    eligibleSeatIds: readList(
+      readRequiredOwn(pot, "eligibleSeatIds"),
+      readNonBlankString,
+      0,
+      MAX_SEATS,
+    ),
   };
 }
 
 function readLogEntry(value: unknown): ActionLogEntry {
   const entry = readObject(value);
-  const action = readObject(readOwn(entry, "action"));
-  const type = readOwn(action, "type");
+  const action = readObject(readRequiredOwn(entry, "action"));
+  const type = readRequiredOwn(action, "type");
 
   return {
-    street: readStreet(readOwn(entry, "street")),
-    actorId: readNonBlankString(readOwn(entry, "actorId")),
-    actorName: readString(readOwn(entry, "actorName")),
+    street: readStreet(readRequiredOwn(entry, "street")),
+    actorId: readNonBlankString(readRequiredOwn(entry, "actorId")),
+    actorName: readString(readRequiredOwn(entry, "actorName")),
     action: readAction(
-      type === "bet" || type === "raise" ? { type, amount: readOwn(action, "amount") } : { type },
+      type === "bet" || type === "raise"
+        ? { type, amount: readRequiredOwn(action, "amount") }
+        : { type },
     ),
-    chipsDelta: readInteger(readOwn(entry, "chipsDelta")),
+    chipsDelta: readInteger(readRequiredOwn(entry, "chipsDelta")),
   };
 }
 
@@ -170,7 +169,7 @@ function readPayouts(value: unknown): Readonly<Record<SeatId, number>> {
   return Object.fromEntries(
     Object.keys(payouts).map((id): [SeatId, number] => [
       readNonBlankString(id),
-      readInteger(readOwn(payouts, id)),
+      readInteger(readRequiredOwn(payouts, id)),
     ]),
   );
 }
@@ -178,10 +177,10 @@ function readPayouts(value: unknown): Readonly<Record<SeatId, number>> {
 function readPotPayout(value: unknown): PotPayout {
   const payout = readObject(value);
   return {
-    potIndex: readInteger(readOwn(payout, "potIndex")),
-    amount: readInteger(readOwn(payout, "amount")),
-    winners: readList(readOwn(payout, "winners"), readNonBlankString, 0, MAX_SEATS),
-    shares: readPayouts(readOwn(payout, "shares")),
+    potIndex: readInteger(readRequiredOwn(payout, "potIndex")),
+    amount: readInteger(readRequiredOwn(payout, "amount")),
+    winners: readList(readRequiredOwn(payout, "winners"), readNonBlankString, 0, MAX_SEATS),
+    shares: readPayouts(readRequiredOwn(payout, "shares")),
   };
 }
 
@@ -196,14 +195,19 @@ function isFiveCards(cards: readonly Card[]): cards is EvaluatedHand["bestCards"
 /** 쇼다운에서 족보가 유효하고 카드가 정확히 5장인지 확인합니다. */
 function readHand(value: unknown): EvaluatedHand {
   const hand = readObject(value);
-  const category = readString(readOwn(hand, "category"));
-  const bestCards = readList(readOwn(hand, "bestCards"), readCard, 0, 5);
+  const category = readString(readRequiredOwn(hand, "category"));
+  const bestCards = readList(readRequiredOwn(hand, "bestCards"), readCard, 0, 5);
   if (isCategory(category) && isFiveCards(bestCards)) {
     return {
       category,
-      score: readInteger(readOwn(hand, "score")),
+      score: readInteger(readRequiredOwn(hand, "score")),
       bestCards,
-      tiebreakers: readList(readOwn(hand, "tiebreakers"), (rank) => readInteger(rank, 1, 14), 1, 5),
+      tiebreakers: readList(
+        readRequiredOwn(hand, "tiebreakers"),
+        (rank) => readInteger(rank, 1, 14),
+        1,
+        5,
+      ),
     };
   }
   throw new RangeError("Invalid evaluated hand.");
@@ -212,16 +216,16 @@ function readHand(value: unknown): EvaluatedHand {
 function readResult(value: unknown): HandResult {
   const result = readObject(value);
   return {
-    reason: readChoice(readOwn(result, "reason"), ["fold", "showdown"]),
-    potAwarded: readInteger(readOwn(result, "potAwarded")),
-    payouts: readPayouts(readOwn(result, "payouts")),
-    potBreakdown: readList(readOwn(result, "potBreakdown"), readPotPayout),
-    winners: readList(readOwn(result, "winners"), readNonBlankString, 0, MAX_SEATS),
-    showdowns: readList(readOwn(result, "showdowns"), (item) => {
+    reason: readChoice(readRequiredOwn(result, "reason"), ["fold", "showdown"]),
+    potAwarded: readInteger(readRequiredOwn(result, "potAwarded")),
+    payouts: readPayouts(readRequiredOwn(result, "payouts")),
+    potBreakdown: readList(readRequiredOwn(result, "potBreakdown"), readPotPayout),
+    winners: readList(readRequiredOwn(result, "winners"), readNonBlankString, 0, MAX_SEATS),
+    showdowns: readList(readRequiredOwn(result, "showdowns"), (item) => {
       const summary = readObject(item);
       return {
-        seatId: readNonBlankString(readOwn(summary, "seatId")),
-        hand: readHand(readOwn(summary, "hand")),
+        seatId: readNonBlankString(readRequiredOwn(summary, "seatId")),
+        hand: readHand(readRequiredOwn(summary, "hand")),
       };
     }),
   };
@@ -230,44 +234,44 @@ function readResult(value: unknown): HandResult {
 /** 메시지를 받는 좌석에서 볼 수 있는 필드만 복사합니다. */
 function readView(value: unknown): SeatTableView {
   const view = readObject(value);
-  const config = readObject(readOwn(view, "config"));
-  const seats = readList(readOwn(view, "seats"), readSeat, MIN_SEATS, MAX_SEATS);
+  const config = readObject(readRequiredOwn(view, "config"));
+  const seats = readList(readRequiredOwn(view, "seats"), readSeat, MIN_SEATS, MAX_SEATS);
   return {
-    viewerSeatId: readNullable(readOwn(view, "viewerSeatId"), readNonBlankString),
+    viewerSeatId: readNullable(readRequiredOwn(view, "viewerSeatId"), readNonBlankString),
     config: {
-      startingStack: readInteger(readOwn(config, "startingStack"), 1),
-      smallBlind: readInteger(readOwn(config, "smallBlind"), 1),
-      bigBlind: readInteger(readOwn(config, "bigBlind"), 1),
+      startingStack: readInteger(readRequiredOwn(config, "startingStack"), 1),
+      smallBlind: readInteger(readRequiredOwn(config, "smallBlind"), 1),
+      bigBlind: readInteger(readRequiredOwn(config, "bigBlind"), 1),
     },
-    handNumber: readInteger(readOwn(view, "handNumber"), 1),
-    buttonIndex: readInteger(readOwn(view, "buttonIndex"), 0, seats.length - 1),
-    smallBlindSeatId: readNonBlankString(readOwn(view, "smallBlindSeatId")),
-    bigBlindSeatId: readNonBlankString(readOwn(view, "bigBlindSeatId")),
-    street: readStreet(readOwn(view, "street")),
-    communityCards: readList(readOwn(view, "communityCards"), readCard, 0, 5),
-    pot: readInteger(readOwn(view, "pot")),
-    sidePots: readList(readOwn(view, "sidePots"), readSidePot),
-    currentBet: readInteger(readOwn(view, "currentBet")),
-    minRaiseIncrement: readInteger(readOwn(view, "minRaiseIncrement"), 1),
-    actingSeatId: readNullable(readOwn(view, "actingSeatId"), readNonBlankString),
+    handNumber: readInteger(readRequiredOwn(view, "handNumber"), 1),
+    buttonIndex: readInteger(readRequiredOwn(view, "buttonIndex"), 0, seats.length - 1),
+    smallBlindSeatId: readNonBlankString(readRequiredOwn(view, "smallBlindSeatId")),
+    bigBlindSeatId: readNonBlankString(readRequiredOwn(view, "bigBlindSeatId")),
+    street: readStreet(readRequiredOwn(view, "street")),
+    communityCards: readList(readRequiredOwn(view, "communityCards"), readCard, 0, 5),
+    pot: readInteger(readRequiredOwn(view, "pot")),
+    sidePots: readList(readRequiredOwn(view, "sidePots"), readSidePot),
+    currentBet: readInteger(readRequiredOwn(view, "currentBet")),
+    minRaiseIncrement: readInteger(readRequiredOwn(view, "minRaiseIncrement"), 1),
+    actingSeatId: readNullable(readRequiredOwn(view, "actingSeatId"), readNonBlankString),
     seats,
-    log: readList(readOwn(view, "log"), readLogEntry),
-    result: readNullable(readOwn(view, "result"), readResult),
-    matchWinnerId: readNullable(readOwn(view, "matchWinnerId"), readNonBlankString),
+    log: readList(readRequiredOwn(view, "log"), readLogEntry),
+    result: readNullable(readRequiredOwn(view, "result"), readResult),
+    matchWinnerId: readNullable(readRequiredOwn(view, "matchWinnerId"), readNonBlankString),
   };
 }
 
 function readLegalActions(value: unknown): LegalActions {
   const actions = readObject(value);
   return {
-    canFold: readBoolean(readOwn(actions, "canFold")),
-    canCheck: readBoolean(readOwn(actions, "canCheck")),
-    callAmount: readInteger(readOwn(actions, "callAmount")),
-    canBet: readBoolean(readOwn(actions, "canBet")),
-    canRaise: readBoolean(readOwn(actions, "canRaise")),
-    minBetTo: readInteger(readOwn(actions, "minBetTo")),
-    maxBetTo: readInteger(readOwn(actions, "maxBetTo")),
-    canAllIn: readBoolean(readOwn(actions, "canAllIn")),
+    canFold: readBoolean(readRequiredOwn(actions, "canFold")),
+    canCheck: readBoolean(readRequiredOwn(actions, "canCheck")),
+    callAmount: readInteger(readRequiredOwn(actions, "callAmount")),
+    canBet: readBoolean(readRequiredOwn(actions, "canBet")),
+    canRaise: readBoolean(readRequiredOwn(actions, "canRaise")),
+    minBetTo: readInteger(readRequiredOwn(actions, "minBetTo")),
+    maxBetTo: readInteger(readRequiredOwn(actions, "maxBetTo")),
+    canAllIn: readBoolean(readRequiredOwn(actions, "canAllIn")),
   };
 }
 
@@ -275,24 +279,24 @@ function readLegalActions(value: unknown): LegalActions {
 function readTableStatus(value: unknown): P2pTableStatus {
   const status = readObject(value);
   return {
-    code: readChoice(readOwn(status, "code"), ["seat-left"]),
-    seatName: readNonBlankString(readOwn(status, "seatName")),
+    code: readChoice(readRequiredOwn(status, "code"), ["seat-left"]),
+    seatName: readNonBlankString(readRequiredOwn(status, "seatName")),
   };
 }
 
 /** 호스트가 보낸 업데이트에서 공개 필드만 디코딩하고 입력이 잘못되면 `null`을 반환합니다. */
 export function parseHostToClientMessage(raw: unknown): HostToClientMessage | null {
   return parseWireMessage<HostToClientMessage>(raw, (message) => {
-    const type = readOwn(message, "type");
+    const type = readRequiredOwn(message, "type");
     switch (type) {
       case "lobby":
-        return { type, lobby: readLobby(readOwn(message, "lobby")) };
+        return { type, lobby: readLobby(readRequiredOwn(message, "lobby")) };
       case "table-state":
         return {
           type,
-          actionSeq: readInteger(readOwn(message, "actionSeq"), 0),
-          view: readView(readOwn(message, "view")),
-          legalActions: readLegalActions(readOwn(message, "legalActions")),
+          actionSeq: readInteger(readRequiredOwn(message, "actionSeq"), 0),
+          view: readView(readRequiredOwn(message, "view")),
+          legalActions: readLegalActions(readRequiredOwn(message, "legalActions")),
           statusMessage: Object.hasOwn(message, "statusMessage")
             ? readNullable(message.statusMessage, readString)
             : null,
@@ -303,14 +307,14 @@ export function parseHostToClientMessage(raw: unknown): HostToClientMessage | nu
       case "notice":
         return {
           type,
-          code: readChoice(readOwn(message, "code"), [
+          code: readChoice(readRequiredOwn(message, "code"), [
             "room-full",
             "match-in-progress",
             "illegal-action",
             "not-your-turn",
             "host-closed",
           ]),
-          message: readString(readOwn(message, "message")),
+          message: readString(readRequiredOwn(message, "message")),
         };
       default:
         return null;

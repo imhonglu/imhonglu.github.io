@@ -1,5 +1,5 @@
 // cspell:words holdem preflop
-import { SUITS } from "../constants/holdem.ts";
+import { SUITS } from "../constants/cards.ts";
 import type { Card } from "../types/card.ts";
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
 import type { HandCategory } from "../types/hand-rank.ts";

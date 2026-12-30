@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Card, Rank, Suit } from "../types/card.ts";
+import type { Rank, Suit } from "../constants/cards.ts";
+import type { Card } from "../types/card.ts";
 import type { HandCategory } from "../types/hand-rank.ts";
 import { createDeck } from "./create-deck.ts";
 import { evaluateBestHand } from "./evaluate-best-hand.ts";

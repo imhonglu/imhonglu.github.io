@@ -1,5 +1,6 @@
 // cspell:words preflop
-import type { PlayerAction, Street } from "./game.ts";
+import type { Street } from "../constants/holdem-streets.ts";
+import type { PlayerAction } from "./game.ts";
 import type { PreflopShape } from "./hand-hint.ts";
 import type { HandCategory } from "./hand-rank.ts";
 

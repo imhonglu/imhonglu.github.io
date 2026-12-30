@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
-import type { Suit } from "../types/card.ts";
+import type { Suit } from "../constants/cards.ts";
 import type { CreateCardElementOptions } from "./create-card-element.ts";
 import { createCardElement } from "./create-card-element.ts";
 

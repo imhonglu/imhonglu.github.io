@@ -1,4 +1,4 @@
-// cspell:words preflop
+import type { Street } from "../constants/holdem-streets.ts";
 import type { Card } from "./card.ts";
 import type { EvaluatedHand } from "./hand-rank.ts";
 
@@ -7,9 +7,6 @@ export type SeatId = string;
 
 /** 로컬 또는 멀티플레이 경기에서 사람과 봇 중 누가 좌석을 조작하는지 나타냅니다. */
 export type SeatKind = "human" | "bot";
-
-/** 현재 베팅 라운드나 쇼다운 단계를 나타냅니다. */
-export type Street = "preflop" | "flop" | "turn" | "river" | "showdown";
 
 /**
  * 각 좌석이 자기 차례에 선택하는 액션을 나타냅니다.

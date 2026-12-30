@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Rank, Suit } from "../types/card.ts";
+import type { Rank, Suit } from "../constants/cards.ts";
 import { formatCardCode } from "./format-card-code.ts";
 
 const suits = [

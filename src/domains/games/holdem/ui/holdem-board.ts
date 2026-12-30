@@ -1,11 +1,11 @@
 // cspell:words allin
-import { HOLDEM_STREETS } from "../constants/holdem-streets.ts";
-import type { HandResult, PublicSeatView, SeatTableView, Street } from "../types/game.ts";
+import { HOLDEM_STREETS, type Street } from "../constants/holdem-streets.ts";
+import type { HandResult, PublicSeatView, SeatTableView } from "../types/game.ts";
 import type { HandHint } from "../types/hand-hint.ts";
 import { classifyHandTier, type HandVisualTier } from "./classify-hand-tier.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
-import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
+import { createTermButton, HOLDEM_TERM_STYLE } from "./create-term-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
 import { getSeatLastActions, type TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
@@ -13,6 +13,7 @@ import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { HOLDEM_TERM_TARGET } from "./holdem-touch-targets.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 import { renderSeat, type RenderSeatHintOptions } from "./render-seat.ts";
 

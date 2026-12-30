@@ -1,6 +1,5 @@
 // cspell:words preflop
-import { SUITS } from "../constants/holdem.ts";
-import type { Suit } from "../types/card.ts";
+import { SUITS, type Suit } from "../constants/cards.ts";
 import type { HandHint, HandHintDraw } from "../types/hand-hint.ts";
 import type { HoldemTermKey } from "../types/holdem-term-key.ts";
 import { createCardChip } from "./create-card-chip.ts";
@@ -11,6 +10,7 @@ import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { HOLDEM_TRACKER_TERM_TARGET } from "./holdem-touch-targets.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 import { selectTrackerSummary } from "./select-tracker-summary.ts";
 
@@ -46,7 +46,7 @@ function termLabel(
 
   const button = createTermButton(
     term,
-    `${classes} relative cursor-help border-0 p-0 underline decoration-ink-muted/65 decoration-dotted underline-offset-[2px] hover:decoration-current max-sm:py-1 max-sm:after:absolute max-sm:after:-inset-x-1 max-sm:after:-inset-y-2.5 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px] max-sm:after:content-['']`,
+    `${classes} ${HOLDEM_TRACKER_TERM_TARGET} cursor-help border-0 p-0 underline decoration-ink-muted/65 decoration-dotted underline-offset-[2px] hover:decoration-current`,
   );
   button.dataset.focusKey = focusKey;
 

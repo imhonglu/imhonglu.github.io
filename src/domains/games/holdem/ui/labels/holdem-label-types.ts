@@ -1,7 +1,8 @@
 // cspell:words preflop
+import type { Street } from "../../constants/holdem-streets.ts";
 import type { HoldemSpeed } from "../../constants/pacing.ts";
 import type { SoloSeatCount } from "../../constants/solo-seat-counts.ts";
-import type { PlayerAction, Street } from "../../types/game.ts";
+import type { PlayerAction } from "../../types/game.ts";
 import type { PreflopShape } from "../../types/hand-hint.ts";
 import type { HandCategory } from "../../types/hand-rank.ts";
 import type { HoldemTermKey } from "../../types/holdem-term-key.ts";

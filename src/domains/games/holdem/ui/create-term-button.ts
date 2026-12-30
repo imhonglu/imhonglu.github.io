@@ -5,10 +5,6 @@ import { createElement } from "./create-element.ts";
 export const HOLDEM_TERM_STYLE =
   "cursor-help underline decoration-ink-muted/60 decoration-dotted underline-offset-[2px]";
 
-/** 모바일에서 용어 버튼의 배치를 유지하면서 터치 영역을 넓힙니다. */
-export const HOLDEM_TERM_TARGET =
-  "relative max-sm:after:absolute max-sm:after:-inset-y-2.5 max-sm:after:-inset-x-1 max-sm:after:content-[''] max-sm:min-h-6 max-sm:min-w-9";
-
 /** 용어 설명이 닫힌 상태로 시작하는 버튼을 만듭니다.
  *
  * @param testId - `holdem-` 접두사를 제외한 테스트 ID입니다. 생략하면 속성을 추가하지 않습니다.
