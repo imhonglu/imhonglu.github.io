@@ -17,19 +17,28 @@ const symbols = { spades: "♠", hearts: "♥", diamonds: "♦", clubs: "♣" } 
   Suit,
   string
 >;
-const chipClasses = "inline-flex items-center bg-canvas px-1 py-0.5";
+const chipClasses = "inline-flex items-center bg-canvas px-1.5 py-0.5";
 const chipLimit = 12;
 
 function isRedSuit(suit: Suit) {
   return suit === "hearts" || suit === "diamonds";
 }
 
-function odds(count: number, probability: number, labels: HoldemLabels) {
-  return `${count} ${labels.hint.outsLabel} · ${(probability * 100).toFixed(1)}%`;
+function formatOdds(count: number, probability: number, labels: HoldemLabels) {
+  const outs = `${count} ${labels.hint.outsLabel}`;
+  const percent = `${(probability * 100).toFixed(1)}%`;
+
+  return { outs, percent, label: `${outs} · ${percent}` };
 }
 
 /** 용어 설명이 있는 항목만 버튼으로 표시해 키보드로 이동할 수 있게 합니다. */
-function termLabel(term: HoldemTermKey | null, classes: string, text: string, focusKey?: string) {
+function termLabel(
+  term: HoldemTermKey | null,
+  classes: string,
+  text: string,
+  focusKey: string,
+  ...children: HTMLElement[]
+) {
   if (term === null) {
     return createElement("span", classes, text);
   }
@@ -38,11 +47,14 @@ function termLabel(term: HoldemTermKey | null, classes: string, text: string, fo
     term,
     `${classes} relative cursor-help border-0 p-0 underline decoration-ink-muted/65 decoration-dotted underline-offset-[2px] hover:decoration-current max-sm:py-1 max-sm:after:absolute max-sm:after:-inset-x-1 max-sm:after:-inset-y-2.5 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px] max-sm:after:content-['']`,
   );
-  // 버튼 바깥의 터치 영역을 유지하려고 안쪽 문구에만 말줄임을 적용합니다.
-  button.append(createElement("span", "block truncate", text));
+  button.dataset.focusKey = focusKey;
 
-  if (focusKey !== undefined) {
-    button.dataset.focusKey = focusKey;
+  if (children.length > 0) {
+    button.setAttribute("aria-label", text);
+    button.append(...children);
+  } else {
+    // 버튼 바깥의 터치 영역을 유지하려고 안쪽 문구에만 말줄임을 적용합니다.
+    button.append(createElement("span", "block truncate", text));
   }
 
   return button;
@@ -51,30 +63,36 @@ function termLabel(term: HoldemTermKey | null, classes: string, text: string, fo
 /** 프리플롭에서는 첫 드로우의 아웃을, 플롭과 턴에서는 중복을 뺀 전체 아웃을 표시합니다. */
 function renderTotal(hint: HandHint, labels: HoldemLabels) {
   const classes = "holdem-tracker-total shrink-0";
+  const draw = hint.street === "preflop" ? hint.draws[0] : undefined;
 
-  if (hint.street === "preflop") {
-    const draw = hint.draws[0];
-
-    return termLabel(
-      draw ? "table:outs" : null,
-      `${classes} font-semibold text-ink-muted`,
-      draw ? odds(draw.outs.length, draw.probability, labels) : "",
-      "tracker:total",
-    );
+  if (hint.street === "preflop" && !draw) {
+    return createElement("span", `${classes} font-semibold text-ink-muted`, "");
   }
 
-  if (hint.street !== "river" && hint.totalUniqueOuts > 0) {
-    return termLabel(
-      "table:outs",
-      `${classes} font-bold text-ink`,
-      odds(hint.totalUniqueOuts, hint.totalImproveProbability, labels),
-      "tracker:total",
-    );
+  if (hint.street === "river" || (!draw && hint.totalUniqueOuts === 0)) {
+    const message = hint.street === "river" ? labels.hint.riverLocked : labels.hint.noDraws;
+
+    return createElement("span", `${classes} font-semibold text-ink-muted`, message);
   }
 
-  const message = hint.street === "river" ? labels.hint.riverLocked : labels.hint.noDraws;
+  const { outs, percent, label } = formatOdds(
+    draw?.outs.length ?? hint.totalUniqueOuts,
+    draw?.probability ?? hint.totalImproveProbability,
+    labels,
+  );
 
-  return createElement("span", `${classes} font-semibold text-ink-muted`, message);
+  return termLabel(
+    "table:outs",
+    `${classes} inline-flex items-baseline gap-1.5`,
+    label,
+    "tracker:total",
+    createElement("span", "holdem-tracker-outs-count text-xs font-medium text-ink-muted", outs),
+    createElement(
+      "strong",
+      "holdem-tracker-prob text-sm leading-none font-bold text-ink tabular-nums",
+      percent,
+    ),
+  );
 }
 
 /** 아웃을 일부만 보여 줄 때도 전체 아웃 수와 족보를 완성할 확률을 표시합니다. */
@@ -92,14 +110,14 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
     termLabel(
       "table:outs",
       `holdem-tracker-odds shrink-0 ${isHighlighted ? "font-bold text-ink" : "text-ink-muted"}`,
-      odds(draw.outs.length, draw.probability, labels),
+      formatOdds(draw.outs.length, draw.probability, labels).label,
       `tracker:odds:${draw.category}`,
     ),
   );
 
   const bar = createElement(
     "div",
-    "holdem-tracker-bar h-1 w-full overflow-hidden rounded-full bg-panel",
+    "holdem-tracker-bar h-1.5 w-full overflow-hidden rounded-full bg-line/70",
   );
   bar.setAttribute("aria-hidden", "true");
   const fill = createElement(
@@ -117,7 +135,7 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
     return createCardChip({
       text: rankLabel + symbols[suit],
       isRed: isRedSuit(suit),
-      className: `holdem-out-chip ${chipClasses} border-line`,
+      className: `holdem-out-chip ${chipClasses} border-line-strong/80`,
     });
   });
   outs.append(...chips.slice(0, chipLimit));
@@ -155,9 +173,9 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
 }
 
 /**
- * 현재 패와 드로우 목록, 수트별 미공개 카드 수를 덱트래커에 표시합니다.
+ * 현재 패와 드로우 목록, 수트별 미공개 카드 수를 덱 트래커에 표시합니다.
  *
- * @param hint - 핸드 사이에 `null`을 전달하면 목록 높이를 유지하고 안내 문구를 표시합니다.
+ * @param hint - 핸드 사이에 `null`을 전달하면 데스크톱에서 목록 높이를 유지하고 안내 문구를 표시합니다.
  */
 export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): HTMLElement {
   const tracker = createElement(
@@ -189,7 +207,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
 
   const current = createElement(
     "div",
-    "holdem-tracker-current mt-2 flex min-h-7 items-center justify-between gap-2 rounded-md border border-line bg-panel px-2.5 py-1",
+    "holdem-tracker-current mt-2 flex min-h-7 items-center justify-between gap-2 rounded-md border border-line bg-panel px-2.5 py-1.5",
   );
 
   if (hint) {
@@ -208,7 +226,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
 
   const draws = createElement(
     "div",
-    "holdem-tracker-draws mt-2 flex h-44 flex-col gap-2 overflow-y-auto pr-0.5",
+    "holdem-tracker-draws mt-2 flex flex-col gap-2 overflow-y-auto pr-0.5 max-lg:h-auto max-lg:max-h-56 lg:h-40",
   );
 
   if (hint && hint.draws.length > 0) {
@@ -243,7 +261,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
     suits.append(
       createElement(
         "span",
-        isRedSuit(suit) ? "text-danger" : "text-ink",
+        `rounded-md bg-panel py-1 font-semibold ${isRedSuit(suit) ? "text-danger" : "text-ink"}`,
         `${symbols[suit]} ${hint?.remainingSuits[suit] ?? "-"}`,
       ),
     );

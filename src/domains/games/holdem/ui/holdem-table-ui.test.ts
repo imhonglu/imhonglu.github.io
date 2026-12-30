@@ -1850,7 +1850,12 @@ describe("HoldemTableUi", () => {
     expect(tracker?.getAttribute("data-testid")).toBe("holdem-tracker-slot");
     expect(tracker?.classList).toContain("empty:hidden");
     expect(tracker?.nextElementSibling?.matches(".holdem-log")).toBe(true);
-    expect(rail?.querySelector(".holdem-log > .holdem-log-title + .holdem-history")).not.toBeNull();
+    expect(
+      rail?.querySelector(".holdem-log > .holdem-log-header + .holdem-history"),
+    ).not.toBeNull();
+    expect(
+      rail?.querySelector(".holdem-log-header > .holdem-log-title + .holdem-log-count"),
+    ).not.toBeNull();
 
     ui.render(finished, raising);
     expect(container.querySelector(".holdem-tracker-slot")).toBe(tracker);
@@ -2594,7 +2599,20 @@ describe("HoldemTableUi", () => {
     expect(status()).toBe("Reconnecting...");
   });
 
-  it.each([0, 1, 5, 12])("keeps the scrollable history height fixed with %i decisions", (count) => {
+  it("updates the hand log count before and after rendering when the locale changes", () => {
+    const { ui, container } = mountTable();
+    const count = () => container.querySelector(".holdem-log-count")?.textContent;
+    expect(count()).toBe("0");
+    ui.setLocale("ko");
+    expect(count()).toBe("0건");
+
+    ui.render({ ...opening, log: Array.from({ length: 3 }, () => opening.log[0]) }, betting);
+    expect(count()).toBe("3건");
+    ui.setLocale("en");
+    expect(count()).toBe("3");
+  });
+
+  it.each([0, 1, 5, 12])("scales the scrollable history with %i decisions", (count) => {
     const { ui, container } = mountTable();
     const log = Array.from({ length: count }, () => ({
       ...opening.log[0],
@@ -2606,10 +2624,19 @@ describe("HoldemTableUi", () => {
     expect(title?.classList).toContain("block");
     expect(title?.classList).toContain("text-sm");
     expect(title?.classList).toContain("leading-snug");
+    const rail = container.querySelector(".holdem-rail");
+    expect(rail?.classList).toContain("lg:h-0");
+    expect(rail?.classList).toContain("lg:min-h-full");
     const history = container.querySelector(".holdem-history");
-    expect(history?.classList).toContain("h-25");
+    expect(container.querySelector(".holdem-log")?.classList).toContain("lg:flex-1");
+    expect(history?.classList).toContain("min-h-25");
+    expect(history?.classList).toContain("max-h-56");
+    expect(history?.classList).toContain("lg:min-h-0");
+    expect(history?.classList).toContain("lg:flex-1");
+    expect(history?.classList).toContain("lg:max-h-none");
     expect(history?.classList).toContain("content-start");
-    expect(history?.classList).toContain("gap-0.5");
+    expect(history?.classList).toContain("divide-y");
+    expect(history?.classList).toContain("divide-line/60");
     expect(history?.classList).toContain("overflow-y-auto");
     expect(history?.classList).toContain("pr-0.5");
     expect(history?.classList).toContain("text-xs/[1.4]");
@@ -2637,6 +2664,7 @@ describe("HoldemTableUi", () => {
       actorName: String(index + 1),
     }));
     ui.render({ ...opening, log }, betting);
+    expect(container.querySelector(".holdem-log-count")?.textContent).toBe("13");
     const names = container.querySelectorAll(".holdem-history .holdem-name");
     expect(Array.from(names, (name) => Number(name.textContent))).toEqual([
       13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2,
