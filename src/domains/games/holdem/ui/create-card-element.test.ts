@@ -22,6 +22,21 @@ const hiddenCardOptions = [
   { presentation: "hint", isWinner: true },
 ] satisfies CreateCardElementOptions[];
 
+/** 패배 카드의 즉시 탈색은 모션 감소 설정에서만 허용합니다. */
+function expectLosingCardStyles(card: HTMLElement) {
+  const animations = Array.from(card.classList).filter((name) =>
+    name.startsWith("motion-safe:animate-"),
+  );
+
+  expect(card.classList).toContain("holdem-card--loser");
+  expect(card.classList).toContain("motion-reduce:opacity-55");
+  expect(card.classList).toContain("motion-reduce:grayscale-[45%]");
+  expect(card.classList).not.toContain("opacity-55");
+  expect(card.classList).not.toContain("grayscale-[45%]");
+
+  return animations;
+}
+
 describe("createCardElement", () => {
   it.each(hiddenCardOptions)("shows only an opaque back with %j", (options) => {
     const card = createCardElement(null, options);
@@ -169,21 +184,56 @@ describe("createCardElement", () => {
     expect(card.classList).not.toContain("holdem-card--loser");
   });
 
-  it("dims a losing opponent's cards without replacing the flip", () => {
+  it.each(["up", "down"] as const)("combines the %s push and delayed dim", (showdownPush) => {
+    const card = createCardElement(
+      { rank: 10, suit: "clubs" },
+      { showdownPush, isLosingShowdown: true },
+    );
+
+    const animations = expectLosingCardStyles(card);
+    expect(animations).toEqual([
+      `motion-safe:animate-[holdem-showdown-push-${showdownPush}_var(--duration-slow)_var(--ease-out),holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]`,
+    ]);
+  });
+
+  it("delays dimming a losing card without a showdown push", () => {
+    const card = createCardElement({ rank: 10, suit: "clubs" }, { isLosingShowdown: true });
+
+    const animations = expectLosingCardStyles(card);
+    expect(animations).toEqual([
+      "motion-safe:animate-[holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    ]);
+  });
+
+  it("delays dimming a losing opponent's cards without replacing the flip", () => {
     const card = createCardElement(
       { rank: 10, suit: "clubs" },
       { isCompact: true, presentation: "reveal", showdownPush: "down", isLosingShowdown: true },
     );
 
-    expect(card.classList).toContain("holdem-card--loser");
-    expect(card.classList).toContain("opacity-55");
-    expect(card.classList).toContain("grayscale-[45%]");
+    const animations = expectLosingCardStyles(card);
+    expect(animations).toEqual([
+      "motion-safe:animate-[holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    ]);
     expect(card.classList).toContain("scale-[1.06]");
     expect(card.classList).toContain("translate-y-1");
     expect(card.className).not.toContain("holdem-showdown-push");
     expect(card.querySelector(".holdem-card-flip")?.className).toContain(
       "motion-safe:animate-[holdem-card-flip",
     );
+  });
+
+  it("never dims a winning card even when marked as losing", () => {
+    const card = createCardElement(
+      { rank: 14, suit: "clubs" },
+      { isWinner: true, isLosingShowdown: true, showdownPush: "up" },
+    );
+
+    expect(card.className).toContain("holdem-winner-lift");
+    expect(card.className).not.toContain("holdem-loser-dim");
+    expect(card.classList).not.toContain("holdem-card--loser");
+    expect(card.classList).not.toContain("motion-reduce:opacity-55");
+    expect(card.classList).not.toContain("motion-reduce:grayscale-[45%]");
   });
 
   it("combines the push and delayed winner lift without conflicting offsets", () => {

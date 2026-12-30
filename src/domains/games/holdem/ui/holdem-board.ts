@@ -7,7 +7,7 @@ import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
 import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
-import type { TableTransition } from "./describe-table-transition.ts";
+import { getSeatLastActions, type TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
@@ -37,7 +37,7 @@ const neutralTransition: TableTransition = {
   isSettledNow: false,
   isViewerWinner: false,
   viewerOutcome: null,
-  seatLastActions: {},
+  seatLastActions: new Map(),
 };
 
 const emptySet: ReadonlySet<string> = new Set();
@@ -91,12 +91,16 @@ function winningCardCodes(result: HandResult | null) {
   );
 }
 
-/** 정산 결과를 복원할 때 새로 삽입한 요소에서 승리 연출이 반복되지 않게 합니다. */
+/** 정산 결과를 복원할 때 쇼다운 연출을 반복하지 않고 패배한 카드의 탈색을 유지합니다. */
 function suppressSettlementAnimation(container: HTMLElement) {
   for (const node of container.querySelectorAll<HTMLElement>(
-    ".holdem-seat--winner, .holdem-card--winner, .holdem-winnings",
+    ".holdem-seat--winner, .holdem-card--winner, .holdem-card--loser, .holdem-winnings, .holdem-showdown-hand, .holdem-card--showdown-up, .holdem-card--showdown-down",
   )) {
     node.style.animationName = "none";
+
+    if (node.classList.contains("holdem-card--loser")) {
+      node.classList.add("opacity-55", "grayscale-[45%]");
+    }
   }
 }
 
@@ -125,7 +129,7 @@ export class HoldemBoard {
       `holdem-table ${holdemSurfaces.frame} relative grid flex-1 grid-rows-[auto_auto_1fr_auto] items-center gap-2 overflow-hidden bg-panel`,
       "md:before:pointer-events-none md:before:absolute md:before:inset-x-10 md:before:inset-y-11 md:before:rounded-full md:before:border md:before:border-line-strong/60 md:before:bg-canvas/40 md:before:content-['']",
       "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
-      "max-sm:gap-3 max-sm:px-2 max-sm:py-3",
+      "max-sm:gap-2 max-sm:px-2 max-sm:py-2",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
     ].join(" "),
   );
@@ -224,7 +228,10 @@ export class HoldemBoard {
   ): void {
     const { result, config } = view;
     const { hint = null } = options;
-    const transition = timing ?? neutralTransition;
+    const transition: TableTransition = timing ?? {
+      ...neutralTransition,
+      seatLastActions: getSeatLastActions(view),
+    };
     const isTransitionEnabled = timing !== null;
     const isHintVisible = result === null && hint !== null;
     const hintedCards = isHintVisible ? new Set(hint.highlightCards.map(formatCardCode)) : emptySet;
@@ -233,6 +240,7 @@ export class HoldemBoard {
     const { tier, pips } = isHintVisible ? classifyHandTier(hint) : { tier: null, pips: null };
     const isTierUpgraded =
       isTransitionEnabled &&
+      transition.isSameHand &&
       previous !== null &&
       this.#lastHandNumber === view.handNumber &&
       this.#lastHandTier !== null &&
@@ -334,12 +342,12 @@ export class HoldemBoard {
       const isEnd = count > 1 && count <= 3 && distance === 0;
       const isOuter = count >= 4 && distance === 0;
       const isInner = count >= 4 && distance === 1;
+      seat.classList.toggle("translate-y-1.5", isEnd);
       seat.classList.toggle("md:translate-y-4", isEnd);
-      seat.classList.toggle("max-sm:translate-y-1.5", isEnd);
+      seat.classList.toggle("sm:translate-y-2", isOuter);
       seat.classList.toggle("md:translate-y-6", isOuter);
-      seat.classList.toggle("max-sm:translate-y-2", isOuter);
+      seat.classList.toggle("sm:translate-y-1", isInner);
       seat.classList.toggle("md:translate-y-2", isInner);
-      seat.classList.toggle("max-sm:translate-y-1", isInner);
     }
   }
 

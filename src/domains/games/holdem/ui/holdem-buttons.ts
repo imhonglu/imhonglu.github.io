@@ -6,7 +6,7 @@ const buttonBase = [
 ].join(" ");
 const textButton = `${buttonBase} py-2 wrap-anywhere`;
 const standardButton = `${textButton} min-h-[44px] min-w-0 rounded-lg border px-3 font-semibold`;
-const actionButton = `${textButton} min-h-[48px] min-w-0 rounded-lg px-3 max-sm:px-2 max-sm:text-xs`;
+const actionButton = `${textButton} min-h-[48px] min-w-11 rounded-lg px-3 max-sm:px-2 max-sm:text-xs`;
 const neutralHover = "enabled:hover:border-ink enabled:hover:bg-panel";
 const secondaryButton = `${standardButton} border-control bg-elevated text-ink ${neutralHover}`;
 const primaryColors = "border-ink bg-ink text-canvas enabled:hover:bg-ink/90";

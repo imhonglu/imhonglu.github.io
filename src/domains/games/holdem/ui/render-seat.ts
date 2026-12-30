@@ -79,7 +79,7 @@ function createHandBadge(
         `${classes} ${badgeTarget} cursor-help underline decoration-dotted underline-offset-[2px]`,
       )
     : createElement("span", classes);
-  badge.dataset.testid = "hand-badge";
+  badge.dataset.testid = "holdem-hand-badge";
   badge.dataset.handTier = String(tier);
   badge.classList.toggle("holdem-hand-badge--made", tier >= 1);
 
@@ -105,7 +105,7 @@ function createHandBadge(
   }
 
   // 버튼 전체에 말줄임을 적용하면 바깥으로 확장한 터치 영역도 잘립니다.
-  badge.append(createElement("span", "block truncate", name, "hand-badge"), meter);
+  badge.append(createElement("span", "block truncate", name), meter);
   return badge;
 }
 
@@ -125,6 +125,7 @@ export function renderSeat(
     view.result?.reason === "showdown"
       ? view.result.showdowns.find(({ seatId }) => seatId === seat.id)
       : undefined;
+  const isLosingShowdown = showdownEntry !== undefined && !isWinner;
   const isDimmed = !isWinner && (seat.hasFolded || seat.isSittingOut);
   const seatLayout = isOpponent ? opponentSeat : viewerSeat;
   const isActive = seat.id === view.actingSeatId;
@@ -229,7 +230,7 @@ export function renderSeat(
       hintTier: tier,
       fanAngle: index === 0 ? "left" : "right",
       showdownPush,
-      isLosingShowdown: showdownEntry !== undefined && !isWinner,
+      isLosingShowdown,
     });
 
     if (isRevealed) {
@@ -242,7 +243,7 @@ export function renderSeat(
       face.style.setProperty("--deal-delay", `${delayMs}ms`);
     }
 
-    if (isWinningCard && settlementDelayMs > 0) {
+    if ((isWinningCard || isLosingShowdown) && settlementDelayMs > 0) {
       face.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
     }
 
@@ -292,24 +293,22 @@ export function renderSeat(
     actionSlot.append(thinking);
   }
 
-  const lastAction = transition.seatLastActions[seat.id];
+  const lastAction = transition.seatLastActions.get(seat.id);
   if (latestAction?.actorId === seat.id) {
     root.classList.add("holdem-seat--acted");
     const calloutStyle =
       latestAction.action.type === "all-in"
         ? "holdem-callout--allin scale-106 border border-danger bg-danger font-extrabold text-canvas ring-1 ring-danger"
         : "bg-ink font-bold text-canvas";
-    const callout = createElement(
-      "span",
-      `holdem-callout inline-block max-w-full truncate rounded-full px-[0.55rem] py-[0.15rem] text-xs leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
+    actionSlot.append(
+      createElement(
+        "span",
+        `holdem-callout inline-block max-w-full truncate rounded-full px-[0.55rem] py-[0.15rem] text-xs leading-tight motion-safe:animate-[holdem-callout-pop_var(--duration-normal)_var(--ease-out)_both] ${calloutStyle}`,
+        formatDecisionText(latestAction, labels),
+        "action-callout",
+      ),
     );
-    callout.dataset.testid = "action-callout";
-    // 기존 테이블 테스트에서도 팝업 문구를 찾을 수 있도록 접두사가 붙은 ID를 유지합니다.
-    callout.append(
-      createElement("span", "", formatDecisionText(latestAction, labels), "action-callout"),
-    );
-    actionSlot.append(callout);
-  } else if (!isThinking && lastAction) {
+  } else if (!isThinking && lastAction && !(seat.hasFolded && lastAction.action.type === "fold")) {
     actionSlot.append(
       createElement(
         "span",
@@ -374,7 +373,7 @@ export function renderSeat(
     tray.append(cards);
     badgeSlot = createElement(
       "div",
-      "holdem-seat-hint flex h-5 w-0 min-w-full flex-nowrap items-center justify-center whitespace-nowrap max-sm:h-4.5",
+      "holdem-seat-hint flex h-5 w-full flex-nowrap items-center justify-center whitespace-nowrap max-sm:h-4.5",
     );
     column.append(tray, badgeSlot);
     root.append(column);

@@ -1003,6 +1003,21 @@ describe("HoldemTableUi", () => {
     expect(onHintChange.mock.calls).toEqual([[false], [true]]);
   });
 
+  it("힌트를 끄고 언어를 바꿔도 현재 스트리트의 마지막 액션을 좌석에 유지한다", () => {
+    const { ui, container } = mountTable();
+    const callout = () => container.querySelector(".holdem-opponents .holdem-callout--persisted");
+
+    ui.render(facingBet, raising);
+    expect(callout()?.textContent).toBe("Bet 40");
+
+    ui.setHintEnabled(false);
+    expect(callout()?.textContent).toBe("Bet 40");
+
+    ui.setLocale("ko");
+    expect(callout()?.textContent).toBe("베팅 40");
+    expect(callout()?.closest(".holdem-seat--acted")).toBeNull();
+  });
+
   it("toggles the tracker independently and restores the latest hand without touching the table", () => {
     const sound = createSoundPlayer();
     const { ui, container, button, onTrackerChange } = mountTable(sound);
@@ -1910,7 +1925,6 @@ describe("HoldemTableUi", () => {
     const vignette = getVignette(container);
     expect(vignette.parentElement).toBe(container.querySelector(".holdem-app"));
     expect(vignette.closest(".holdem-table")).toBeNull();
-    expect(vignette.nextElementSibling).toBe(container.querySelector(".holdem-dialog-backdrop"));
     expect(vignette.getAttribute("aria-hidden")).toBe("true");
     expect(vignette.dataset.testid).toBe("holdem-viewport-vignette");
 
@@ -1919,6 +1933,17 @@ describe("HoldemTableUi", () => {
     }
 
     expectNoVignette(vignette);
+  });
+
+  it("같은 z-10의 설정 팝오버가 비네트 위에 오도록 비네트를 툴바 앞에 둔다", () => {
+    const { container } = mountTable();
+    const vignette = getVignette(container);
+    const toolbar = container.querySelector(".holdem-toolbar");
+    expect.assert(toolbar);
+    expect(container.querySelector(".holdem-app")?.firstElementChild).toBe(vignette);
+    expect(vignette.nextElementSibling).toBe(toolbar);
+    expect(vignette.classList).toContain("z-10");
+    expect(toolbar.querySelector(".holdem-settings-popover")?.classList).toContain("z-10");
   });
 
   it("내 차례가 시작될 때만 비네트 연출을 재생하고 상대 차례에는 지운다", () => {
@@ -1993,6 +2018,118 @@ describe("HoldemTableUi", () => {
   );
 
   it.each([
+    { change: "힌트 끄기", update: (ui: HoldemTableUi) => ui.setHintEnabled(false) },
+    { change: "언어 전환", update: (ui: HoldemTableUi) => ui.setLocale("ko") },
+  ])("쇼다운 정산 지연 중 $change 시 승리 비네트를 즉시 정지 상태로 표시한다", ({ update }) => {
+    vi.useFakeTimers();
+    try {
+      const { ui, container } = mountTable();
+      const vignette = getVignette(container);
+      const { shoved, showdown } = createAllInViews("B");
+      ui.render(shoved, raising);
+      ui.render({ ...showdown, matchWinnerId: null }, raising);
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("2300ms");
+
+      vi.advanceTimersByTime(500);
+      update(ui);
+
+      expect(vignette.dataset.vignette).toBe("win");
+      expect(vignette.classList).toContain("opacity-35");
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("");
+      expect(vignette.className).not.toContain("animate-[");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("규칙 모달을 닫으면 승리 비네트의 남은 지연을 유지하고 정산 후에는 정지 상태로 복원한다", async () => {
+    vi.useFakeTimers();
+    try {
+      const { ui, container, button } = mountTable();
+      const vignette = getVignette(container);
+      const { shoved, showdown } = createAllInViews("B");
+      ui.render(shoved, raising);
+      ui.render({ ...showdown, matchWinnerId: null }, raising);
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("2300ms");
+
+      vi.advanceTimersByTime(500);
+      button("rules-toggle").click();
+      expectNoVignette(vignette);
+      button("rules-close").click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vignette.dataset.vignette).toBe("win");
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("1800ms");
+      expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-win_");
+      expect(vignette.style.transition).toBe("none");
+
+      button("rules-toggle").click();
+      await vi.advanceTimersByTimeAsync(1800);
+      expectNoVignette(vignette);
+      button("rules-close").click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vignette.dataset.vignette).toBe("win");
+      expect(vignette.classList).toContain("opacity-35");
+      expect(vignette.className).not.toContain("animate-[");
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("대기실에서 시작한 쇼다운의 패배 비네트는 정산 전까지 복원하고 이후에는 생략한다", async () => {
+    vi.useFakeTimers();
+    try {
+      const { ui, container } = mountTable();
+      const vignette = getVignette(container);
+      const overlay = ui.getStageOverlaySlot();
+      const { shoved, showdown } = createAllInViews("A");
+      ui.render(shoved, raising);
+      overlay.append(document.createElement("div"));
+      ui.render(showdown, raising);
+      await vi.advanceTimersByTimeAsync(800);
+      expectNoVignette(vignette);
+
+      overlay.replaceChildren();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vignette.dataset.vignette).toBe("loss");
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("1500ms");
+      expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-loss_");
+
+      overlay.append(document.createElement("div"));
+      await vi.advanceTimersByTimeAsync(1500);
+      overlay.replaceChildren();
+      await vi.advanceTimersByTimeAsync(0);
+      expectNoVignette(vignette);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("같은 정산에서 매치 우승자가 되면 카드 공개를 유지하고 비네트만 갱신한다", () => {
+    vi.useFakeTimers();
+    try {
+      const { ui, container } = mountTable();
+      const vignette = getVignette(container);
+      const { shoved, showdown } = createAllInViews("B");
+      ui.render(shoved, raising);
+      ui.render({ ...showdown, matchWinnerId: null }, raising);
+      const reveal = container.querySelector(".holdem-opponents .holdem-card--reveal");
+      expect.assert(reveal);
+      expect(vignette.dataset.vignette).toBe("win");
+
+      vi.advanceTimersByTime(1000);
+      ui.render({ ...showdown, matchWinnerId: "B" }, raising);
+      expect(container.querySelector(".holdem-opponents .holdem-card--reveal")).toBe(reveal);
+      expect(vignette.dataset.vignette).toBe("match-win");
+      expect(vignette.classList).toContain("opacity-45");
+      expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-match-win_");
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("1300ms");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
     { outcome: "탈락", stack: 0 },
     { outcome: "패배", stack: 100 },
   ])("$outcome 비네트는 정산 시점에 한 번만 재생하고 지운다", ({ stack }) => {
@@ -2046,7 +2183,7 @@ describe("HoldemTableUi", () => {
     expect(winning.dataset.vignette).toBe("turn");
     winner.ui.render(won.showdown, raising);
     expect(winning.dataset.vignette).toBe("match-win");
-    expect(winning.classList).toContain("opacity-40");
+    expect(winning.classList).toContain("opacity-45");
     expect(winning.style.getPropertyValue("--settle-delay")).toBe("");
 
     const loser = mountTable();

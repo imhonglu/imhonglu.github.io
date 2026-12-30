@@ -20,7 +20,7 @@ const unchanged: TableTransition = {
   isSettledNow: false,
   isViewerWinner: false,
   viewerOutcome: null,
-  seatLastActions: {},
+  seatLastActions: new Map(),
 };
 
 describe("playTableTransition", () => {

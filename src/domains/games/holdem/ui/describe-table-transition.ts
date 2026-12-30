@@ -45,7 +45,7 @@ export interface TableTransition {
   /** 같은 핸드에 추가된 마지막 행동입니다. 새 행동이 없으면 `null`입니다. */
   readonly latestAction: ActionLogEntry | null;
   /** 현재 스트리트에서 각 좌석이 마지막으로 한 행동입니다. 정산 후에는 비웁니다. */
-  readonly seatLastActions: Readonly<Record<SeatId, ActionLogEntry>>;
+  readonly seatLastActions: ReadonlyMap<SeatId, ActionLogEntry>;
   /** 팟 금액이 바뀌었는지 나타냅니다. */
   readonly hasPotChanged: boolean;
   /** 두 화면에 모두 있는 좌석 중 스택이 바뀐 좌석의 ID를 현재 순서대로 담습니다. */
@@ -99,10 +99,10 @@ function getViewerOutcome(
   return viewerSeat.stack === 0 ? "eliminated" : "lost";
 }
 
-/** 새 행동이 없는 화면 갱신에서도 현재 스트리트의 좌석별 행동을 유지합니다. */
-function getSeatLastActions(current: SeatTableView): Readonly<Record<SeatId, ActionLogEntry>> {
+/** 정산 전까지 현재 스트리트의 좌석별 마지막 행동을 반환합니다. */
+export function getSeatLastActions(current: SeatTableView): ReadonlyMap<SeatId, ActionLogEntry> {
   if (current.result !== null) {
-    return {};
+    return new Map();
   }
 
   const actions = new Map<SeatId, ActionLogEntry>();
@@ -113,7 +113,7 @@ function getSeatLastActions(current: SeatTableView): Readonly<Record<SeatId, Act
     }
   }
 
-  return Object.fromEntries(actions);
+  return actions;
 }
 
 /** 테이블 전환 시 이전 상태를 비교할지, 모션을 줄일지 지정합니다. */

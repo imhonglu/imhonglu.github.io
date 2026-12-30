@@ -39,6 +39,16 @@
     box-shadow: var(--card-shadow);
   }
 }
+@keyframes holdem-loser-dim {
+  from {
+    opacity: 1;
+    filter: grayscale(0%);
+  }
+  to {
+    opacity: 0.55;
+    filter: grayscale(45%);
+  }
+}
 @keyframes holdem-seat-settle {
   from {
     border-color: var(--line);

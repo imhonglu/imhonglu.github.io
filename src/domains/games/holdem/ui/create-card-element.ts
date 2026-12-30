@@ -43,12 +43,16 @@ const showdownStyles = {
     push: "motion-safe:animate-[holdem-showdown-push-up_var(--duration-slow)_var(--ease-out)]",
     pushAndLift:
       "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both,holdem-showdown-push-up_var(--duration-slow)_var(--ease-out)]",
+    pushAndDim:
+      "motion-safe:animate-[holdem-showdown-push-up_var(--duration-slow)_var(--ease-out),holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   },
   down: {
     position: ["holdem-card--showdown-down", "translate-y-1"],
     push: "motion-safe:animate-[holdem-showdown-push-down_var(--duration-slow)_var(--ease-out)]",
     pushAndLift:
       "motion-safe:animate-[holdem-winner-lift_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both,holdem-showdown-push-down_var(--duration-slow)_var(--ease-out)]",
+    pushAndDim:
+      "motion-safe:animate-[holdem-showdown-push-down_var(--duration-slow)_var(--ease-out),holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   },
 };
 
@@ -114,6 +118,7 @@ export function createCardElement(
 ): HTMLElement {
   const isRevealed = card !== null && options.presentation === "reveal";
   const isWinner = card !== null && options.isWinner === true;
+  const isLosingShowdown = card !== null && options.isLosingShowdown === true && !isWinner;
   const element = document.createElement("span");
   const size = options.isCompact ? compactCard : fullCard;
   element.className = `${isRevealed ? revealedCardClasses : cardClasses} ${size}`;
@@ -124,13 +129,15 @@ export function createCardElement(
     const style = showdownStyles[options.showdownPush];
     element.classList.add("rotate-0", ...style.position);
 
-    // 뒤집기는 그대로 유지하고, 이미 보이는 승리 카드는 전진과 정산 강조를 함께 재생합니다.
+    // 전진과 정산 효과가 서로 덮어쓰지 않도록 하나의 애니메이션 클래스로 묶습니다.
     if (!isRevealed) {
-      element.classList.add(isWinner ? style.pushAndLift : style.push);
+      element.classList.add(
+        isWinner ? style.pushAndLift : isLosingShowdown ? style.pushAndDim : style.push,
+      );
     } else if (options.isCompact) {
       element.classList.add("scale-[1.06]");
     }
-  } else if (options.presentation === "deal") {
+  } else if (options.presentation === "deal" && !isLosingShowdown) {
     element.classList.add(
       "holdem-card--dealt",
       isWinner
@@ -148,8 +155,18 @@ export function createCardElement(
     element.classList.add("origin-bottom", fan[options.fanAngle]);
   }
 
-  if (options.isLosingShowdown) {
-    element.classList.add("holdem-card--loser", "opacity-55", "grayscale-[45%]");
+  if (isLosingShowdown) {
+    element.classList.add(
+      "holdem-card--loser",
+      "motion-reduce:opacity-55",
+      "motion-reduce:grayscale-[45%]",
+    );
+
+    if (isRevealed || options.showdownPush === undefined) {
+      element.classList.add(
+        "motion-safe:animate-[holdem-loser-dim_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+      );
+    }
   }
 
   if (card === null) {
