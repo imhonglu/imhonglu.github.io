@@ -43,12 +43,9 @@ const termUnderline =
 const potTerm = `${HOLDEM_TERM_TARGET} cursor-help decoration-ink-muted/60 ${termUnderline}`;
 const streetStep = "cursor-help rounded-sm px-2 py-1";
 const activeStreet = `holdem-street ${streetStep} ${HOLDEM_TERM_TARGET} bg-ink font-semibold text-canvas max-sm:px-2 max-sm:py-1 motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
-// 모바일에서는 도트 크기를 유지하면서 가상 요소로 터치 영역만 넓힙니다.
-const inactiveStreetDot = [
-  "relative max-sm:size-2 max-sm:min-w-0 max-sm:rounded-full max-sm:p-0 max-sm:text-[0px] max-sm:no-underline max-sm:before:hidden",
-  "max-sm:after:absolute max-sm:after:left-1/2 max-sm:after:top-1/2 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px]",
-  "max-sm:after:-translate-x-1/2 max-sm:after:-translate-y-1/2 max-sm:after:content-['']",
-].join(" ");
+// 모바일에서는 현재 단계만 터치할 수 있도록 나머지 도트의 포인터 입력을 막습니다.
+const inactiveStreetDot =
+  "max-sm:pointer-events-none max-sm:size-2 max-sm:min-w-0 max-sm:rounded-full max-sm:p-0 max-sm:text-[0px] max-sm:no-underline max-sm:before:hidden";
 // 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
 const inactiveStreet = `${streetStep} font-medium ${termUnderline} before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)] ${inactiveStreetDot}`;
 

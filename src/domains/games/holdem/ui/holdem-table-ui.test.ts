@@ -683,6 +683,39 @@ describe("HoldemTableUi", () => {
     await vi.waitFor(() => expect(tooltip.hidden).toBe(true));
   });
 
+  it("설정 팝오버를 연 채 버튼이나 단축키로 규칙 모달을 열면 팝오버를 닫는다", () => {
+    const { container, button } = mountTable();
+    const settings = button("settings-toggle");
+    const popover = container.querySelector<HTMLElement>(".holdem-settings-popover");
+    expect.assert(popover);
+
+    for (const openRules of [() => button("rules-toggle").click(), () => press("?")]) {
+      settings.click();
+      expect(popover.hidden).toBe(false);
+      expect(settings.getAttribute("aria-expanded")).toBe("true");
+
+      openRules();
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(popover.hidden).toBe(true);
+      expect(settings.getAttribute("aria-expanded")).toBe("false");
+      button("rules-close").click();
+    }
+  });
+
+  it("설정 팝오버를 연 채 로비 오버레이가 열리면 팝오버를 닫는다", async () => {
+    const { ui, container, button } = mountTable();
+    const settings = button("settings-toggle");
+    const popover = container.querySelector<HTMLElement>(".holdem-settings-popover");
+    expect.assert(popover);
+    settings.click();
+    expect(popover.hidden).toBe(false);
+    expect(settings.getAttribute("aria-expanded")).toBe("true");
+
+    ui.getStageOverlaySlot().append(document.createElement("div"));
+    await vi.waitFor(() => expect(popover.hidden).toBe(true));
+    expect(settings.getAttribute("aria-expanded")).toBe("false");
+  });
+
   it("makes the table and rail inert only while the lobby covers them", async () => {
     const { ui, container } = mountTable();
     const overlay = ui.getStageOverlaySlot();
@@ -1858,6 +1891,22 @@ describe("HoldemTableUi", () => {
     expect(expanded()).toEqual(["false", "true"]);
     log.click();
     expect(expanded()).toEqual(["false", "false"]);
+  });
+
+  it("두 테이블을 함께 마운트해도 모바일 버튼을 각 테이블의 고유한 패널에 연결한다", () => {
+    const ids = [mountTable(), mountTable()].flatMap(({ container, button }) => {
+      const tracker = container.querySelector(".holdem-tracker-slot");
+      const log = container.querySelector(".holdem-log");
+      expect.assert(tracker);
+      expect.assert(log);
+      expect(button("mobile-tracker-toggle").getAttribute("aria-controls")).toBe(tracker.id);
+      expect(button("mobile-log-toggle").getAttribute("aria-controls")).toBe(log.id);
+
+      return [tracker.id, log.id];
+    });
+
+    expect(ids).not.toContain("");
+    expect(new Set(ids).size).toBe(4);
   });
 
   it("모바일 버튼에 아웃과 현재 패, 기록 수를 요약하고 언어를 바꾸면 번역한다", () => {

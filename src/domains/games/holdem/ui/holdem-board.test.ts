@@ -98,25 +98,14 @@ describe("HoldemBoard", () => {
     expect(labelsWith("max-sm:bg-ink")).toEqual([preflop]);
     expect(labelsWith("max-sm:bg-line-strong")).toEqual([turn, river, showdown]);
 
-    const dots = steps.filter((step) => !step.hasAttribute("aria-current"));
-    expect(dots).toHaveLength(4);
-
-    for (const dot of dots) {
-      expect(dot.classList).not.toContain("max-sm:overflow-hidden");
-      expect(Array.from(dot.classList)).toEqual(
-        expect.arrayContaining([
-          "relative",
-          "max-sm:after:absolute",
-          "max-sm:after:left-1/2",
-          "max-sm:after:top-1/2",
-          "max-sm:after:min-h-[44px]",
-          "max-sm:after:min-w-[44px]",
-          "max-sm:after:-translate-x-1/2",
-          "max-sm:after:-translate-y-1/2",
-          "max-sm:after:content-['']",
-        ]),
-      );
-    }
+    expect(labelsWith("max-sm:pointer-events-none")).toEqual([preflop, turn, river, showdown]);
+    expect(labelsWith("max-sm:after:-inset-y-2.5")).toEqual([labels.streets.flop]);
+    expect(labelsWith("max-sm:after:-inset-x-1")).toEqual([labels.streets.flop]);
+    expect(
+      steps
+        .filter((step) => step.className.includes("max-sm:after:"))
+        .map((step) => step.textContent),
+    ).toEqual([labels.streets.flop]);
 
     // 용어 버튼의 최소 크기가 남으면 도트가 다시 늘어나므로 현재 단계에만 적용합니다.
     expect(labelsWith("max-sm:min-h-6")).toEqual([labels.streets.flop]);

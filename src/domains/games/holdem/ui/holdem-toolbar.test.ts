@@ -133,8 +133,9 @@ describe("HoldemToolbar", () => {
   it("설정 버튼으로 화면 표시와 속도 컨트롤이 담긴 팝오버를 여닫는다", () => {
     const { container, button, popover } = mountToolbar();
     const toggle = button("settings-toggle");
-    expect(toggle.getAttribute("aria-haspopup")).toBe("true");
+    expect(toggle.hasAttribute("aria-haspopup")).toBe(false);
     expect(toggle.getAttribute("aria-controls")).toBe(popover.id);
+    expect(popover.classList).toContain("z-10");
     expect(popover.id).not.toBe("");
     expect(popover.getAttribute("role")).toBe("region");
     expect(popover.hidden).toBe(true);
@@ -163,14 +164,29 @@ describe("HoldemToolbar", () => {
     const { button, popover } = mountToolbar();
     const toggle = button("settings-toggle");
     const outside = button("new-match");
+    outside.focus();
     toggle.click();
     for (const inside of [toggle, button("hint-toggle"), popover]) {
       inside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
       expect(popover.hidden).toBe(false);
     }
 
-    outside.focus();
     outside.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(popover.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("설정 안에서 포커스를 옮기면 유지하고 밖으로 나가면 새 포커스를 유지한 채 닫는다", () => {
+    const { button, popover } = mountToolbar();
+    const toggle = button("settings-toggle");
+    const outside = button("sound-toggle");
+    toggle.focus();
+    toggle.click();
+    button("hint-toggle").focus();
+    expect(popover.hidden).toBe(false);
+
+    outside.focus();
     expect(popover.hidden).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(outside);
@@ -181,8 +197,8 @@ describe("HoldemToolbar", () => {
     const toggle = button("settings-toggle");
     const hint = button("hint-toggle");
     const onKeydown = vi.fn<(event: KeyboardEvent) => void>();
-    document.addEventListener("keydown", onKeydown);
-    onTestFinished(() => document.removeEventListener("keydown", onKeydown));
+    window.addEventListener("keydown", onKeydown, { capture: true });
+    onTestFinished(() => window.removeEventListener("keydown", onKeydown, true));
 
     expect(press("Escape")).toBe(false);
     expect(onKeydown).toHaveBeenCalledOnce();
@@ -195,6 +211,27 @@ describe("HoldemToolbar", () => {
     expect(popover.hidden).toBe(true);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(toggle);
+  });
+
+  it("닫힌 규칙 창의 빈 배경은 설정 밖에서 누른 Escape를 막지 않는다", () => {
+    const { button, popover } = mountToolbar();
+    button("settings-toggle").click();
+    expect(press("Escape")).toBe(true);
+    expect(popover.hidden).toBe(true);
+  });
+
+  it("규칙 창에 포커스가 있으면 열린 설정 팝오버가 Escape를 가로채지 않는다", () => {
+    const { button, rules, popover } = mountToolbar();
+    rules.toggle(true);
+    const focused = document.activeElement;
+    expect.assert(focused);
+    button("settings-toggle").click();
+    expect(popover.hidden).toBe(false);
+    expect(rules.backdrop.contains(document.activeElement)).toBe(true);
+
+    expect(press("Escape", focused)).toBe(true);
+    expect(rules.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(rules.toggleButton);
   });
 
   it.each([{ isComposing: true }, { ctrlKey: true }, { repeat: true }])(

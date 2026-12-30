@@ -77,10 +77,7 @@ const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink
 /** 모바일 화면에서 한 번에 하나만 펼칠 수 있는 보조 패널입니다. */
 type MobilePanel = "tracker" | "log";
 
-const mobilePanelIds = {
-  tracker: "holdem-mobile-tracker-panel",
-  log: "holdem-mobile-log-panel",
-} satisfies Record<MobilePanel, string>;
+let nextMobileRailId = 0;
 
 /** 접힌 트래커에 아웃 수와 확률을 요약하고, 아웃이 없으면 현재 패를 표시합니다. */
 function describeTrackerSummary(hint: HandHint, labels: HoldemLabels) {
@@ -256,12 +253,13 @@ export class HoldemTableUi {
         "aside",
         `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
       );
+      const mobileRailId = ++nextMobileRailId;
+      this.#tracker.id = `holdem-mobile-tracker-panel-${mobileRailId}`;
+      this.#log.id = `holdem-mobile-log-panel-${mobileRailId}`;
       this.#mobileTrackerToggle = this.#createMobileToggle("tracker");
       this.#mobileLogToggle = this.#createMobileToggle("log");
       this.#mobileRailBar.setAttribute("role", "region");
       this.#mobileRailBar.append(this.#mobileTrackerToggle, this.#mobileLogToggle);
-      this.#tracker.id = mobilePanelIds.tracker;
-      this.#log.id = mobilePanelIds.log;
       this.#log.append(this.#logTitle, this.#history);
       this.#setMobilePanel(null);
       this.#rail.append(this.#mobileRailBar, this.#tracker, this.#log);
@@ -810,7 +808,8 @@ export class HoldemTableUi {
       signal: this.#lifetime.signal,
       onClick: () => this.#setMobilePanel(this.#mobileActivePanel === panel ? null : panel),
     });
-    toggle.setAttribute("aria-controls", mobilePanelIds[panel]);
+    const { id } = panel === "tracker" ? this.#tracker : this.#log;
+    toggle.setAttribute("aria-controls", id);
 
     return toggle;
   }

@@ -1,4 +1,3 @@
-// cspell:words haspopup
 import { DEFAULT_HOLDEM_SPEED, HOLDEM_SPEEDS, type HoldemSpeed } from "../constants/pacing.ts";
 import { SOLO_SEAT_COUNTS, type SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import type { SeatTableView } from "../types/game.ts";
@@ -159,7 +158,7 @@ export class HoldemToolbar {
   readonly #settingsLabel = createElement("span", "holdem-settings-label max-sm:sr-only");
   readonly #settingsPopover = createElement(
     "div",
-    `holdem-settings-popover ${holdemSurfaces.popoverCard} absolute top-full right-0 z-15 mt-1.5 grid w-64 max-w-[calc(100vw-1rem)] gap-3`,
+    `holdem-settings-popover ${holdemSurfaces.popoverCard} absolute top-full right-0 z-10 mt-1.5 grid w-64 max-w-[calc(100vw-1rem)] gap-3`,
     "",
     "settings-popover",
   );
@@ -309,7 +308,6 @@ export class HoldemToolbar {
     popover.setAttribute("role", "region");
     popover.hidden = true;
     this.#settingsButton.setAttribute("aria-expanded", "false");
-    this.#settingsButton.setAttribute("aria-haspopup", "true");
     this.#settingsButton.setAttribute("aria-controls", popover.id);
 
     this.#displayToggles.setAttribute("role", "group");
@@ -321,15 +319,13 @@ export class HoldemToolbar {
     popover.append(display, speed);
     this.#settingsWrap.append(this.#settingsButton, popover);
 
-    document.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (!(event.target instanceof Node && this.#settingsWrap.contains(event.target))) {
-          this.closeSettings();
-        }
-      },
-      { capture: true, signal },
-    );
+    const closeIfOutside = (event: Event) => {
+      if (!(event.target instanceof Node && this.#settingsWrap.contains(event.target))) {
+        this.closeSettings();
+      }
+    };
+    document.addEventListener("pointerdown", closeIfOutside, { capture: true, signal });
+    document.addEventListener("focusin", closeIfOutside, { capture: true, signal });
     // 용어 설명과 방 카드가 같은 Escape로 함께 닫히지 않도록 창의 캡처 단계에서 먼저 처리합니다.
     window.addEventListener("keydown", (event) => this.#handleSettingsEscape(event), {
       capture: true,
@@ -380,8 +376,16 @@ export class HoldemToolbar {
       return;
     }
 
+    // 규칙 창은 닫혀 있어도 빈 배경 요소가 문서에 남습니다.
+    if (
+      !this.#settingsWrap.contains(document.activeElement) &&
+      document.querySelector(".holdem-dialog-backdrop:not([hidden]):not(:empty)")
+    ) {
+      return;
+    }
+
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     this.closeSettings(true);
   }
 
