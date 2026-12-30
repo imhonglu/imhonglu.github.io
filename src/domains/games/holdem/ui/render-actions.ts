@@ -35,6 +35,18 @@ export function renderActions(
   const row = createElement("div", `holdem-buttons ${holdemSurfaces.compactRow}`);
   const shortcuts: RenderedActions["shortcuts"] = {};
   const { canFold, canCheck, callAmount, canBet, canRaise, minBetTo, maxBetTo, canAllIn } = legal;
+  const header = createElement(
+    "div",
+    "holdem-actions-header flex items-center justify-between gap-2 border-b border-line pb-1.5 text-xs",
+  );
+  const turn = createElement("span", "inline-flex items-center gap-1.5 font-bold text-caution");
+  const dot = createElement("span", "size-1.5 rounded-full bg-caution");
+  dot.setAttribute("aria-hidden", "true");
+  turn.append(dot, labels.yourTurnAction);
+  const amountLabel =
+    callAmount > 0 ? `${labels.actions.call} ${callAmount}` : `${labels.pot} ${view.pot}`;
+  header.append(turn, createElement("span", "text-ink-muted tabular-nums", amountLabel));
+  element.append(header);
 
   function button(name: string, label: string, classes: string, onClick: () => void) {
     return createHoldemButton({
