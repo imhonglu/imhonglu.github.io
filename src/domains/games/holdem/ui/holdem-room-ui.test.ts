@@ -1038,6 +1038,20 @@ describe("HoldemRoomUi", () => {
     expect(callbacks.onLeaveRoom).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it("모드 전환 버튼 다음에 방 바를 왼쪽부터 배치하고 경고 배너는 별도 줄에 둔다", () => {
+    const { ui, toolbarExtra, find } = mountRoom();
+    ui.showLiveBar({ roomCode, isHost: true, notice: labels.relayWarning });
+    const bar = toolbarExtra.querySelector(".holdem-p2p-bar");
+    expect(Array.from(toolbarExtra.children)).toEqual([find("mode-switch"), bar]);
+    expect(bar?.classList).not.toContain("justify-end");
+    expect(bar?.classList).toContain("max-sm:w-full");
+    expect(bar?.lastElementChild).toBe(find("p2p-live-banner"));
+    expect(find("p2p-live-banner")?.classList).toContain("flex-[1_1_100%]");
+
+    ui.setMode("solo");
+    expect(Array.from(toolbarExtra.children)).toEqual([find("mode-switch")]);
+  });
+
   it.each([
     ["room-full", labels.roomFull],
     ["match-in-progress", labels.matchInProgress],

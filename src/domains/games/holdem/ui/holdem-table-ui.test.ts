@@ -547,11 +547,12 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector(".holdem-status--settled")).not.toBeNull();
   });
 
-  it("keeps the toolbar badges and the focused blinds button across actions", () => {
+  it("keeps the table metadata and the focused blinds button across actions", () => {
     const { ui, container } = mountTable();
     ui.render(opening, betting);
-    const hand = container.querySelector(".holdem-hand");
-    const blinds = container.querySelector<HTMLButtonElement>(".holdem-blinds");
+    const meta = container.querySelector(".holdem-table-meta");
+    const hand = meta?.querySelector(".holdem-hand");
+    const blinds = meta?.querySelector<HTMLButtonElement>(".holdem-blinds");
     expect.assert(hand);
     expect.assert(blinds);
     blinds.focus();
@@ -1019,7 +1020,8 @@ describe("HoldemTableUi", () => {
     expect(sound.playUiClick).toHaveBeenCalledTimes(3);
 
     const toggle = button("sound-toggle");
-    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.getAttribute("aria-label")).toBe("Sound on");
+    expect(toggle.querySelector(".holdem-sound-label")?.classList).toContain("sr-only");
     expect(toggle.textContent).toBe("Sound on");
     expect(toggle.querySelector(".holdem-sound-icon")?.getAttribute("aria-hidden")).toBe("true");
     const icon = toggle.querySelector(".holdem-sound-icon svg")?.outerHTML;
@@ -1028,7 +1030,8 @@ describe("HoldemTableUi", () => {
     toggle.click();
     expect(sound.isMuted()).toBe(true);
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(toggle.hasAttribute("aria-label")).toBe(false);
+    expect(toggle.getAttribute("aria-label")).toBe("Muted");
+    expect(toggle.querySelector(".holdem-sound-label")?.classList).toContain("sr-only");
     expect(toggle.textContent).toBe("Muted");
     const mutedIcon = toggle.querySelector(".holdem-sound-icon svg");
     expect.assert(mutedIcon);
@@ -1715,17 +1718,18 @@ describe("HoldemTableUi", () => {
       ui.render(view, betting);
       const table = container.querySelector(".holdem-table");
       expect(table?.classList).toContain("grid");
-      expect(table?.classList).toContain("grid-rows-[auto_1fr_auto]");
+      expect(table?.classList).toContain("grid-rows-[auto_auto_1fr_auto]");
       expect(table?.classList).not.toContain("justify-evenly");
-      expect(table?.children).toHaveLength(3);
+      expect(table?.children).toHaveLength(4);
       const center = table?.querySelector(
-        ":scope > .holdem-opponents:first-child + .holdem-center",
+        ":scope > .holdem-table-meta:first-child + .holdem-opponents + .holdem-center",
       );
       expect(center?.classList).toContain("w-full");
       expect(center?.classList).toContain("self-center");
       const summary = center?.querySelector(".holdem-streets + .holdem-pot")?.parentElement;
       expect(summary?.classList).toContain("flex");
-      expect(summary?.classList).toContain("max-lg:contents");
+      expect(summary?.classList).toContain("flex-wrap");
+      expect(summary?.classList).not.toContain("max-lg:contents");
 
       for (const selector of [".holdem-board", ".holdem-status"]) {
         const classes = center?.querySelector(selector)?.classList;
@@ -1734,7 +1738,7 @@ describe("HoldemTableUi", () => {
       }
 
       const status = center?.querySelector(".holdem-status");
-      expect(status?.classList).toContain("min-h-9.5");
+      expect(status?.classList).toContain("min-h-8.5");
       expect(status?.classList).toContain("text-sm");
       expect(status?.classList).toContain("leading-snug");
       const player = center?.nextElementSibling;
@@ -1763,8 +1767,12 @@ describe("HoldemTableUi", () => {
     expect(main?.querySelector(":scope > .holdem-table + .holdem-action-dock")).not.toBeNull();
     const rail = main?.nextElementSibling;
     expect(rail?.matches("aside.holdem-rail")).toBe(true);
-    expect(rail?.children).toHaveLength(2);
-    const tracker = rail?.firstElementChild;
+    expect(rail?.children).toHaveLength(3);
+    const bar = rail?.firstElementChild;
+    expect(bar?.matches('.holdem-mobile-rail-bar[role="region"]')).toBe(true);
+    expect(bar?.classList).toContain("hidden");
+    expect(bar?.classList).toContain("max-lg:grid");
+    const tracker = bar?.nextElementSibling;
     expect(tracker?.matches("div.holdem-tracker-slot")).toBe(true);
     expect(tracker?.firstElementChild?.matches(".holdem-tracker")).toBe(true);
     expect(tracker?.getAttribute("data-testid")).toBe("holdem-tracker-slot");
@@ -1807,6 +1815,148 @@ describe("HoldemTableUi", () => {
     expect(controls?.classList).toContain("max-sm:min-h-[100px]");
     expect(controls?.className).not.toContain("max-h-");
     expect(dock?.classList).not.toContain("overflow-y-auto");
+  });
+
+  it("모바일에서만 액션 도크를 화면 하단에 고정한다", () => {
+    const { container } = mountTable();
+    const dock = container.querySelector(".holdem-main > .holdem-action-dock");
+
+    for (const name of ["sticky", "bottom-0", "z-[5]", "shadow-modal"]) {
+      expect(dock?.classList).toContain(`max-sm:${name}`);
+      expect(dock?.classList).not.toContain(name);
+    }
+  });
+
+  it("모바일 레일의 패널을 하나씩 펼치고 같은 버튼을 다시 누르면 접는다", () => {
+    const { ui, container, button } = mountTable();
+    ui.render(opening, betting);
+    const panels = [
+      [button("mobile-tracker-toggle"), container.querySelector(".holdem-tracker-slot")],
+      [button("mobile-log-toggle"), container.querySelector(".holdem-log")],
+    ] as const;
+    const expanded = () =>
+      panels.map(([toggle, panel]) => {
+        expect(toggle.getAttribute("aria-expanded")).toBe(panel?.getAttribute("data-mobile-open"));
+
+        return toggle.getAttribute("aria-expanded");
+      });
+
+    for (const [toggle, panel] of panels) {
+      expect(panel?.id).toBeTruthy();
+      expect(toggle.getAttribute("aria-controls")).toBe(panel?.id);
+      expect(panel?.classList).toContain("max-lg:data-[mobile-open=false]:hidden");
+      expect(panel?.classList).not.toContain("hidden");
+    }
+
+    const [[tracker], [log]] = panels;
+    expect(expanded()).toEqual(["false", "false"]);
+    tracker.click();
+    expect(expanded()).toEqual(["true", "false"]);
+    log.click();
+    expect(expanded()).toEqual(["false", "true"]);
+    ui.render(facingBet, raising);
+    expect(expanded()).toEqual(["false", "true"]);
+    log.click();
+    expect(expanded()).toEqual(["false", "false"]);
+  });
+
+  it("모바일 버튼에 아웃과 현재 패, 기록 수를 요약하고 언어를 바꾸면 번역한다", () => {
+    const { ui, container, button } = mountTable();
+    const texts = () => [
+      button("mobile-tracker-toggle").textContent,
+      button("mobile-log-toggle").textContent,
+    ];
+    expect(texts()).toEqual(["Tracker", "Log (0)"]);
+
+    ui.render({ ...opening, street: "preflop", communityCards: [], log: [] }, betting);
+    expect(texts()).toEqual(["Tracker · 6 outs 32%", "Log (0)"]);
+
+    ui.render(opening, betting);
+    expect(texts()).toEqual(["Tracker · 6 outs 24%", "Log (1)"]);
+    const bar = container.querySelector(".holdem-mobile-rail-bar");
+    expect(bar?.getAttribute("aria-label")).toBe("Table tools");
+    ui.setLocale("ko");
+    expect(texts()).toEqual(["트래커 · 6 아웃 24%", "기록 (1)"]);
+    expect(bar?.getAttribute("aria-label")).toBe("보조 정보");
+    ui.setLocale("en");
+
+    ui.render(
+      {
+        ...paired,
+        street: "river",
+        communityCards: [
+          ...paired.communityCards,
+          { rank: 2, suit: "diamonds" },
+          { rank: 7, suit: "clubs" },
+        ],
+      },
+      betting,
+    );
+    expect(texts()).toEqual(["Tracker · One Pair · A", "Log (1)"]);
+
+    ui.render(finished, raising);
+    expect(texts()).toEqual(["Tracker", "Log (1)"]);
+  });
+
+  it("레일에서 Escape를 누르면 용어 설명을 먼저 닫고 다음 입력에 패널을 접는다", () => {
+    const { ui, container, button } = mountTable();
+    ui.render(opening, betting);
+    const toggle = button("mobile-tracker-toggle");
+    const escape = (target: Element) =>
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    toggle.click();
+    const term = container.querySelector<HTMLButtonElement>(".holdem-tracker-category");
+    const tooltip = container.querySelector<HTMLElement>(".holdem-term-tooltip");
+    expect.assert(term);
+    expect.assert(tooltip);
+    term.focus();
+    expect(tooltip.hidden).toBe(false);
+
+    expect(escape(term)).toBe(false);
+    expect(tooltip.hidden).toBe(true);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(term);
+
+    expect(escape(term)).toBe(false);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+    expect(escape(toggle)).toBe(true);
+
+    const log = button("mobile-log-toggle");
+    log.click();
+    toggle.focus();
+    expect(escape(toggle)).toBe(false);
+    expect(log.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(log);
+  });
+
+  it("트래커 표시 설정과 모바일 패널의 펼침 상태를 따로 유지한다", () => {
+    const { ui, button, onTrackerChange } = mountTable();
+    ui.render(opening, betting);
+    const tracker = button("mobile-tracker-toggle");
+    const log = button("mobile-log-toggle");
+
+    tracker.click();
+    tracker.click();
+    expect(button("tracker-toggle").getAttribute("aria-pressed")).toBe("true");
+    expect(onTrackerChange).not.toHaveBeenCalled();
+
+    tracker.click();
+    expect(press("t")).toBe(true);
+    expect(tracker.hidden).toBe(true);
+    expect(tracker.textContent).toBe("Tracker");
+    expect(tracker.getAttribute("aria-expanded")).toBe("false");
+    ui.setTrackerVisible(true);
+    expect(tracker.hidden).toBe(false);
+    expect(tracker.textContent).toBe("Tracker · 6 outs 24%");
+    expect(tracker.getAttribute("aria-expanded")).toBe("false");
+
+    log.click();
+    ui.setTrackerVisible(false);
+    expect(tracker.hidden).toBe(true);
+    expect(log.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("reserves the same controls slot across turns and hides it for an empty player", () => {

@@ -1,15 +1,17 @@
-// cspell:words prefs
+// cspell:words haspopup
 import { DEFAULT_HOLDEM_SPEED, HOLDEM_SPEEDS, type HoldemSpeed } from "../constants/pacing.ts";
 import { SOLO_SEAT_COUNTS, type SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import type { SeatTableView } from "../types/game.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createSegmentGroup } from "./create-segment-group.ts";
-import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import type { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
+import { holdemTypography } from "./holdem-typography.ts";
+
+let nextSettingsId = 0;
 
 /** 매치 시작과 설정 변경을 컨트롤러에 알립니다. */
 export interface HoldemToolbarCallbacks {
@@ -66,8 +68,6 @@ export interface HoldemToolbarPermissions {
   readonly isSoloControlsVisible?: boolean;
 }
 
-const toolbarBadge = "rounded-full bg-panel px-2 py-1";
-
 /** 단축키가 입력이나 선택을 방해하지 않도록 편집 영역과 폼 입력 요소를 구분합니다. */
 function isInputField(target: EventTarget | null) {
   return (
@@ -94,10 +94,11 @@ function toolbarDivider() {
   return divider;
 }
 
-function soundIcon(isMuted: boolean) {
+/** 버튼 이름은 버튼 자체에 지정하고 아이콘은 보조 기술에서 숨깁니다. */
+function toolbarIcon(className: string, pathData: string) {
   const icon = createElement(
     "span",
-    "holdem-sound-icon inline-flex size-4 flex-none items-center justify-center",
+    `${className} inline-flex size-4 flex-none items-center justify-center`,
   );
   icon.setAttribute("aria-hidden", "true");
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -105,8 +106,7 @@ function soundIcon(isMuted: boolean) {
   svg.setAttribute("width", "16");
   svg.setAttribute("height", "16");
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  const indicator = isMuted ? "M3 3L21 21" : "M15 8Q19 12 15 16M18 5Q25 12 18 19";
-  path.setAttribute("d", `M3 9H7L12 5V19L7 15H3Z${indicator}`);
+  path.setAttribute("d", pathData);
   path.setAttribute("fill", "none");
   path.setAttribute("stroke", "currentColor");
   path.setAttribute("stroke-width", "2");
@@ -118,17 +118,32 @@ function soundIcon(isMuted: boolean) {
   return icon;
 }
 
-/** 매치 설정과 진행 정보, 멀티플레이 확장 영역을 차례가 바뀌어도 유지합니다. */
+function soundIcon(isMuted: boolean) {
+  const indicator = isMuted ? "M3 3L21 21" : "M15 8Q19 12 15 16M18 5Q25 12 18 19";
+
+  return toolbarIcon("holdem-sound-icon", `M3 9H7L12 5V19L7 15H3Z${indicator}`);
+}
+
+function settingsIcon() {
+  const hub = "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0";
+  const rim = "M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0";
+  const teeth =
+    "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1";
+
+  return toolbarIcon("holdem-settings-icon", `${hub}${rim}${teeth}`);
+}
+
+/** 모드·매치 컨트롤과 소리·설정·규칙 버튼을 차례가 바뀌어도 유지합니다. */
 export class HoldemToolbar {
   /** 테이블 상단에 배치할 툴바입니다. */
   readonly element = createElement(
     "div",
-    `holdem-toolbar ${holdemSurfaces.compactRow} border-b border-line pb-2 max-sm:justify-between`,
+    `holdem-toolbar ${holdemSurfaces.compactRow} border-b border-line pb-2 sm:flex-nowrap sm:items-start`,
   );
   /** 키보드로 사용할 수 있는 설정과 액션의 단축키 안내입니다. */
   readonly shortcutHelp = createElement(
     "p",
-    `holdem-shortcuts ${holdemSurfaces.hideInLobby} text-center text-xs/[1.4] text-ink-muted`,
+    `holdem-shortcuts ${holdemSurfaces.hideInLobby} text-center text-xs/[1.4] text-ink-muted max-sm:hidden`,
   );
   readonly #rules: HoldemToolbarOptions["rules"];
   readonly #options: HoldemToolbarOptions;
@@ -138,7 +153,25 @@ export class HoldemToolbar {
   readonly #matchDivider = toolbarDivider();
   readonly #speedPicker;
   readonly #soundToggle: HTMLButtonElement;
-  readonly #soundLabel = createElement("span", "holdem-sound-label");
+  readonly #soundLabel = createElement("span", "holdem-sound-label sr-only");
+  readonly #settingsWrap = createElement("div", "holdem-settings relative");
+  readonly #settingsButton: HTMLButtonElement;
+  readonly #settingsLabel = createElement("span", "holdem-settings-label max-sm:sr-only");
+  readonly #settingsPopover = createElement(
+    "div",
+    `holdem-settings-popover ${holdemSurfaces.popoverCard} absolute top-full right-0 z-15 mt-1.5 grid w-64 max-w-[calc(100vw-1rem)] gap-3`,
+    "",
+    "settings-popover",
+  );
+  readonly #displayTitle = createElement(
+    "span",
+    `holdem-settings-display-title ${holdemTypography.microLabel} text-ink-muted`,
+  );
+  readonly #displayToggles = createElement("div", "holdem-settings-display grid grid-cols-2 gap-2");
+  readonly #speedTitle = createElement(
+    "span",
+    `holdem-settings-speed-title ${holdemTypography.microLabel} text-ink-muted`,
+  );
   readonly #hintToggle: HTMLButtonElement;
   readonly #trackerToggle: HTMLButtonElement;
   #isHintEnabled: boolean;
@@ -146,14 +179,9 @@ export class HoldemToolbar {
   #speed: HoldemSpeed;
   readonly #shortcuts: ReadonlyMap<string, HTMLButtonElement>;
   readonly #turnShortcuts = new Map<string, HTMLButtonElement>();
-  readonly #hand = createElement("span", `holdem-hand ${toolbarBadge}`);
-  readonly #blinds = createTermButton(
-    "table:blinds",
-    `holdem-blinds ${toolbarBadge} ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET}`,
-  );
   readonly #extra = createElement(
     "div",
-    `holdem-toolbar-extra ${holdemSurfaces.compactRow} max-w-full justify-between empty:hidden has-[>:nth-child(2)]:flex-auto max-sm:flex-auto`,
+    `holdem-toolbar-extra ${holdemSurfaces.compactRow} max-w-full empty:hidden has-[>:nth-child(2)]:flex-auto max-sm:flex-auto`,
     "",
     "toolbar-extra",
   );
@@ -200,7 +228,7 @@ export class HoldemToolbar {
       callbacks.onNewMatch();
     });
     this.#speedPicker = createSegmentGroup({
-      className: "holdem-speed max-sm:w-full",
+      className: "holdem-speed w-full *:flex-auto",
       testId: "speed",
       label: labels.speed,
       options: HOLDEM_SPEEDS.map((speed) => ({
@@ -216,18 +244,22 @@ export class HoldemToolbar {
       },
     });
 
-    this.#soundToggle = button("sound-toggle", holdemButtons.preferenceToggle, () => {
-      const isMuted = !(
-        options.readMuted() ?? this.#soundToggle.getAttribute("aria-pressed") === "false"
-      );
-      this.setMuted(isMuted);
+    this.#soundToggle = button(
+      "sound-toggle",
+      `${holdemButtons.toolbarUtility} size-11 p-0`,
+      () => {
+        const isMuted = !(
+          options.readMuted() ?? this.#soundToggle.getAttribute("aria-pressed") === "false"
+        );
+        this.setMuted(isMuted);
 
-      if (!isMuted) {
-        playClick();
-      }
+        if (!isMuted) {
+          playClick();
+        }
 
-      callbacks.onMuteChange?.(isMuted);
-    });
+        callbacks.onMuteChange?.(isMuted);
+      },
+    );
     this.#hintToggle = button("hint-toggle", holdemButtons.preferenceToggle, () => {
       this.setHintEnabled(!this.#isHintEnabled);
       callbacks.onHintChange?.(this.#isHintEnabled);
@@ -241,36 +273,116 @@ export class HoldemToolbar {
       ["t", this.#trackerToggle],
       ["m", this.#soundToggle],
     ]);
-    const prefs = createElement("div", `holdem-prefs ${holdemSurfaces.compactRow} max-sm:w-full`);
-    prefs.append(
-      rules.toggleButton,
-      this.#hintToggle,
-      this.#trackerToggle,
-      this.#soundToggle,
-      this.#speedPicker.element,
+    this.#settingsButton = button(
+      "settings-toggle",
+      `${holdemButtons.toolbarUtility} max-sm:size-11 max-sm:p-0`,
+      () => this.#toggleSettings(),
     );
-    const badges = createElement(
+    this.#settingsButton.append(settingsIcon(), this.#settingsLabel);
+    this.#buildSettings();
+    // 규칙 버튼은 툴바를 거치지 않고 규칙 창을 직접 열기 때문에 클릭도 따로 구독합니다.
+    rules.toggleButton.addEventListener("click", () => this.closeSettings(), { signal });
+
+    const primary = createElement(
       "div",
-      `holdem-badges ${holdemSurfaces.hideInLobby} ${holdemSurfaces.compactRow} font-semibold text-ink-muted max-sm:text-xs/[1.4]`,
+      "holdem-toolbar-primary flex min-w-0 flex-wrap items-center gap-2 max-sm:gap-1.5",
     );
-    badges.append(this.#hand, this.#blinds);
-    const statusAndMode = createElement(
+    primary.append(this.#extra, this.#matchDivider, this.#picker.element, this.#restart);
+    const utils = createElement(
       "div",
-      `ms-auto ${holdemSurfaces.compactRow} max-sm:ms-0 max-sm:w-full max-sm:justify-between`,
+      "holdem-toolbar-utils ms-auto flex shrink-0 items-center gap-1.5",
     );
-    statusAndMode.append(badges, this.#extra);
-    this.element.append(
-      this.#picker.element,
-      this.#restart,
-      this.#matchDivider,
-      prefs,
-      statusAndMode,
-    );
+    utils.append(this.#soundToggle, this.#settingsWrap, rules.toggleButton);
+    this.element.append(primary, utils);
     this.setSpeed(this.#speed);
     this.#hintToggle.setAttribute("aria-pressed", String(this.#isHintEnabled));
     this.#trackerToggle.setAttribute("aria-pressed", String(this.#isTrackerVisible));
     this.setMuted(preferences.isInitiallyMuted ?? false);
     this.setLocale(labels);
+  }
+
+  /** 팝오버가 닫혀 있어도 단축키가 동작하도록 설정 컨트롤을 DOM에 유지합니다. */
+  #buildSettings() {
+    const { signal } = this.#options;
+    const popover = this.#settingsPopover;
+    popover.id = `holdem-settings-popover-${++nextSettingsId}`;
+    popover.setAttribute("role", "region");
+    popover.hidden = true;
+    this.#settingsButton.setAttribute("aria-expanded", "false");
+    this.#settingsButton.setAttribute("aria-haspopup", "true");
+    this.#settingsButton.setAttribute("aria-controls", popover.id);
+
+    this.#displayToggles.setAttribute("role", "group");
+    this.#displayToggles.append(this.#hintToggle, this.#trackerToggle);
+    const display = createElement("div", "grid gap-1.5");
+    display.append(this.#displayTitle, this.#displayToggles);
+    const speed = createElement("div", "grid gap-1.5");
+    speed.append(this.#speedTitle, this.#speedPicker.element);
+    popover.append(display, speed);
+    this.#settingsWrap.append(this.#settingsButton, popover);
+
+    document.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (!(event.target instanceof Node && this.#settingsWrap.contains(event.target))) {
+          this.closeSettings();
+        }
+      },
+      { capture: true, signal },
+    );
+    // 용어 설명과 방 카드가 같은 Escape로 함께 닫히지 않도록 창의 캡처 단계에서 먼저 처리합니다.
+    window.addEventListener("keydown", (event) => this.#handleSettingsEscape(event), {
+      capture: true,
+      signal,
+    });
+  }
+
+  #toggleSettings() {
+    if (!this.#settingsPopover.hidden) {
+      this.closeSettings();
+      return;
+    }
+
+    this.#settingsPopover.hidden = false;
+    this.#settingsButton.setAttribute("aria-expanded", "true");
+  }
+
+  /**
+   * 설정 팝오버를 닫습니다. 이미 닫혀 있으면 포커스도 옮기지 않습니다.
+   *
+   * @param shouldRestoreFocus - `true`이면 설정 버튼으로 포커스를 되돌립니다.
+   */
+  closeSettings(shouldRestoreFocus = false): void {
+    if (this.#settingsPopover.hidden) {
+      return;
+    }
+
+    this.#settingsPopover.hidden = true;
+    this.#settingsButton.setAttribute("aria-expanded", "false");
+
+    if (shouldRestoreFocus) {
+      this.#settingsButton.focus();
+    }
+  }
+
+  /** 팝오버가 열려 있을 때만 Escape를 소비합니다. */
+  #handleSettingsEscape(event: KeyboardEvent) {
+    if (
+      this.#settingsPopover.hidden ||
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.repeat ||
+      event.isComposing ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    this.closeSettings(true);
   }
 
   /** 버튼과 그룹 이름을 번역하고 열려 있는 규칙 창의 탭을 유지합니다. */
@@ -281,7 +393,14 @@ export class HoldemToolbar {
     this.#restart.textContent = labels.newMatch;
     this.#speedPicker.setGroupLabel(labels.speed);
     this.#speedPicker.setLabels((speed) => labels.speeds[speed]);
+    this.#speedTitle.textContent = labels.speed;
     this.#applySoundLabel();
+    this.#settingsLabel.textContent = labels.settings;
+    this.#settingsButton.setAttribute("aria-label", labels.settings);
+    this.#settingsButton.title = labels.settings;
+    this.#settingsPopover.setAttribute("aria-label", labels.settingsMenu);
+    this.#displayTitle.textContent = labels.displaySettings;
+    this.#displayToggles.setAttribute("aria-label", labels.displaySettings);
     this.#hintToggle.textContent = labels.hint.hintToggle;
     this.#trackerToggle.textContent = labels.hint.trackerToggle;
     this.shortcutHelp.textContent = labels.shortcuts;
@@ -293,8 +412,6 @@ export class HoldemToolbar {
     view: Pick<SeatTableView, "seats" | "config" | "handNumber">,
     { isSoloControlsVisible = true, canStartNewMatch = true }: HoldemToolbarPermissions = {},
   ): void {
-    const { config } = view;
-    const labels = this.#labels;
     this.#picker.element.hidden = isSoloControlsVisible === false;
     this.#restart.hidden = isSoloControlsVisible === false;
     this.#matchDivider.hidden = this.#restart.hidden;
@@ -306,9 +423,6 @@ export class HoldemToolbar {
       choice.disabled =
         this.#options.callbacks.onSeatCountChange === undefined || this.#restart.disabled;
     }
-
-    this.#hand.textContent = `${labels.hand} #${view.handNumber}`;
-    this.#blinds.textContent = `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`;
   }
 
   /** 현재 카드 연출에 적용할 속도입니다. */
@@ -348,7 +462,10 @@ export class HoldemToolbar {
   /** 현재 언어와 음소거 상태에 맞춰 소리 버튼의 문구를 갱신합니다. */
   #applySoundLabel() {
     const isMuted = this.#soundToggle.getAttribute("aria-pressed") === "false";
-    this.#soundLabel.textContent = isMuted ? this.#labels.soundOff : this.#labels.soundOn;
+    const label = isMuted ? this.#labels.soundOff : this.#labels.soundOn;
+    this.#soundLabel.textContent = label;
+    this.#soundToggle.setAttribute("aria-label", label);
+    this.#soundToggle.title = label;
   }
 
   /** 힌트 버튼의 선택을 바꾸고 테이블에 갱신을 요청합니다. */
@@ -449,8 +566,12 @@ export class HoldemToolbar {
     return this.#extra;
   }
 
-  /** 규칙 창과 버튼의 펼침 상태를 함께 변경합니다. */
+  /** 규칙 창과 버튼의 펼침 상태를 함께 변경하고 창을 열 때는 설정 팝오버를 닫습니다. */
   setRulesExpanded(isOpen: boolean): void {
+    if (isOpen) {
+      this.closeSettings();
+    }
+
     if (this.#rules.isOpen() !== isOpen) {
       this.#rules.toggle(isOpen);
     }

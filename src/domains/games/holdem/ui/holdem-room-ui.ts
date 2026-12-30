@@ -89,9 +89,8 @@ export class HoldemRoomUi {
   readonly #bar = createElement(
     "div",
     [
-      "holdem-p2p-bar flex flex-auto flex-wrap items-center justify-end gap-2",
-      "max-sm:w-full max-sm:justify-start",
-      "max-sm:gap-1.5 max-sm:[&>button]:flex-auto",
+      "holdem-p2p-bar flex flex-auto flex-wrap items-center gap-2",
+      "max-sm:w-full max-sm:gap-1.5 max-sm:[&>button]:flex-auto",
     ].join(" "),
   );
   readonly #badge = createElement(

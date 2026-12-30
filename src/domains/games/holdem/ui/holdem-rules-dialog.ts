@@ -28,6 +28,7 @@ export class HoldemRulesDialog {
 
   /** 테이블 툴바에 배치할 규칙 버튼입니다. */
   readonly toggleButton: HTMLButtonElement;
+  readonly #toggleLabel = createElement("span", "holdem-rules-label max-sm:sr-only");
 
   /** 툴바의 규칙 버튼과 테이블에 배치할 배경을 준비합니다. */
   constructor({ labels, onOpen }: HoldemRulesDialogOptions) {
@@ -35,12 +36,16 @@ export class HoldemRulesDialog {
     this.#onOpen = onOpen;
     const { signal } = this.#lifetime;
     this.toggleButton = createHoldemButton({
-      className: `holdem-rules-toggle ${holdemButtons.preferenceToggle}`,
-      label: `? ${labels.rules.toggle}`,
+      className: `holdem-rules-toggle ${holdemButtons.toolbarUtility} max-sm:size-11 max-sm:p-0`,
+      label: "",
       testId: "rules-toggle",
       onClick: () => this.toggle(),
       signal,
     });
+    const icon = createElement("span", "holdem-rules-icon", "?");
+    icon.setAttribute("aria-hidden", "true");
+    this.toggleButton.append(icon, " ", this.#toggleLabel);
+    this.#applyToggleLabel();
     this.toggleButton.setAttribute("aria-haspopup", "dialog");
     this.toggleButton.setAttribute("aria-expanded", "false");
   }
@@ -62,10 +67,18 @@ export class HoldemRulesDialog {
     }
 
     this.#labels = labels;
-    this.toggleButton.textContent = `? ${labels.rules.toggle}`;
+    this.#applyToggleLabel();
     if (this.isOpen()) {
       this.toggle(true);
     }
+  }
+
+  /** 모바일에서 문구를 숨겨도 버튼 이름을 알 수 있도록 접근성 이름과 툴팁을 함께 바꿉니다. */
+  #applyToggleLabel() {
+    const { toggle } = this.#labels.rules;
+    this.#toggleLabel.textContent = toggle;
+    this.toggleButton.setAttribute("aria-label", toggle);
+    this.toggleButton.title = toggle;
   }
 
   /** 가이드를 열거나 닫습니다. 열림 여부를 생략하면 현재 상태를 반전합니다. */

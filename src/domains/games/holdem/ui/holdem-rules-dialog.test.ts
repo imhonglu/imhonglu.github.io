@@ -44,8 +44,14 @@ describe("HoldemRulesDialog", () => {
     ).toBe(true);
     expect(toggleButton.type).toBe("button");
     expect(toggleButton.classList).toContain("min-h-[44px]");
-    expect(toggleButton.classList).toContain("aria-pressed:bg-ink");
-    expect(toggleButton.classList).toContain("aria-pressed:text-canvas");
+    expect(toggleButton.classList).toContain("aria-expanded:border-ink");
+    expect(toggleButton.classList).toContain("max-sm:size-11");
+    expect(toggleButton.firstElementChild?.textContent).toBe("?");
+    expect(toggleButton.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+    expect(toggleButton.querySelector(".holdem-rules-label")?.classList).toContain(
+      "max-sm:sr-only",
+    );
+    expect(toggleButton.getAttribute("aria-label")).toBe(en.rules.toggle);
     expect(toggleButton.getAttribute("aria-haspopup")).toBe("dialog");
     expect(toggleButton.getAttribute("aria-expanded")).toBe("false");
     expect(backdrop.matches('.holdem-dialog-backdrop[data-testid="holdem-dialog-backdrop"]')).toBe(
@@ -84,6 +90,9 @@ describe("HoldemRulesDialog", () => {
     dialog.setLocale(ko);
     expect(dialog.isOpen()).toBe(false);
     expect(toggleButton.textContent).toBe(`? ${ko.rules.toggle}`);
+    expect(toggleButton.querySelector(".holdem-rules-label")?.textContent).toBe(ko.rules.toggle);
+    expect(toggleButton.getAttribute("aria-label")).toBe(ko.rules.toggle);
+    expect(toggleButton.title).toBe(ko.rules.toggle);
     dialog.toggle(true);
     expect(element("h2").textContent).toBe(ko.rules.title);
     const hands = '[data-testid="holdem-rules-tab-hands"]';

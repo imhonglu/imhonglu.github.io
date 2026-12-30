@@ -4,7 +4,7 @@ import type { HandResult, PublicSeatView, SeatTableView, Street } from "../types
 import type { HandHint } from "../types/hand-hint.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
-import { createTermButton, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
+import { createTermButton, HOLDEM_TERM_STYLE, HOLDEM_TERM_TARGET } from "./create-term-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
 import type { TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
@@ -41,10 +41,16 @@ const emptySet: ReadonlySet<string> = new Set();
 const termUnderline =
   "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-current focus-visible:decoration-current";
 const potTerm = `${HOLDEM_TERM_TARGET} cursor-help decoration-ink-muted/60 ${termUnderline}`;
-const streetStep = `${HOLDEM_TERM_TARGET} cursor-help rounded-sm py-1 max-sm:px-1`;
-const activeStreet = `holdem-street ${streetStep} bg-ink px-2 font-semibold text-canvas motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
+const streetStep = "cursor-help rounded-sm px-2 py-1";
+const activeStreet = `holdem-street ${streetStep} ${HOLDEM_TERM_TARGET} bg-ink font-semibold text-canvas max-sm:px-2 max-sm:py-1 motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
+// 모바일에서는 도트 크기를 유지하면서 가상 요소로 터치 영역만 넓힙니다.
+const inactiveStreetDot = [
+  "relative max-sm:size-2 max-sm:min-w-0 max-sm:rounded-full max-sm:p-0 max-sm:text-[0px] max-sm:no-underline max-sm:before:hidden",
+  "max-sm:after:absolute max-sm:after:left-1/2 max-sm:after:top-1/2 max-sm:after:min-h-[44px] max-sm:after:min-w-[44px]",
+  "max-sm:after:-translate-x-1/2 max-sm:after:-translate-y-1/2 max-sm:after:content-['']",
+].join(" ");
 // 단계가 바뀌어도 옆 버튼이 밀리지 않도록 굵은 글자의 너비를 미리 확보합니다.
-const inactiveStreet = `${streetStep} px-2 font-medium ${termUnderline} before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)]`;
+const inactiveStreet = `${streetStep} font-medium ${termUnderline} before:invisible before:block before:h-0 before:font-semibold before:content-[attr(aria-label)] ${inactiveStreetDot}`;
 
 /** 같은 효과가 연달아 발생해도 매번 애니메이션을 처음부터 재생합니다. */
 function animate(node: HTMLElement, name: string, isActive: boolean) {
@@ -110,17 +116,26 @@ function tableStatus(view: SeatTableView, labels: HoldemLabels) {
   return actor.id === view.viewerSeatId ? labels.yourTurn : `${labels.toAct} - ${actor.name}`;
 }
 
-/** 테이블 중앙의 진행 단계, 팟, 공용 카드와 상태 안내를 관리합니다. */
+/** 테이블의 핸드 정보와 좌석, 진행 단계, 팟, 공용 카드와 상태 안내를 관리합니다. */
 export class HoldemBoard {
   /** 공용 카드와 좌석을 같은 일정으로 표시하는 테이블입니다. */
   readonly element = createElement(
     "div",
     [
-      `holdem-table ${holdemSurfaces.frame} grid flex-1 grid-rows-[auto_1fr_auto] items-center gap-2 bg-panel`,
+      `holdem-table ${holdemSurfaces.frame} grid flex-1 grid-rows-[auto_auto_1fr_auto] items-center gap-2 bg-panel`,
       "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
       "max-sm:gap-3 max-sm:px-2 max-sm:py-3",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
     ].join(" "),
+  );
+  readonly #meta = createElement(
+    "div",
+    "holdem-table-meta flex items-center justify-center gap-1.5 text-xs leading-none font-medium text-ink-muted tabular-nums",
+  );
+  readonly #hand = createElement("span", "holdem-hand");
+  readonly #blinds = createTermButton(
+    "table:blinds",
+    `holdem-blinds ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET}`,
   );
   readonly #opponents = createElement(
     "div",
@@ -141,13 +156,13 @@ export class HoldemBoard {
   readonly #streetSteps;
   readonly #pot = createTermButton(
     "table:pot",
-    `holdem-pot ${holdemTypography.chipAmount} ${potTerm} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:mt-4 max-sm:text-xl/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
+    `holdem-pot ${holdemTypography.chipAmount} ${potTerm} text-2xl/tight font-bold tabular-nums text-ink before:text-caution max-sm:text-lg/tight motion-safe:[&.holdem-pot--pulse]:animate-[holdem-value-pulse_var(--duration-slow)_var(--ease-out)]`,
     "",
     "pot",
   );
   readonly #pots = createElement(
     "div",
-    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center-safe gap-2 overflow-x-auto max-sm:px-1 max-sm:has-[button]:mt-2 max-sm:has-[button]:h-11",
+    "holdem-pots flex h-6 w-full flex-nowrap items-center justify-center-safe gap-2 overflow-x-auto max-sm:h-auto max-sm:px-1 max-sm:empty:hidden max-sm:has-[button]:mt-1 max-sm:has-[button]:h-11",
   );
   readonly #board = createElement(
     "div",
@@ -155,12 +170,19 @@ export class HoldemBoard {
   );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-9.5 w-full max-w-92 rounded-md border border-line bg-elevated px-4 py-2 text-sm leading-snug font-semibold text-balance [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-8.5 w-full max-w-92 rounded-md border border-line bg-elevated px-3 py-1.5 text-sm leading-snug font-semibold text-balance max-sm:[&.holdem-status--routine]:sr-only [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
 
-  /** 진행 단계와 팟 버튼은 차례가 바뀌어도 같은 요소를 유지합니다. */
+  /** 블라인드, 진행 단계와 팟 버튼은 차례가 바뀌어도 같은 요소를 유지합니다. */
   constructor() {
-    const summary = createElement("div", "flex items-center gap-3 max-lg:contents");
+    const separator = createElement("span", "", "·");
+    separator.setAttribute("aria-hidden", "true");
+    this.#blinds.dataset.focusKey = "table:blinds";
+    this.#meta.append(this.#hand, separator, this.#blinds);
+    const summary = createElement(
+      "div",
+      "flex flex-wrap items-center justify-center gap-3 max-sm:gap-2",
+    );
     this.#streets.setAttribute("role", "group");
     this.#streetSteps = HOLDEM_STREETS.map((street) => {
       const step = createTermButton(`street:${street}`, inactiveStreet);
@@ -171,7 +193,7 @@ export class HoldemBoard {
     summary.append(this.#streets, this.#pot);
     this.#status.setAttribute("role", "status");
     this.#center.append(summary, this.#pots, this.#board, this.#status);
-    this.element.append(this.#opponents, this.#center, this.#player);
+    this.element.append(this.#meta, this.#opponents, this.#center, this.#player);
   }
 
   /** 스트리트 버튼의 포커스를 유지하면서 표시 문구와 접근성 이름을 바꿉니다. */
@@ -195,7 +217,7 @@ export class HoldemBoard {
     labels: HoldemLabels,
     options: HoldemBoardRenderOptions = {},
   ): void {
-    const { result } = view;
+    const { result, config } = view;
     const { hint = null } = options;
     const transition = timing ?? neutralTransition;
     const isTransitionEnabled = timing !== null;
@@ -205,6 +227,8 @@ export class HoldemBoard {
     const handTermKey = isHintVisible ? getHandTermKey(hint) : null;
     const winningCards = winningCardCodes(result);
 
+    this.#hand.textContent = `${labels.hand} #${view.handNumber}`;
+    this.#blinds.textContent = `${labels.blinds} ${config.smallBlind}/${config.bigBlind}`;
     this.#renderSeats(view, labels, winningCards, transition, {
       hintedCards,
       handBadge,
@@ -235,14 +259,14 @@ export class HoldemBoard {
 
     this.#renderCards(view, transition, winningCards, hintedCards);
 
+    const isRoutine = result === null && options.statusMessage == null;
     const isViewerTurn =
-      result === null &&
-      options.statusMessage == null &&
-      view.viewerSeatId !== null &&
-      view.viewerSeatId === view.actingSeatId;
+      isRoutine && view.viewerSeatId !== null && view.viewerSeatId === view.actingSeatId;
 
     this.#status.classList.toggle("holdem-status--settled", result !== null);
     this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
+    // 모바일에서도 스크린 리더가 차례 변경을 읽도록 일반 안내는 화면에서만 숨깁니다.
+    this.#status.classList.toggle("holdem-status--routine", isRoutine);
     // 화면을 복원할 때도 승리한 좌석과 카드에 애니메이션이 다시 적용될 수 있습니다.
     this.#status.style.animationName = isTransitionEnabled ? "" : "none";
 
@@ -387,8 +411,8 @@ export class HoldemBoard {
       } else {
         const colors =
           index < activeIndex
-            ? "text-ink decoration-ink-muted/60"
-            : "text-ink-muted decoration-ink-muted/50";
+            ? "text-ink decoration-ink-muted/60 max-sm:bg-ink"
+            : "text-ink-muted decoration-ink-muted/50 max-sm:bg-line-strong";
         step.className = `${inactiveStreet} ${colors}`;
         delete step.dataset.testid;
         step.removeAttribute("aria-current");
