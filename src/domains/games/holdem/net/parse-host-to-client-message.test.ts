@@ -94,13 +94,36 @@ describe("host table state", () => {
   const view = projectTableView(state, "A");
   const legalActions = getLegalActions(state, "A");
   const entry = { street: "preflop", actorId: "A", actorName: "Alice", chipsDelta: 30 };
-  const table = {
+  const legacyTable = {
     type: "table-state",
     actionSeq: 0,
     view,
     legalActions,
     statusMessage: "Your turn",
   } satisfies HostToClientMessage;
+  const table = { ...legacyTable, tableStatus: null } satisfies HostToClientMessage;
+
+  it("preserves a seat departure and normalizes a missing legacy table status to null", () => {
+    const departure = {
+      ...table,
+      tableStatus: { code: "seat-left", seatName: "Bob" },
+    } satisfies HostToClientMessage;
+
+    expect(parseHostToClientMessage(serializeP2pMessage(departure))).toStrictEqual(departure);
+    expect(parseHostToClientMessage(legacyTable)).toStrictEqual(table);
+  });
+
+  it.each([
+    { tableStatus: { code: "unknown", seatName: "Bob" } },
+    { tableStatus: { code: "seat-left", seatName: "" } },
+    { tableStatus: { code: "seat-left", seatName: "   " } },
+    { tableStatus: { code: "seat-left", seatName: 1 } },
+    { tableStatus: 1 },
+    { tableStatus: [] },
+    { tableStatus: undefined },
+  ])("rejects malformed table status %o", ({ tableStatus }) => {
+    expect(parseHostToClientMessage({ ...table, tableStatus })).toBeNull();
+  });
 
   it("round trips the projected table and discards private fields", () => {
     expect(parseHostToClientMessage(serializeP2pMessage(table))).toStrictEqual(table);
@@ -112,6 +135,16 @@ describe("host table state", () => {
 
   it.each([
     { key: "actionSeq", value: table.actionSeq, message: { ...table, actionSeq: undefined } },
+    {
+      key: "code",
+      value: "seat-left",
+      message: { ...table, tableStatus: { seatName: "Bob" } },
+    },
+    {
+      key: "seatName",
+      value: "Bob",
+      message: { ...table, tableStatus: { code: "seat-left" } },
+    },
     {
       key: "canFold",
       value: legalActions.canFold,
@@ -146,6 +179,29 @@ describe("host table state", () => {
 
     expect(result).toBeNull();
     expect(reads).toBe(0);
+  });
+
+  it("이전 형식의 JSON에서 상속된 tableStatus를 읽지 않고 null로 채운다", () => {
+    const raw = JSON.stringify(legacyTable);
+    let reads = 0;
+    expect(Object.hasOwn(Object.prototype, "tableStatus")).toBe(false);
+    Object.defineProperty(Object.prototype, "tableStatus", {
+      configurable: true,
+      get() {
+        reads++;
+        return { code: "seat-left", seatName: "Bob" };
+      },
+    });
+
+    let result: unknown;
+    try {
+      result = parseHostToClientMessage(raw);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "tableStatus");
+    }
+
+    expect(reads).toBe(0);
+    expect(result).toStrictEqual(table);
   });
 
   it("requires a nonnegative safe integer actionSeq", () => {

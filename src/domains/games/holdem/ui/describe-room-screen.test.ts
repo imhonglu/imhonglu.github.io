@@ -30,6 +30,7 @@ const host: HostSessionSnapshot = {
   view: null,
   legalActions: null,
   statusMessage: null,
+  tableStatus: null,
   error: null,
 };
 const guest: GuestSessionSnapshot = {
@@ -220,7 +221,24 @@ describe("describeRoomScreen", () => {
     ).toMatchObject({ kind: "live", bar: { notice: warning } });
   });
 
-  it("orders the turn rejection, warning and next hand notice and preserves the table status", () => {
+  it.each([
+    ["ko", "Bob님이 테이블을 떠났습니다."],
+    ["en", "Bob left the table."],
+  ])("prioritizes the localized seat departure in %s over the host message", (locale, message) => {
+    const screen = describeRoomScreen(
+      {
+        ...liveGuest,
+        tableStatus: { code: "seat-left", seatName: "Bob" },
+        statusMessage: "Bob wins",
+      },
+      getHoldemLabels(locale).p2p,
+      inviteUrl,
+    );
+
+    expect(screen).toMatchObject({ kind: "live", options: { statusMessage: message } });
+  });
+
+  it("orders live notices and falls back to the legacy host message", () => {
     expect(
       describeRoomScreen(
         {

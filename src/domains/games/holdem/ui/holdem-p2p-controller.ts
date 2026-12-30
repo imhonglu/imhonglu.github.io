@@ -238,10 +238,14 @@ export class HoldemP2pController {
     return this.#mode;
   }
 
-  /** 연결 시도와 현재 세션을 유지하면서 기본 닉네임과 초대 링크, 방 안내를 새 언어로 갱신합니다. */
-  setLocale(locale: string): void {
+  /**
+   * 연결 시도와 현재 세션을 유지하면서 기본 닉네임과 초대 링크, 방 안내를 새 언어로 갱신합니다.
+   *
+   * @returns 진행 중인 P2P 경기의 테이블 언어까지 갱신했으면 `true`를 반환합니다.
+   */
+  setLocale(locale: string): boolean {
     if (this.#isDisposed) {
-      return;
+      return false;
     }
 
     const labels = getHoldemLabels(locale);
@@ -250,10 +254,15 @@ export class HoldemP2pController {
 
     if (this.#activeRoom && this.#lastSnapshot) {
       this.#inviteCopy.updateUrl(this.#lastSnapshot.roomCode);
-      this.#render(this.#lastSnapshot, locale);
-    } else if (this.#mode === "p2p") {
+
+      return this.#render(this.#lastSnapshot, locale);
+    }
+
+    if (this.#mode === "p2p") {
       this.#showSetup(this.#lastSetupState);
     }
+
+    return false;
   }
 
   /** 현재 호스트가 제어하는 봇의 행동 속도를 변경하고 다음 방에서도 이 설정을 유지합니다. */
@@ -497,7 +506,7 @@ export class HoldemP2pController {
   }
 
   /** 화면 전환에 맞춰 효과음을 정리하고 언어만 바뀐 경기에서는 테이블 입력을 유지합니다. */
-  #render(snapshot: RoomSnapshot, locale?: string) {
+  #render(snapshot: RoomSnapshot, locale?: string): boolean {
     this.#lastSnapshot = snapshot;
     const screen = describeRoomScreen(snapshot, this.#labels, this.#room.getInviteUrl());
 
@@ -506,7 +515,7 @@ export class HoldemP2pController {
       this.#table.cancelPendingAudio();
       this.#room.showEnded("", screen.message, screen.reason);
 
-      return;
+      return false;
     }
 
     const isOverlayPreviouslyOpen = this.#room.isOverlayOpen();
@@ -518,20 +527,25 @@ export class HoldemP2pController {
 
       this.#room.showRoom(screen.lobby);
 
-      return;
+      return false;
     }
 
     this.#room.showLiveBar(screen.bar);
 
     if (locale !== undefined) {
-      this.#table.setLocale(locale, { waitingMessage: screen.options.waitingMessage });
+      this.#table.setLocale(locale, {
+        waitingMessage: screen.options.waitingMessage,
+        statusMessage: screen.options.statusMessage,
+      });
 
-      return;
+      return true;
     }
 
     this.#table.render(screen.view, screen.legalActions, {
       ...screen.options,
       isNewHandForced: isOverlayPreviouslyOpen,
     });
+
+    return false;
   }
 }

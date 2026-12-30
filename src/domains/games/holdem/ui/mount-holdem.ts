@@ -298,8 +298,7 @@ export function mountHoldem(container: HTMLElement, options: HoldemMountOptions 
     });
 
     unsubscribeLocale = options.subscribeLocale?.((nextLocale) => {
-      if (!isDisposed) {
-        p2p?.setLocale(nextLocale);
+      if (!isDisposed && p2p?.setLocale(nextLocale) !== true) {
         ui?.setLocale(nextLocale);
       }
     });

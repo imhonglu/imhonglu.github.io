@@ -40,6 +40,8 @@ export interface HoldemP2pLabels {
   readonly youBadge: string;
   readonly botBadge: string;
   readonly seatsHeading: string;
+  /** 퇴장한 참가자의 닉네임 뒤에 붙이는 안내 문구입니다. */
+  readonly seatLeftSuffix: string;
   readonly addBot: string;
   readonly removeBot: string;
   readonly startMatch: string;

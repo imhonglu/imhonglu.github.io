@@ -1,4 +1,5 @@
 import type { LegalActions, PlayerAction, SeatId, SeatKind, SeatTableView } from "./game.ts";
+import type { P2pTableStatus } from "./p2p-table-status.ts";
 
 /** 호스트가 피어에게 알림을 보낼 수 있는 사유를 나타냅니다. */
 export type P2pNoticeCode =
@@ -47,6 +48,7 @@ export type HostToClientMessage =
       readonly view: SeatTableView;
       readonly legalActions: LegalActions;
       readonly statusMessage: string | null;
+      readonly tableStatus?: P2pTableStatus | null;
     }
   | { readonly type: "notice"; readonly code: P2pNoticeCode; readonly message: string };
 

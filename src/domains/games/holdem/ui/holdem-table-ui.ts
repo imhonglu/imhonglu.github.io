@@ -363,13 +363,22 @@ export class HoldemTableUi {
   /**
    * 현재 핸드와 베팅 입력을 유지하면서 테이블과 열린 도움말의 언어를 바꿉니다.
    *
-   * @param overrides - 새 언어로 표시할 대기 안내를 지정합니다. 생략하면 기존 안내를 유지합니다.
+   * @param overrides - 대기 안내와 테이블 상태 문구를 지정합니다. 생략한 문구는 유지하고 `null`이면 기본 안내로 돌아갑니다.
    */
-  setLocale(locale: string, overrides?: Pick<HoldemTableRenderOptions, "waitingMessage">): void {
+  setLocale(
+    locale: string,
+    overrides: Pick<HoldemTableRenderOptions, "waitingMessage" | "statusMessage"> = {},
+  ): void {
     const nextLabels = getHoldemLabels(locale);
-    const hasNewMessage =
-      overrides !== undefined &&
-      overrides.waitingMessage !== this.#lastRender?.options.waitingMessage;
+    const resolvedOverrides: Partial<Record<keyof typeof overrides, string | null>> = {};
+    let hasNewMessage = false;
+    for (const key of ["waitingMessage", "statusMessage"] as const) {
+      if (Object.hasOwn(overrides, key)) {
+        resolvedOverrides[key] = overrides[key];
+        hasNewMessage ||= resolvedOverrides[key] !== this.#lastRender?.options[key];
+      }
+    }
+
     if (
       this.#lifetime.signal.aborted ||
       (nextLabels.locale === this.#labels.locale && !hasNewMessage)
@@ -385,7 +394,7 @@ export class HoldemTableUi {
     const controls = () => this.#controls.querySelectorAll<HTMLElement>("button, input");
     const focusIndex = Array.from(controls()).findIndex((node) => node === document.activeElement);
 
-    this.#renderSnapshot(overrides);
+    this.#renderSnapshot(resolvedOverrides);
 
     const slider = this.#controls.querySelector("input");
 
@@ -427,7 +436,7 @@ export class HoldemTableUi {
   }
 
   /** 표시 설정이 바뀌면 마지막 핸드를 연출 없이 다시 그립니다. */
-  #renderSnapshot(overrides?: Pick<HoldemTableRenderOptions, "waitingMessage">) {
+  #renderSnapshot(overrides?: Pick<HoldemTableRenderOptions, "waitingMessage" | "statusMessage">) {
     if (this.#lastRender) {
       const { view, legalActions, options } = this.#lastRender;
       this.render(view, legalActions, {

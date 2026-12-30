@@ -6,6 +6,7 @@ import { HOLDEM_STORAGE_KEYS } from "../constants/pacing.ts";
 import { HoldemDiagnostics } from "../engine/holdem-diagnostics.ts";
 import { SoloMatchSession } from "../engine/solo-match-session.ts";
 import { generateNickname } from "../net/generate-nickname.ts";
+import { HostMatchSession } from "../net/host-match-session.ts";
 import { createSoundPlayer } from "../testing/create-sound-player.ts";
 import { MockP2pHub } from "../testing/mock-p2p-hub.ts";
 import type { HoldemEvent } from "../types/observability.ts";
@@ -308,6 +309,70 @@ describe("mountHoldem", () => {
     expect(events.at(-1)?.type).toBe("bot-acted");
   });
 
+  it.each([
+    {
+      screen: "설정",
+      setup() {
+        const table = mountLocalizedTable();
+        table.click(".holdem-mode-p2p");
+        expect(table.container.querySelector(".holdem-create-room")).not.toBeNull();
+        return table;
+      },
+    },
+    {
+      screen: "로비",
+      async setup() {
+        const hub = new MockP2pHub();
+        const table = mountLocalizedTable({
+          generateCode: () => hub.roomCode,
+          connectTransport: () => Promise.resolve(hub.connect("host")),
+        });
+        table.click(".holdem-mode-p2p");
+        table.click(".holdem-create-room");
+        await vi.waitUntil(() => table.container.querySelector(".holdem-add-bot"));
+        return table;
+      },
+    },
+    {
+      screen: "종료",
+      async setup() {
+        const hub = new MockP2pHub();
+        const host = new HostMatchSession({
+          transport: hub.connect("host"),
+          hostName: "Host",
+          onUpdate: () => {},
+        });
+        onTestFinished(() => host.close());
+        const table = mountLocalizedTable({
+          locationSearch: `?room=${hub.roomCode}`,
+          connectTransport: () => Promise.resolve(hub.connect("guest")),
+        });
+        table.click('[data-testid="holdem-join-room"]');
+        await vi.waitUntil(
+          () =>
+            table.container.querySelector('[data-testid="holdem-lobby-seats"]')?.children.length ===
+            2,
+        );
+        hub.disconnect("host");
+        expect(table.container.querySelector('[data-testid="holdem-p2p-ended"]')).not.toBeNull();
+        return table;
+      },
+    },
+  ])("P2P $screen 화면에서 테이블 언어를 한 번만 바꾼다", async (caseRow) => {
+    const { container, changeLocale } = await caseRow.setup();
+    const setP2pLocale = vi.spyOn(HoldemP2pController.prototype, "setLocale");
+    onTestFinished(() => setP2pLocale.mockRestore());
+    const setTableLocale = vi.spyOn(HoldemTableUi.prototype, "setLocale");
+    onTestFinished(() => setTableLocale.mockRestore());
+
+    changeLocale("ko");
+
+    expect(setP2pLocale).toHaveBeenCalledExactlyOnceWith("ko");
+    expect(setP2pLocale).toHaveReturnedWith(false);
+    expect(setTableLocale).toHaveBeenCalledExactlyOnceWith("ko");
+    expect(container.querySelector(".holdem-log-title")?.textContent).toBe("진행 기록");
+  });
+
   it("P2P 경기 중 언어를 바꿔도 고정한 용어 설명과 포커스, 베팅 금액을 유지한다", async () => {
     const hub = new MockP2pHub();
     const { container, click, startHostMatch, changeLocale } = mountLocalizedTable({
@@ -339,6 +404,39 @@ describe("mountHoldem", () => {
     expect(document.activeElement).toBe(term());
     expect(container.querySelector<HTMLInputElement>(".holdem-slider")?.value).toBe("1000");
     expect(render).toHaveBeenCalledOnce();
+  });
+
+  it("P2P 퇴장 문구를 번역할 때 테이블 언어를 한 번만 바꾸고 슬라이더 입력을 유지한다", async () => {
+    const hub = new MockP2pHub();
+    const guest = hub.connect("guest");
+    onTestFinished(() => guest.leave());
+    const { container, click, startHostMatch, changeLocale } = mountLocalizedTable({
+      generateCode: () => hub.roomCode,
+      connectTransport: () => Promise.resolve(hub.connect("host")),
+    });
+    document.body.append(container);
+    onTestFinished(() => container.remove());
+    click(".holdem-mode-p2p");
+    await startHostMatch();
+    await guest.leave();
+
+    const status = () => container.querySelector(".holdem-status")?.textContent;
+    const slider = () => container.querySelector<HTMLInputElement>(".holdem-slider");
+    expect(status()).toBe("Guest left the table.");
+    click(".holdem-quick-max");
+    slider()?.focus();
+    const setTableLocale = vi.spyOn(HoldemTableUi.prototype, "setLocale");
+    onTestFinished(() => setTableLocale.mockRestore());
+
+    changeLocale("ko");
+
+    expect(setTableLocale).toHaveBeenCalledExactlyOnceWith("ko", {
+      waitingMessage: null,
+      statusMessage: "Guest님이 테이블을 떠났습니다.",
+    });
+    expect(status()).toBe("Guest님이 테이블을 떠났습니다.");
+    expect(slider()?.value).toBe("1000");
+    expect(document.activeElement).toBe(slider());
   });
 
   it("방을 유지하며 변경된 주소로 초대 링크를 갱신한다", async () => {

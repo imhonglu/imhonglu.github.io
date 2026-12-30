@@ -233,12 +233,15 @@ describe("HoldemP2pController", () => {
     );
     expect(overlay.childElementCount).toBe(0);
 
-    controller.setLocale("ko");
-
-    expect(ui.setLocale).toHaveBeenCalledWith("ko", { waitingMessage: null });
+    expect(controller.setLocale("ko")).toBe(true);
+    expect(ui.setLocale).toHaveBeenCalledWith("ko", { waitingMessage: null, statusMessage: null });
     expect(toolbar.querySelector('[data-testid="holdem-room-badge"]')?.textContent).toBe(
       "호스트 / PLAY23",
     );
+
+    controller.dispose();
+    expect(controller.setLocale("en")).toBe(false);
+    expect(ui.setLocale).toHaveBeenCalledOnce();
   });
 
   it("초대 모드 전환에 실패하면 공유 테이블을 남기고 방의 두 슬롯과 리스너를 정리한다", () => {
@@ -302,6 +305,64 @@ describe("HoldemP2pController", () => {
     host.click("action-call");
     expect(host.container.querySelector(turn)).toBeNull();
     expect(guest.container.querySelector(turn)?.textContent).toBe(labels.yourTurn);
+  });
+
+  it("한국어 경기에서 게스트가 나가면 퇴장 문구를 표시하고 영어로 전환하면 즉시 번역한다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    guest.editNickname("Bob");
+    await host.enter();
+    await guest.enter();
+    host.click("add-bot");
+    host.click("start-match");
+    expect(host.controller.setLocale("ko")).toBe(true);
+
+    hub.disconnect("guest");
+
+    const status = () => host.container.querySelector(".holdem-status")?.textContent;
+    expect(status()).toBe("Bob님이 테이블을 떠났습니다.");
+    expect(host.controller.setLocale("en")).toBe(true);
+    expect(status()).toBe("Bob left the table.");
+  });
+
+  it("남은 게스트의 퇴장 안내를 매번 번역하고 레이즈 입력과 포커스를 유지한다", async () => {
+    const hub = new MockP2pHub();
+    const host = mountPeer(hub, "host");
+    const bob = mountPeer(hub, "bob", "?room=PLAY23");
+    const guest = mountPeer(hub, "guest", "?room=PLAY23");
+    host.click("mode-p2p");
+    host.editNickname("Host");
+    bob.editNickname("Bob");
+    await host.enter();
+    await bob.enter();
+    await guest.enter();
+    host.click("start-match");
+    host.click("action-call");
+    hub.disconnect("bob");
+    await Promise.resolve();
+
+    const status = () => guest.container.querySelector(".holdem-status")?.textContent;
+    const messages = { ko: "Bob님이 테이블을 떠났습니다.", en: "Bob left the table." };
+    expect(status()).toBe(messages.en);
+    const slider = guest.container.querySelector<HTMLInputElement>(".holdem-slider");
+    expect.assert(slider);
+    slider.value = "240";
+    slider.dispatchEvent(new Event("input"));
+    slider.focus();
+    expect(document.activeElement).toBe(slider);
+
+    for (const locale of ["ko", "en", "ko", "en"] as const) {
+      expect(guest.controller.setLocale(locale)).toBe(true);
+      expect(status()).toBe(messages[locale]);
+      const current = guest.container.querySelector<HTMLInputElement>(".holdem-slider");
+      expect(current?.value).toBe("240");
+      expect(document.activeElement).toBe(current);
+    }
+
+    guest.click("action-bet");
+    expect(host.find("pot")?.textContent).toBe("Pot 270");
+    expect(status()).toBe("To act - Host");
   });
 
   it("정산 후 게스트가 나가면 승리 연출을 유지하며 좌석에 퇴장을 바로 표시한다", async () => {
@@ -382,7 +443,7 @@ describe("HoldemP2pController", () => {
     const host = mountPeer(hub, "host");
     const close = vi.spyOn(HostMatchSession.prototype, "close");
     onTestFinished(() => close.mockRestore());
-    host.controller.setLocale("ko");
+    expect(host.controller.setLocale("ko")).toBe(false);
     host.getLocationUrl.mockReturnValue("https://example.com/ko/holdem");
     await host.enter();
     const status = host.find("p2p-room")?.querySelector('[role="status"]');
@@ -390,7 +451,7 @@ describe("HoldemP2pController", () => {
     expect(host.input("invite-url").value).toBe("https://example.com/ko/holdem?room=PLAY23");
 
     host.getLocationUrl.mockReturnValue("https://example.com/holdem?lang=en#local");
-    host.controller.setLocale("en");
+    expect(host.controller.setLocale("en")).toBe(false);
     expect(host.input("invite-url").value).toBe(invitation);
     expect(host.find("room-badge")?.textContent).toBe("Host / PLAY23");
     expect(status?.textContent).toBe(labels.p2p.needMorePlayers);
@@ -433,7 +494,7 @@ describe("HoldemP2pController", () => {
     expect(host.find("action-call")).not.toBeNull();
 
     hub.disconnect("host");
-    guest.controller.setLocale("ko");
+    expect(guest.controller.setLocale("ko")).toBe(false);
     expect(guest.find("p2p-ended")?.textContent).toContain(ko.hostDisconnected);
   });
 
@@ -443,7 +504,7 @@ describe("HoldemP2pController", () => {
     const code = peer.input("room-code-input");
     code.value = "12";
     peer.click("join-room");
-    peer.controller.setLocale("ko");
+    expect(peer.controller.setLocale("ko")).toBe(false);
     expect(setup?.querySelector('[role="alert"]')?.textContent).toBe(ko.invalidRoomCode);
     expect(code.value).toBe("12");
 

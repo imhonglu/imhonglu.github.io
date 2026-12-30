@@ -130,6 +130,7 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
     youBadge: "나",
     botBadge: "봇",
     seatsHeading: "참가자",
+    seatLeftSuffix: "님이 테이블을 떠났습니다.",
     addBot: "+ 봇 추가",
     removeBot: "- 봇 제거",
     startMatch: "매치 시작",

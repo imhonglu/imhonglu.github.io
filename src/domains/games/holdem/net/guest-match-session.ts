@@ -1,6 +1,7 @@
 import type { LegalActions, PlayerAction, SeatTableView } from "../types/game.ts";
 import type { HoldemEvent, HoldemObserver } from "../types/observability.ts";
 import type { ClientToHostMessage, LobbySnapshot, P2pNoticeCode } from "../types/p2p-protocol.ts";
+import type { P2pTableStatus } from "../types/p2p-table-status.ts";
 import type { P2pTransport, P2pTransportError } from "../types/p2p-transport.ts";
 import { disposeAll } from "./dispose-all.ts";
 import { parseClientToHostMessage } from "./parse-client-to-host-message.ts";
@@ -39,6 +40,8 @@ export interface GuestSessionSnapshot {
   readonly legalActions: LegalActions | null;
   /** 호스트가 테이블 정보와 함께 보낸 상태 메시지입니다. */
   readonly statusMessage: string | null;
+  /** 호스트가 보낸 구조화된 테이블 상태입니다. 구버전 호스트에서는 `null`입니다. */
+  readonly tableStatus: P2pTableStatus | null;
   /** 가장 최근에 받은 알림으로, 다음에 테이블을 갱신할 때 지웁니다. */
   readonly notice: P2pNotice | null;
   /** 로컬 오류의 상세 정보로, 원인을 알 수 있으면 원래 오류도 포함합니다. */
@@ -111,6 +114,7 @@ export class GuestMatchSession {
       view: null,
       legalActions: null,
       statusMessage: null,
+      tableStatus: null,
       notice: null,
       error: null,
     };
@@ -341,7 +345,13 @@ export class GuestMatchSession {
           this.#currentActionSeq = actionSeq;
           this.#pendingActionSeq = null;
         }
-        this.#update({ view, legalActions, statusMessage, notice: null });
+        this.#update({
+          view,
+          legalActions,
+          statusMessage,
+          tableStatus: message.tableStatus ?? null,
+          notice: null,
+        });
         return;
       }
       case "notice":
@@ -365,7 +375,7 @@ export class GuestMatchSession {
       hostPeerId: lobby.hostPeerId,
       connectionState: "connected",
       ...(lobby.status === "waiting"
-        ? { view: null, legalActions: null, statusMessage: null }
+        ? { view: null, legalActions: null, statusMessage: null, tableStatus: null }
         : {}),
     });
     if (hostPeerId === null) {
