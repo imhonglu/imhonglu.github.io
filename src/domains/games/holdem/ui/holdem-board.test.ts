@@ -42,6 +42,121 @@ describe("HoldemBoard", () => {
     expect(opponents?.classList).toContain("max-sm:gap-2");
   });
 
+  it("인원, 핸드 번호, 블라인드를 순서대로 표시하고 인원과 언어가 바뀌어도 노드를 유지한다", () => {
+    const board = new HoldemBoard();
+    board.setLocale(labels);
+    board.render(opening, null, transition(null, opening), labels);
+    expect(board.element.classList).toContain("grid-rows-[auto_auto_1fr_auto]");
+    expect(board.element.childElementCount).toBe(4);
+    const meta = board.element.firstElementChild;
+    expect.assert(meta);
+    expect(meta.classList).toContain("holdem-table-meta");
+    expect(meta.nextElementSibling?.classList).toContain("holdem-opponents");
+    const seats = meta.querySelector("span.holdem-table-seats");
+    const separators = meta.querySelectorAll('span[aria-hidden="true"]');
+    const hand = meta.querySelector("span.holdem-hand");
+    const blinds = meta.querySelector<HTMLButtonElement>("button.holdem-blinds");
+    expect.assert(seats);
+    expect.assert(hand);
+    expect.assert(blinds);
+    expect(Array.from(meta.children)).toEqual([seats, separators[0], hand, separators[1], blinds]);
+    expect(Array.from(separators, (separator) => separator.textContent)).toEqual(["·", "·"]);
+    expect(seats.textContent).toBe("2P");
+    expect(hand.textContent).toBe("Hand #1");
+    expect(blinds.textContent).toBe("Blinds 10/20");
+    expect(blinds.dataset.term).toBe("table:blinds");
+    expect(blinds.dataset.focusKey).toBe("table:blinds");
+
+    const sixPlayerMatch = createMatch(
+      ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, name: id, kind: "human" })),
+      undefined,
+      () => 0.5,
+    );
+    const next = {
+      ...projectTableView(sixPlayerMatch, "a"),
+      handNumber: 2,
+      config: { ...opening.config, smallBlind: 25, bigBlind: 50 },
+    };
+    const ko = getHoldemLabels("ko");
+    board.setLocale(ko);
+    board.render(next, opening, null, ko);
+    expect(board.element.firstElementChild).toBe(meta);
+    expect(meta.firstElementChild).toBe(seats);
+    expect(seats.textContent).toBe("6P");
+    expect(meta.querySelector(".holdem-hand")).toBe(hand);
+    expect(meta.querySelector(".holdem-blinds")).toBe(blinds);
+    expect(hand.textContent).toBe("핸드 #2");
+    expect(blinds.textContent).toBe("블라인드 25/50");
+  });
+
+  it("모바일에서 비활성 단계만 도트로 줄여 현재 단계와 팟을 한 줄에 놓는다", () => {
+    const board = new HoldemBoard();
+    board.setLocale(labels);
+    board.render(flop, null, null, labels);
+    const summary = board.element.querySelector(".holdem-streets + .holdem-pot")?.parentElement;
+
+    for (const name of ["flex", "flex-wrap", "justify-center", "max-sm:gap-2"]) {
+      expect(summary?.classList).toContain(name);
+    }
+
+    expect(summary?.classList).not.toContain("max-lg:contents");
+    const steps = Array.from(board.element.querySelectorAll(".holdem-streets > button"));
+    const { preflop, turn, river, showdown } = labels.streets;
+    const labelsWith = (name: string) =>
+      steps
+        .filter(({ classList }) => classList.contains(name))
+        .map((step) => step.getAttribute("aria-label"));
+    expect(steps).toHaveLength(5);
+    expect(labelsWith("max-sm:size-2")).toEqual([preflop, turn, river, showdown]);
+    expect(labelsWith("max-sm:text-[0px]")).toEqual([preflop, turn, river, showdown]);
+    expect(labelsWith("max-sm:bg-ink")).toEqual([preflop]);
+    expect(labelsWith("max-sm:bg-line-strong")).toEqual([turn, river, showdown]);
+
+    expect(labelsWith("max-sm:pointer-events-none")).toEqual([preflop, turn, river, showdown]);
+    expect(labelsWith("max-sm:after:-inset-y-2.5")).toEqual([labels.streets.flop]);
+    expect(labelsWith("max-sm:after:-inset-x-1")).toEqual([labels.streets.flop]);
+    expect(
+      steps
+        .filter((step) => step.className.includes("max-sm:after:"))
+        .map((step) => step.textContent),
+    ).toEqual([labels.streets.flop]);
+
+    // 용어 버튼의 최소 크기가 남으면 도트가 다시 늘어나므로 현재 단계에만 적용합니다.
+    expect(labelsWith("max-sm:min-h-6")).toEqual([labels.streets.flop]);
+    expect(labelsWith("max-sm:min-w-9")).toEqual([labels.streets.flop]);
+    expect(labelsWith("max-sm:px-2")).toEqual([labels.streets.flop]);
+    expect(board.element.querySelector('[aria-current="step"]')?.textContent).toBe(
+      labels.streets.flop,
+    );
+  });
+
+  it("모바일에서 일반 차례 안내는 스크린 리더에만 제공하고 경고와 정산 결과는 표시한다", () => {
+    const board = new HoldemBoard();
+    board.setLocale(labels);
+    board.render(opening, null, null, labels);
+    const status = board.element.querySelector('[role="status"]');
+    expect.assert(status);
+    expect(status.classList).toContain("max-sm:[&.holdem-status--routine]:sr-only");
+    expect(status.classList).not.toContain("max-sm:[&.holdem-status--routine]:hidden");
+    expect(status.textContent).toBe(labels.yourTurn);
+    expect(status.classList).toContain("holdem-status--routine");
+
+    board.render(opening, opening, null, labels, { statusMessage: "Reconnecting" });
+    expect(status.textContent).toBe("Reconnecting");
+    expect(status.classList).not.toContain("holdem-status--routine");
+
+    const opponentTurn = projectTableView(applyAction(match, { type: "call" }), "a");
+    board.render(opponentTurn, opening, null, labels);
+    expect(status.textContent).toBe("To act - Bob");
+    expect(status.classList).toContain("holdem-status--routine");
+    expect(status.classList).not.toContain("holdem-status--your-turn");
+
+    const settled = projectTableView(applyAction(match, { type: "fold" }), "a");
+    board.render(settled, opening, null, labels);
+    expect(status.classList).toContain("holdem-status--settled");
+    expect(status.classList).not.toContain("holdem-status--routine");
+  });
+
   it("스트리트가 바뀔 때만 현재 단계에 펄스를 적용하고 번역해도 같은 버튼을 유지한다", () => {
     const board = new HoldemBoard();
     board.setLocale(labels);
@@ -149,8 +264,8 @@ describe("HoldemBoard", () => {
     expect(pot?.getAttribute("data-term")).toBe("table:pot");
     expect(pot?.classList).toContain("holdem-pot--pulse");
     expect(pot?.classList).toContain("text-2xl/tight");
-    expect(pot?.classList).toContain("max-sm:text-xl/tight");
-    expect(pot?.classList).toContain("max-sm:mt-4");
+    expect(pot?.classList).toContain("max-sm:text-lg/tight");
+    expect(pot?.classList).not.toContain("max-sm:mt-4");
     expect(pot?.textContent).toBe("Pot 240");
     const shares = board.element.querySelectorAll<HTMLButtonElement>(".holdem-pot-share");
     expect(
@@ -176,6 +291,11 @@ describe("HoldemBoard", () => {
     const single = { ...view, sidePots: [] };
     board.render(single, view, transition(view, single), labels);
     expect(board.element.querySelector(".holdem-pot-share, .holdem-pot--pulse")).toBeNull();
+    const pots = board.element.querySelector(".holdem-pots");
+    expect(pots?.childNodes).toHaveLength(0);
+    expect(pots?.classList).toContain("h-6");
+    expect(pots?.classList).toContain("max-sm:h-auto");
+    expect(pots?.classList).toContain("max-sm:empty:hidden");
     expect(status?.textContent).toBe(labels.yourTurn);
     expect(status?.classList).toContain("holdem-status--your-turn");
   });

@@ -1,3 +1,4 @@
+// cspell:words preflop
 import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound-engine.ts";
 import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
 import { HOLDEM_PACING_PROFILES, type HoldemSpeed } from "../constants/pacing.ts";
@@ -8,6 +9,7 @@ import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
 import { describeTableTransition } from "./describe-table-transition.ts";
+import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemBoard } from "./holdem-board.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
@@ -72,6 +74,27 @@ const primary = `${holdemButtons.primary} flex-1`;
 const secondary = `${holdemButtons.secondary} flex-1`;
 const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
 
+/** 모바일 화면에서 한 번에 하나만 펼칠 수 있는 보조 패널입니다. */
+type MobilePanel = "tracker" | "log";
+
+let nextMobileRailId = 0;
+
+/** 접힌 트래커에 아웃 수와 확률을 요약하고, 아웃이 없으면 현재 패를 표시합니다. */
+function describeTrackerSummary(hint: HandHint, labels: HoldemLabels) {
+  const draw = hint.draws[0];
+
+  if (!draw) {
+    return formatHandSummary(hint, labels);
+  }
+
+  // 프리플롭 힌트는 전체 아웃을 집계하지 않으므로 첫 드로우의 값을 씁니다.
+  const isPreflop = hint.street === "preflop";
+  const count = isPreflop ? draw.outs.length : hint.totalUniqueOuts;
+  const probability = isPreflop ? draw.probability : hint.totalImproveProbability;
+
+  return `${count} ${labels.hint.outsLabel} ${(probability * 100).toFixed(0)}%`;
+}
+
 function waitingStatus(message: string) {
   return createElement("p", dockStatus, message, "dock-status");
 }
@@ -130,7 +153,25 @@ export class HoldemTableUi {
     "div",
     "holdem-controls grid min-h-[104px] grid-cols-1 content-center max-sm:min-h-[100px]",
   );
-  readonly #tracker = createElement("div", "holdem-tracker-slot empty:hidden", "", "tracker-slot");
+  #mobileActivePanel: MobilePanel | null = null;
+  readonly #mobileRailBar = createElement(
+    "div",
+    "holdem-mobile-rail-bar hidden max-lg:grid max-lg:grid-cols-2 max-lg:gap-2 has-[button[hidden]]:max-lg:grid-cols-1",
+    "",
+    "mobile-rail-bar",
+  );
+  readonly #mobileTrackerToggle: HTMLButtonElement;
+  readonly #mobileLogToggle: HTMLButtonElement;
+  readonly #tracker = createElement(
+    "div",
+    "holdem-tracker-slot empty:hidden max-lg:data-[mobile-open=false]:hidden",
+    "",
+    "tracker-slot",
+  );
+  readonly #log = createElement(
+    "div",
+    `holdem-log ${holdemSurfaces.railPanel} max-lg:data-[mobile-open=false]:hidden`,
+  );
   readonly #logTitle = createElement(
     "strong",
     `holdem-log-title block ${holdemTypography.panelTitle}`,
@@ -168,7 +209,10 @@ export class HoldemTableUi {
       this.#root.addEventListener("keydown", unlock, { signal, passive: true });
       this.#rules = new HoldemRulesDialog({
         labels: this.#labels,
-        onOpen: () => this.#termTooltip.hide(),
+        onOpen: () => {
+          this.#toolbar.closeSettings();
+          this.#termTooltip.hide();
+        },
       });
       this.#toolbar = new HoldemToolbar({
         labels: this.#labels,
@@ -200,7 +244,7 @@ export class HoldemTableUi {
       this.#main = createElement("div", "holdem-main flex min-w-0 flex-col gap-2.5 max-sm:gap-2");
       const dock = createElement(
         "div",
-        `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 px-4 py-2 max-sm:p-2.5 group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
+        `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 px-4 py-2 max-sm:sticky max-sm:bottom-0 max-sm:z-[5] max-sm:p-2.5 max-sm:shadow-modal group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden`,
       );
       dock.append(this.#controls);
       this.#main.append(this.#board.element, dock);
@@ -209,9 +253,19 @@ export class HoldemTableUi {
         "aside",
         `holdem-rail ${holdemSurfaces.hideInLobby} flex min-h-0 flex-col gap-2.5 max-sm:gap-2`,
       );
-      const log = createElement("div", `holdem-log ${holdemSurfaces.railPanel}`);
-      log.append(this.#logTitle, this.#history);
-      this.#rail.append(this.#tracker, log);
+      const mobileRailId = ++nextMobileRailId;
+      this.#tracker.id = `holdem-mobile-tracker-panel-${mobileRailId}`;
+      this.#log.id = `holdem-mobile-log-panel-${mobileRailId}`;
+      this.#mobileTrackerToggle = this.#createMobileToggle("tracker");
+      this.#mobileLogToggle = this.#createMobileToggle("log");
+      this.#mobileRailBar.setAttribute("role", "region");
+      this.#mobileRailBar.append(this.#mobileTrackerToggle, this.#mobileLogToggle);
+      this.#log.append(this.#logTitle, this.#history);
+      this.#setMobilePanel(null);
+      this.#rail.append(this.#mobileRailBar, this.#tracker, this.#log);
+      this.#rail.addEventListener("keydown", (event) => this.#dismissMobilePanel(event), {
+        signal,
+      });
       stage.append(this.#main, this.#rail, this.#overlay);
       const { element, shortcutHelp } = this.#toolbar;
       this.#root.append(element, stage, shortcutHelp, this.#rules.backdrop);
@@ -282,6 +336,8 @@ export class HoldemTableUi {
     this.#root.lang = labels.locale;
     this.#board.setLocale(labels);
     this.#logTitle.textContent = labels.log;
+    this.#mobileRailBar.setAttribute("aria-label", labels.mobileRailLabel);
+    this.#syncMobileRail();
   }
 
   /** 컨트롤러에 변경을 알리지 않고 다음 전환부터 적용할 속도를 설정합니다. */
@@ -523,6 +579,7 @@ export class HoldemTableUi {
     this.#rail.inert = hasOverlay;
 
     if (hasOverlay) {
+      this.#toolbar.closeSettings();
       this.#termTooltip.hide();
     }
   }
@@ -738,5 +795,65 @@ export class HoldemTableUi {
     } else {
       this.#tracker.replaceChildren();
     }
+
+    this.#syncMobileRail();
+  }
+
+  /** 같은 버튼을 다시 누르면 패널을 접고, 다른 버튼을 누르면 그 패널만 펼칩니다. */
+  #createMobileToggle(panel: MobilePanel) {
+    const toggle = createHoldemButton({
+      testId: `mobile-${panel}-toggle`,
+      className: `holdem-mobile-rail-toggle ${holdemButtons.secondary} justify-between px-3 text-xs`,
+      label: "",
+      signal: this.#lifetime.signal,
+      onClick: () => this.#setMobilePanel(this.#mobileActivePanel === panel ? null : panel),
+    });
+    const { id } = panel === "tracker" ? this.#tracker : this.#log;
+    toggle.setAttribute("aria-controls", id);
+
+    return toggle;
+  }
+
+  /** 펼침 상태는 모바일 배치에만 반영하고 트래커 표시 설정은 바꾸지 않습니다. */
+  #setMobilePanel(panel: MobilePanel | null) {
+    const isTrackerOpen = String(panel === "tracker");
+    const isLogOpen = String(panel === "log");
+    this.#mobileActivePanel = panel;
+    this.#tracker.dataset.mobileOpen = isTrackerOpen;
+    this.#mobileTrackerToggle.setAttribute("aria-expanded", isTrackerOpen);
+    this.#log.dataset.mobileOpen = isLogOpen;
+    this.#mobileLogToggle.setAttribute("aria-expanded", isLogOpen);
+  }
+
+  /** 최신 패와 기록 수를 모바일 버튼에 요약하고, 트래커를 끄면 펼친 트래커도 접습니다. */
+  #syncMobileRail() {
+    const labels = this.#labels;
+    const { trackerToggle } = labels.hint;
+    const { isTrackerVisible } = this.#toolbar;
+    const hint = isTrackerVisible ? this.#lastHint : null;
+    const logCount = this.#lastRender?.view.log.length ?? 0;
+    this.#mobileTrackerToggle.hidden = !isTrackerVisible;
+    this.#mobileTrackerToggle.textContent = hint
+      ? `${trackerToggle} · ${describeTrackerSummary(hint, labels)}`
+      : trackerToggle;
+    this.#mobileLogToggle.textContent = `${labels.logShort} (${logCount})`;
+
+    if (!isTrackerVisible && this.#mobileActivePanel === "tracker") {
+      this.#setMobilePanel(null);
+    }
+  }
+
+  /** 레일 안에서 Escape를 누르면 패널을 접고 포커스를 해당 버튼으로 되돌립니다. */
+  #dismissMobilePanel(event: KeyboardEvent) {
+    const panel = this.#mobileActivePanel;
+
+    if (event.key !== "Escape" || event.defaultPrevented || event.repeat || panel === null) {
+      return;
+    }
+
+    event.preventDefault();
+    this.#setMobilePanel(null);
+    const toggle = panel === "tracker" ? this.#mobileTrackerToggle : this.#mobileLogToggle;
+    toggle.focus();
   }
 }

@@ -89,9 +89,8 @@ export class HoldemRoomUi {
   readonly #bar = createElement(
     "div",
     [
-      "holdem-p2p-bar flex flex-auto flex-wrap items-center justify-end gap-2",
-      "max-sm:w-full max-sm:justify-start",
-      "max-sm:gap-1.5 max-sm:[&>button]:flex-auto",
+      "holdem-p2p-bar flex flex-auto flex-wrap items-center gap-2",
+      "max-sm:w-full max-sm:gap-1.5 max-sm:[&>button]:flex-auto",
     ].join(" "),
   );
   readonly #badge = createElement(
@@ -178,7 +177,6 @@ export class HoldemRoomUi {
         callbacks.onSwitchMode(value);
       },
     });
-    this.#modes.element.classList.add("max-sm:w-full");
     this.#banner.setAttribute("role", "status");
     this.#alert.setAttribute("role", "alert");
     this.#status.setAttribute("role", "status");
@@ -539,6 +537,7 @@ export class HoldemRoomUi {
   /** 방 카드를 닫을 때 이 테이블의 해산 확인 상태와 Escape 처리 권한을 해제합니다. */
   #resetOverlay() {
     this.#activeCard = null;
+    this.#bar.removeAttribute("data-lobby-hidden");
     this.#lobby.resetDisbandConfirm();
     deactivateOverlay(this.#slots.stageOverlay);
   }
@@ -626,6 +625,7 @@ export class HoldemRoomUi {
     }
     this.#activeCard = kind;
     this.#bar.classList.toggle(holdemSurfaces.hideInLobby, kind === "room");
+    this.#bar.toggleAttribute("data-lobby-hidden", kind === "room");
     this.#status.textContent = status;
     this.#alert.textContent = alert;
 

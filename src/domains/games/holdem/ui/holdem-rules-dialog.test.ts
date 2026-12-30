@@ -2,6 +2,7 @@
 // cspell:words haspopup labelledby
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { APP_ICON_PATHS } from "../../../../catalog/app-icon-paths.ts";
 import { getHoldemLabels } from "./get-holdem-labels.ts";
 import { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 
@@ -44,8 +45,25 @@ describe("HoldemRulesDialog", () => {
     ).toBe(true);
     expect(toggleButton.type).toBe("button");
     expect(toggleButton.classList).toContain("min-h-[44px]");
-    expect(toggleButton.classList).toContain("aria-pressed:bg-ink");
-    expect(toggleButton.classList).toContain("aria-pressed:text-canvas");
+    expect(toggleButton.classList).toContain("aria-expanded:border-ink");
+    expect(toggleButton.classList).toContain("size-11");
+    expect(toggleButton.classList).toContain("p-0");
+    const svg = toggleButton.querySelector(".holdem-rules-icon svg");
+    expect.assert(svg);
+    expect(svg.parentElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
+    expect(svg.getAttribute("width")).toBe("16");
+    expect(svg.getAttribute("height")).toBe("16");
+    expect(svg.getAttribute("fill")).toBe("currentColor");
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+    expect(svg.getAttribute("focusable")).toBe("false");
+    const path = svg.querySelector("path");
+    expect.assert(path);
+    expect(path.getAttribute("d")).toBe(APP_ICON_PATHS["question-circle"]);
+    expect(toggleButton.querySelector(".holdem-rules-label")?.classList).toContain("sr-only");
+    expect(toggleButton.textContent).toBe(en.rules.toggle);
+    expect(toggleButton.title).toBe(en.rules.toggle);
+    expect(toggleButton.getAttribute("aria-label")).toBe(en.rules.toggle);
     expect(toggleButton.getAttribute("aria-haspopup")).toBe("dialog");
     expect(toggleButton.getAttribute("aria-expanded")).toBe("false");
     expect(backdrop.matches('.holdem-dialog-backdrop[data-testid="holdem-dialog-backdrop"]')).toBe(
@@ -83,7 +101,10 @@ describe("HoldemRulesDialog", () => {
     const { dialog, toggleButton, element } = mountDialog();
     dialog.setLocale(ko);
     expect(dialog.isOpen()).toBe(false);
-    expect(toggleButton.textContent).toBe(`? ${ko.rules.toggle}`);
+    expect(toggleButton.textContent).toBe(ko.rules.toggle);
+    expect(toggleButton.querySelector(".holdem-rules-label")?.textContent).toBe(ko.rules.toggle);
+    expect(toggleButton.getAttribute("aria-label")).toBe(ko.rules.toggle);
+    expect(toggleButton.title).toBe(ko.rules.toggle);
     dialog.toggle(true);
     expect(element("h2").textContent).toBe(ko.rules.title);
     const hands = '[data-testid="holdem-rules-tab-hands"]';

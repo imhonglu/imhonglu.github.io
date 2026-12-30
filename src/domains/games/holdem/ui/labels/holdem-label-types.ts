@@ -177,6 +177,18 @@ export interface HoldemLabels {
   /** 플레이어가 다음 행동을 고민하는 동안 표시하는 문구입니다. */
   readonly thinking: string;
   readonly log: string;
+  /** 모바일 접이식 액션 기록 탭에 표시하는 짧은 제목입니다. */
+  readonly logShort: string;
   readonly emptyLog: string;
+  /** 상단 툴바에서 설정 팝오버를 여닫는 버튼의 문구입니다. */
+  readonly settings: string;
+  /** 설정 팝오버 영역의 접근성 이름입니다. */
+  readonly settingsMenu: string;
+  /** 설정에서 힌트와 트래커를 묶는 제목입니다. */
+  readonly displaySettings: string;
+  /** 모바일 설정 팝오버에서 인원 선택과 새 매치를 묶는 제목입니다. */
+  readonly matchSettings: string;
+  /** 모바일 접이식 트래커·기록 바의 접근성 이름입니다. */
+  readonly mobileRailLabel: string;
   readonly shortcuts: string;
 }

@@ -1,5 +1,6 @@
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
+import { createHoldemIcon } from "./create-holdem-icon.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 
@@ -23,29 +24,6 @@ export interface DialogHeader {
   readonly closeButton: HTMLButtonElement;
   /** 아이콘을 유지하면서 닫기 버튼의 접근 가능한 이름과 툴팁을 바꿉니다. */
   readonly setCloseLabel: (label: string) => void;
-}
-
-/** 닫기 버튼의 이름은 버튼 자체에 지정하고 아이콘은 보조 기술에서 숨깁니다. */
-function createCloseIcon() {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("width", "20");
-  svg.setAttribute("height", "20");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-
-  for (const diagonal of ["M18 6 6 18", "M6 6l12 12"]) {
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", diagonal);
-    svg.append(path);
-  }
-
-  return svg;
 }
 
 /** 제목과 닫기 버튼을 순서대로 배치한 다이얼로그 헤더를 만듭니다. */
@@ -83,7 +61,7 @@ export function createDialogHeader({
   };
 
   setCloseLabel(closeLabel);
-  closeButton.append(createCloseIcon());
+  closeButton.append(createHoldemIcon("close", 20));
   element.append(title, closeButton);
 
   return { element, title, closeButton, setCloseLabel };
