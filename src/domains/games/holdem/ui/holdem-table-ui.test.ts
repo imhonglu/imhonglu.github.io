@@ -225,6 +225,23 @@ function expectOpponentFlips(container: HTMLElement, secondDelay: string, durati
   expect(container.querySelector(".holdem-player .holdem-card--reveal")).toBeNull();
 }
 
+/** 화면 외곽 비네트를 찾습니다. */
+function getVignette(container: HTMLElement) {
+  const vignette = container.querySelector<HTMLElement>(".holdem-vignette");
+  expect.assert(vignette);
+
+  return vignette;
+}
+
+/** 비네트의 상태와 불투명도, 연출, 정산 지연이 모두 초기화됐는지 확인합니다. */
+function expectNoVignette(vignette: HTMLElement) {
+  expect(vignette.dataset.vignette).toBeUndefined();
+  expect(vignette.classList).toContain("opacity-0");
+  expect(vignette.className).not.toContain("animate-[");
+  expect(vignette.style.background).toBe("");
+  expect(vignette.style.getPropertyValue("--settle-delay")).toBe("");
+}
+
 /** 상태 표시와 승자 좌석, 승리 카드, 하단 결과 요약의 정산 시점이 같은지 확인합니다. */
 function expectSettlementDelay(container: HTMLElement, delay: string) {
   for (const selector of [
@@ -1161,9 +1178,12 @@ describe("HoldemTableUi", () => {
     ui.render(bet, raising);
     expect(sound.playChips).toHaveBeenCalledOnce();
     expect(sound.playTurnCue).toHaveBeenCalledOnce();
+    expect(container.querySelector(".holdem-callout:not(.holdem-callout--persisted)")).toBeNull();
+    expect(container.querySelector('[data-testid="holdem-action-callout"]')).toBeNull();
     expect(
-      container.querySelector(".holdem-callout, .holdem-entry--latest, .holdem-pot--pulse"),
+      container.querySelector(".holdem-entry--latest, .holdem-card--dealt, .holdem-pot--pulse"),
     ).toBeNull();
+    expect(container.querySelector(".holdem-callout--persisted")).not.toBeNull();
 
     ui.render(
       {
@@ -1182,7 +1202,9 @@ describe("HoldemTableUi", () => {
       raising,
     );
     expect(sound.playChips.mock.calls).toEqual([["bet"], ["bet"]]);
-    expect(container.querySelector(".holdem-callout")?.textContent).toBe("Raise 80");
+    expect(container.querySelector('[data-testid="holdem-action-callout"]')?.textContent).toBe(
+      "Raise 80",
+    );
     ui.setSpeed("fast");
     ui.render({ ...opening, handNumber: 2, communityCards: [], log: [] }, betting);
     expect(sound.playShuffle).toHaveBeenCalledOnce();
@@ -1508,8 +1530,10 @@ describe("HoldemTableUi", () => {
 
     const resize = listen.mock.calls.find(([type]) => type === "resize")?.[2];
     expect(resize).toMatchObject({ signal: { aborted: true } });
-    expect(observe).toHaveBeenCalledOnce();
-    expect(disconnect.mock.contexts).toContain(observe.mock.contexts[0]);
+    expect(observe).toHaveBeenCalled();
+    for (const observer of observe.mock.contexts) {
+      expect(disconnect.mock.contexts).toContain(observer);
+    }
     expect(dispose).toHaveBeenCalledOnce();
   });
 
@@ -1777,7 +1801,7 @@ describe("HoldemTableUi", () => {
       const player = center?.nextElementSibling;
       expect(player?.classList).toContain("holdem-player");
       expect(player?.classList).toContain("w-full");
-      expect(player?.classList).toContain("max-w-88");
+      expect(player?.classList).toContain("max-w-102");
       expect(player?.classList).toContain("justify-self-center");
       expect(player?.classList).toContain("empty:hidden");
       expect(player?.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(2);
@@ -1858,6 +1882,219 @@ describe("HoldemTableUi", () => {
       expect(dock?.classList).toContain(`max-sm:${name}`);
       expect(dock?.classList).not.toContain(name);
     }
+  });
+
+  it("내 차례에는 액션 도크를 강조하고 상대 차례에는 대기 상태로 바꾸며 정산하면 해제한다", () => {
+    const { ui, container } = mountTable();
+    const dock = container.querySelector(".holdem-action-dock");
+    const states = () => [
+      dock?.classList.contains("holdem-action-dock--active"),
+      dock?.classList.contains("holdem-action-dock--waiting"),
+    ];
+    expect(states()).toEqual([false, false]);
+
+    ui.render(opening, betting);
+    expect(states()).toEqual([true, false]);
+    ui.render({ ...opening, actingSeatId: "B" }, betting);
+    expect(states()).toEqual([false, true]);
+    ui.render(facingBet, raising);
+    expect(states()).toEqual([true, false]);
+    ui.render(finished, raising);
+    expect(states()).toEqual([false, false]);
+    ui.render({ ...opening, viewerSeatId: null }, betting);
+    expect(states()).toEqual([false, false]);
+  });
+
+  it("비네트를 테이블 밖의 루트에 두고 입력과 접근성 트리에서 제외한다", () => {
+    const { container } = mountTable();
+    const vignette = getVignette(container);
+    expect(vignette.parentElement).toBe(container.querySelector(".holdem-app"));
+    expect(vignette.closest(".holdem-table")).toBeNull();
+    expect(vignette.nextElementSibling).toBe(container.querySelector(".holdem-dialog-backdrop"));
+    expect(vignette.getAttribute("aria-hidden")).toBe("true");
+    expect(vignette.dataset.testid).toBe("holdem-viewport-vignette");
+
+    for (const name of ["fixed", "inset-0", "z-10", "pointer-events-none"]) {
+      expect(vignette.classList).toContain(name);
+    }
+
+    expectNoVignette(vignette);
+  });
+
+  it("내 차례가 시작될 때만 비네트 연출을 재생하고 상대 차례에는 지운다", () => {
+    const { ui, container } = mountTable();
+    const vignette = getVignette(container);
+    ui.render(opening, betting);
+    expect(vignette.dataset.vignette).toBe("turn");
+    expect(vignette.classList).toContain("opacity-55");
+    expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-turn_550ms_");
+
+    ui.render(opening, betting, { statusMessage: "Reconnecting" });
+    expect(vignette.dataset.vignette).toBe("turn");
+    expect(vignette.className).not.toContain("animate-[");
+
+    ui.render({ ...opening, actingSeatId: "B" }, betting);
+    expectNoVignette(vignette);
+
+    ui.render(opening, betting, { isTransitionEnabled: false });
+    expect(vignette.dataset.vignette).toBe("turn");
+    expect(vignette.className).not.toContain("animate-[");
+  });
+
+  it("상대의 올인 충격이 끝나면 내 차례 비네트로 돌아간다", () => {
+    const { ui, container } = mountTable();
+    const vignette = getVignette(container);
+    const { initial, shoved } = createAllInViews("B");
+    ui.render(initial, raising);
+    expectNoVignette(vignette);
+
+    ui.render(shoved, raising);
+    expect(shoved.actingSeatId).toBe("B");
+    expect(vignette.dataset.vignette).toBe("all-in");
+    expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-allin_340ms_");
+
+    vignette.dispatchEvent(new Event("animationend"));
+    expect(vignette.dataset.vignette).toBe("turn");
+    expect(vignette.classList).toContain("opacity-55");
+    expect(vignette.className).not.toContain("animate-[");
+  });
+
+  it.each([
+    { matchWinnerId: null, state: "win", animation: "holdem-vignette-win_700ms_" },
+    { matchWinnerId: "B", state: "match-win", animation: "holdem-vignette-match-win_900ms_" },
+  ])(
+    "$state 비네트를 정산 시점에 맞춰 재생하고 같은 정산을 다시 받아도 유지한다",
+    ({ matchWinnerId, state, animation }) => {
+      const { ui, container } = mountTable();
+      const vignette = getVignette(container);
+      const { shoved, showdown: result } = createAllInViews("B");
+      const showdown = { ...result, matchWinnerId };
+      ui.render(shoved, raising);
+      ui.render(showdown, raising);
+      expectSettlementDelay(container, "2300ms");
+
+      for (let count = 0; count < 2; count++) {
+        expect(vignette.dataset.vignette).toBe(state);
+        expect(vignette.className).toContain(`motion-safe:animate-[${animation}`);
+        expect(vignette.className).toContain("var(--settle-delay,0ms)");
+        expect(vignette.style.getPropertyValue("--settle-delay")).toBe("2300ms");
+        ui.render(showdown, raising);
+      }
+
+      vignette.dispatchEvent(new Event("animationend"));
+      expect(vignette.dataset.vignette).toBe(state);
+
+      ui.setHintEnabled(false);
+      expect(vignette.dataset.vignette).toBe(state);
+      expect(vignette.classList).not.toContain("opacity-0");
+      expect(vignette.className).not.toContain("animate-[");
+      expect(vignette.style.getPropertyValue("--settle-delay")).toBe("");
+    },
+  );
+
+  it.each([
+    { outcome: "탈락", stack: 0 },
+    { outcome: "패배", stack: 100 },
+  ])("$outcome 비네트는 정산 시점에 한 번만 재생하고 지운다", ({ stack }) => {
+    const { ui, container } = mountTable();
+    const vignette = getVignette(container);
+    const { shoved, showdown: result } = createAllInViews("A");
+    const showdown = {
+      ...result,
+      matchWinnerId: null,
+      seats: result.seats.map((seat) => (seat.id === "A" ? { ...seat, stack } : seat)),
+    };
+    ui.render(shoved, raising);
+    ui.render(showdown, raising);
+    expect(vignette.dataset.vignette).toBe("loss");
+    expect(vignette.classList).toContain("opacity-0");
+    expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-loss_380ms_");
+    expect(vignette.style.getPropertyValue("--settle-delay")).toBe("2300ms");
+
+    vignette.dispatchEvent(new Event("animationend"));
+    expectNoVignette(vignette);
+    ui.render(showdown, raising);
+    expectNoVignette(vignette);
+    ui.render(showdown, raising, { isTransitionEnabled: false });
+    expectNoVignette(vignette);
+  });
+
+  it.each([
+    { outcome: "폴드", viewerSeatId: "A" },
+    { outcome: "관전", viewerSeatId: null },
+  ])("$outcome 상태로 정산하면 비네트를 표시하지 않는다", ({ viewerSeatId }) => {
+    const { ui, container } = mountTable();
+    ui.render(opening, betting);
+    expect(getVignette(container).dataset.vignette).toBe("turn");
+
+    ui.render({ ...finished, viewerSeatId }, raising);
+    expectNoVignette(getVignette(container));
+  });
+
+  it("모션을 줄이면 올인과 패배 충격을 생략하고 내 차례와 승리는 정지 상태로 표시한다", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+    }));
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const winner = mountTable();
+    const winning = getVignette(winner.container);
+    const won = createAllInViews("B");
+    winner.ui.render(won.initial, raising);
+    winner.ui.render(won.shoved, raising);
+    expect(winning.dataset.vignette).toBe("turn");
+    winner.ui.render(won.showdown, raising);
+    expect(winning.dataset.vignette).toBe("match-win");
+    expect(winning.classList).toContain("opacity-40");
+    expect(winning.style.getPropertyValue("--settle-delay")).toBe("");
+
+    const loser = mountTable();
+    const lost = createAllInViews("A");
+    loser.ui.render(lost.shoved, raising);
+    loser.ui.render(lost.showdown, raising);
+    expectNoVignette(getVignette(loser.container));
+  });
+
+  it("규칙 모달이나 대기실이 열리면 비네트를 지우고 닫으면 현재 차례만 다시 표시한다", async () => {
+    const { ui, container, button } = mountTable();
+    const vignette = getVignette(container);
+    const overlay = ui.getStageOverlaySlot();
+    const covers = [
+      {
+        open: () => button("rules-toggle").click(),
+        close: () => button("rules-close").click(),
+      },
+      {
+        open: () => overlay.append(document.createElement("div")),
+        close: () => overlay.replaceChildren(),
+      },
+    ];
+
+    for (const { open, close } of covers) {
+      ui.render(opening, betting, { isNewHandForced: true });
+      expect(vignette.dataset.vignette).toBe("turn");
+      open();
+      await vi.waitFor(() => expectNoVignette(vignette));
+      ui.render(facingBet, raising, { isNewHandForced: true });
+      expectNoVignette(vignette);
+
+      close();
+      await vi.waitFor(() => expect(vignette.dataset.vignette).toBe("turn"));
+      expect(vignette.className).not.toContain("animate-[");
+    }
+  });
+
+  it("테이블을 닫으면 재생 중인 비네트를 정리한다", () => {
+    const { ui, container } = mountTable();
+    const vignette = getVignette(container);
+    ui.render(opening, betting);
+    expect(vignette.dataset.vignette).toBe("turn");
+
+    ui.dispose();
+    expectNoVignette(vignette);
+    vignette.dispatchEvent(new Event("animationend"));
+    expectNoVignette(vignette);
   });
 
   it("모바일 레일의 패널을 하나씩 펼치고 같은 버튼을 다시 누르면 접는다", () => {

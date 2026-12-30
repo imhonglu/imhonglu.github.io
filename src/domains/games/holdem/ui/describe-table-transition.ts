@@ -2,7 +2,7 @@ import type { HoldemPacingProfile } from "../constants/pacing.ts";
 import type { ActionLogEntry, PublicSeatView, SeatId, SeatTableView } from "../types/game.ts";
 
 /** 내 좌석에서 본 핸드 정산 결과입니다. 정산 전에는 `null`입니다. */
-export type ViewerSettlementOutcome =
+type ViewerSettlementOutcome =
   | "match-won"
   | "won"
   | "lost"

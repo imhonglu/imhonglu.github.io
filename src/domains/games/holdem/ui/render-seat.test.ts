@@ -110,6 +110,8 @@ describe("renderSeat", () => {
     expect(cards.querySelectorAll(".holdem-card:not(.holdem-card--back)")).toHaveLength(2);
     expect(cards.classList).not.toContain("opacity-40");
     expect(cards.querySelector(".opacity-40")).toBeNull();
+    expect(cards.classList).toContain("-space-x-1.5");
+    expect(folded.querySelector(".holdem-showdown-hand, .holdem-card--loser")).toBeNull();
   });
 
   it("dims folded opponents and their card backs but keeps winners visible even when sitting out", () => {
@@ -182,7 +184,9 @@ describe("renderSeat", () => {
         new Set(),
         transition,
       );
-      const [info, cards] = root.children;
+      const [info] = root.children;
+      const cards = root.querySelector(".holdem-hole");
+      expect.assert(cards);
       const [heading, stack, action, meta] = info.children;
 
       expect(info.matches(".holdem-seat-info.flex-col.w-full")).toBe(true);
@@ -203,7 +207,8 @@ describe("renderSeat", () => {
         expect(row.classList).toContain(`max-sm:${mobileHeight}`);
       }
 
-      const isThinking = state === "active" && viewerId !== view.seats[index].id;
+      const isOpponent = viewerId !== view.seats[index].id;
+      const isThinking = state === "active" && isOpponent;
       const isAllIn = state === "all-in";
 
       expect(action.children).toHaveLength(isThinking || isAllIn ? 1 : 0);
@@ -220,8 +225,15 @@ describe("renderSeat", () => {
       expect(meta.querySelector(".holdem-seat-state")?.textContent).toBe(status);
       expect(root.querySelector(".holdem-winnings")).toBeNull();
       expect(cards.classList).toContain("holdem-hole");
-      expect(cards.classList).toContain("gap-1");
-      expect(cards.children).toHaveLength(state === "eliminated" ? 0 : 2);
+      expect(cards.classList).not.toContain("gap-1");
+
+      const rotations = Array.from(cards.children, (card) =>
+        Array.from(card.classList).find((name) => name.includes("rotate-")),
+      );
+      const expectedRotations = isOpponent
+        ? ["-rotate-[5deg]", "rotate-[5deg]"]
+        : ["-rotate-[3deg]", "rotate-[3deg]"];
+      expect(rotations).toEqual(state === "eliminated" ? [] : expectedRotations);
 
       return { root, info, cards };
     }
@@ -230,11 +242,16 @@ describe("renderSeat", () => {
       const { root, info, cards } = expectSeatLayout("B");
 
       expect(info.children).toHaveLength(4);
-      expect(info.querySelector(".holdem-seat-hint")).toBeNull();
+      expect(
+        root.querySelector(".holdem-seat-hint, .holdem-you-tag, .holdem-hole-tray"),
+      ).toBeNull();
+      expect(root.classList).toContain("border");
+      expect(root.classList).not.toContain("border-2");
       expect(root.classList).toContain("gap-1");
       expect(root.classList).toContain("p-2");
       expect(root.classList).toContain("max-sm:basis-[28%]");
       expect(cards.classList).toContain("h-[3.15rem]");
+      expect(cards.classList).toContain("-space-x-2");
       expect(cards.classList).toContain("w-19");
       expect(cards.classList).toContain("max-sm:w-[calc(clamp(1.75rem,8vw,2.25rem)*2+0.25rem)]");
       expect(cards.classList).toContain("max-sm:h-[calc(clamp(1.75rem,8vw,2.25rem)*7/5)]");
@@ -242,8 +259,22 @@ describe("renderSeat", () => {
 
     it("keeps the viewer's two-column grid and reserves both cards", () => {
       const { root, info, cards } = expectSeatLayout(game.seats[index].id);
-      const hintSlot = info.children[4];
+      const column = root.children[1];
+      const [tray, hintSlot] = column.children;
 
+      const borderClasses =
+        state === "active"
+          ? ["border-caution", "ring-2", "ring-caution/25"]
+          : ["border-line-strong"];
+
+      expect(root.classList).toContain("border-2");
+      expect(root.classList).not.toContain("border");
+      expect(Array.from(root.classList)).toEqual(expect.arrayContaining(borderClasses));
+      const tag = info.querySelector(".holdem-seat-heading > .holdem-you-tag");
+      expect(tag?.textContent).toBe("나");
+      expect(tag?.nextElementSibling?.classList).toContain("holdem-name");
+      expect(tag?.classList).toContain("bg-ink");
+      expect(tag?.classList).toContain("text-canvas");
       expect(root.classList).toContain("grid");
       expect(root.classList).not.toContain("flex");
       expect(root.classList).toContain("grid-cols-[minmax(0,1fr)_auto]");
@@ -252,7 +283,12 @@ describe("renderSeat", () => {
       expect(root.classList).toContain("p-4");
       expect(root.classList).toContain("max-sm:gap-2");
       expect(info.classList).toContain("min-h-27");
-      expect(info.children).toHaveLength(5);
+      expect(info.children).toHaveLength(4);
+      expect(column.matches(".holdem-hero-cards.flex.flex-col.items-center")).toBe(true);
+      expect(column.classList).toContain("gap-1.5");
+      expect(tray.matches(".holdem-hole-tray.rounded-xl.border.border-line.bg-panel")).toBe(true);
+      expect(tray.firstElementChild).toBe(cards);
+      expect(cards.classList).toContain("-space-x-1.5");
       expect(hintSlot.matches(".holdem-seat-hint.flex-nowrap.whitespace-nowrap")).toBe(true);
       expect(hintSlot.classList).toContain("h-5");
       expect(hintSlot.classList).toContain("max-sm:h-4.5");
@@ -294,7 +330,11 @@ describe("renderSeat", () => {
     expectTermButton(badge);
     expect(badge.dataset.term).toBe("category:one-pair");
     expect(badge.dataset.focusKey).toBe("viewer:hand-badge");
-    expect(badge.dataset.testid).toBe("holdem-hand-badge");
+    expect(badge.dataset.testid).toBe("hand-badge");
+    expect(badge.dataset.handTier).toBe("1");
+    expect(badge.querySelector(".holdem-hand-pips")?.getAttribute("aria-label")).toBe(
+      "Hand strength 2/5",
+    );
     expect(badge.textContent).toBe("Pair");
     expect(badge.querySelector(".truncate")?.textContent).toBe("Pair");
     expect(badge.classList).toContain("holdem-hand-badge--made");
@@ -309,10 +349,10 @@ describe("renderSeat", () => {
       hintedCards: new Set(["2s", "2h"]),
     });
 
-    const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    const badge = root.querySelector('.holdem-seat-hint > span[data-testid="hand-badge"]');
     const hinted = root.querySelectorAll(".holdem-hole .holdem-card--hinted");
 
-    expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(5);
+    expect(root.querySelector(".holdem-seat-info")?.children).toHaveLength(4);
     expectSeatLabel(badge, "leading-none");
     expect(badge?.hasAttribute("data-term")).toBe(false);
     expect(badge?.hasAttribute("data-focus-key")).toBe(false);
@@ -320,8 +360,8 @@ describe("renderSeat", () => {
     expect(badge?.classList).not.toContain("max-sm:after:content-['']");
     expect(badge?.textContent).toBe("Pair");
     expect(badge?.classList).toContain("holdem-hand-badge--made");
-    expect(badge?.classList).toContain("text-caution");
-    expect(badge?.classList).toContain("truncate");
+    expect(badge?.classList).toContain("text-canvas");
+    expect(badge?.querySelector(".truncate")?.textContent).toBe("Pair");
     expect(hinted).toHaveLength(1);
     expect(hinted[0].getAttribute("aria-label")).toBe("2 of spades");
   });
@@ -331,17 +371,76 @@ describe("renderSeat", () => {
     const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
       handBadge: "High",
       handTermKey: null,
+      handTier: null,
+      handPips: null,
       hintedCards: new Set(),
     });
 
-    const badge = root.querySelector('.holdem-seat-hint > span[data-testid="holdem-hand-badge"]');
+    const badge = root.querySelector('.holdem-seat-hint > span[data-testid="hand-badge"]');
 
     expectSeatLabel(badge, "leading-none");
     expect(badge?.textContent).toBe("High");
+    expect(badge?.getAttribute("data-hand-tier")).toBe("0");
+    expect(badge?.querySelector(".holdem-hand-pips")?.getAttribute("aria-label")).toBe(
+      "Hand strength 1/5",
+    );
     expect(badge?.classList).toContain("holdem-hand-badge");
     expect(badge?.classList).toContain("text-ink-muted");
     expect(badge?.classList).not.toContain("holdem-hand-badge--made");
     expect(root.querySelector(".holdem-card--hinted")).toBeNull();
+  });
+
+  it.each([
+    { tier: 0, pips: 1, style: ".border-line.bg-panel.font-medium.text-ink-muted" },
+    { tier: 1, pips: 3, style: ".border-ink.bg-ink.font-bold.text-canvas" },
+    { tier: 2, pips: 4, style: ".border-caution.bg-caution-surface.font-bold.text-caution" },
+    { tier: 3, pips: 5, style: ".border-positive.bg-positive.font-extrabold.text-canvas" },
+  ] as const)("renders tier $tier with $pips filled dots", ({ tier, pips, style }) => {
+    const transition = describeTableTransition(opening, opening, normal);
+    const copy = getHoldemLabels("ko");
+    const root = renderSeat(opening.seats[1], opening, copy, new Set(), transition, {
+      handBadge: "족보",
+      handTier: tier,
+      handPips: pips,
+      hintedCards: new Set(["2s"]),
+    });
+    const badge = root.querySelector(
+      `.holdem-hero-cards .holdem-hand-badge[data-hand-tier="${tier}"]`,
+    );
+    expect.assert(badge);
+    expect(badge.matches(style)).toBe(true);
+    expect(badge.classList.contains("holdem-hand-badge--made")).toBe(tier > 0);
+    expect(badge.classList).not.toContain("holdem-hand-badge--upgraded");
+    expect(badge.className).not.toContain("holdem-tier-pop");
+    const meter = badge.querySelector(".holdem-hand-pips");
+    expect.assert(meter);
+    expect(meter.getAttribute("aria-label")).toBe(`족보 강도 ${pips}/5`);
+    expect(meter.children).toHaveLength(5);
+    for (const [index, dot] of Array.from(meter.children).entries()) {
+      expect(dot.classList).toContain("size-1.5");
+      expect(dot.matches(".rounded-full.bg-current")).toBe(true);
+      expect(dot.classList.contains("opacity-25")).toBe(index >= pips);
+    }
+    expect(root.querySelector(".holdem-card--hinted")?.classList).toContain(
+      tier === 3 ? "ring-positive" : "ring-caution",
+    );
+  });
+
+  it("animates an upgraded badge even when no hole card is highlighted", () => {
+    const transition = describeTableTransition(opening, opening, normal);
+    const root = renderSeat(opening.seats[1], opening, labels, new Set(), transition, {
+      handBadge: "Flush",
+      handTier: 2,
+      isTierUpgraded: true,
+    });
+
+    const badge = root.querySelector(".holdem-hand-badge--made.holdem-hand-badge--upgraded");
+    expect(badge?.classList).toContain(
+      "motion-safe:animate-[holdem-tier-pop_var(--duration-slow)_var(--ease-out)]",
+    );
+    expect(badge?.querySelector(".holdem-hand-pips")?.getAttribute("aria-label")).toBe(
+      "Hand strength 2/5",
+    );
   });
 
   it.each(["", null])("keeps the viewer's hint row empty for a %j badge", (handBadge) => {
@@ -404,7 +503,14 @@ describe("renderSeat", () => {
     expect(stack?.classList).toContain("before:border-dashed");
     expect(stack?.classList).toContain("before:outline-current");
     expect(stack?.classList).not.toContain("holdem-stack--changed");
-    expect(root.querySelector(".holdem-commitment")?.textContent).toBe("Bet 10");
+    const commitment = root.querySelector(".holdem-commitment");
+    expect(commitment?.textContent).toBe("Bet 10");
+    expect(commitment?.matches(".rounded-full.border.border-line.bg-panel.font-semibold")).toBe(
+      true,
+    );
+    expect(commitment?.classList).toContain("before:border-dashed");
+    expect(commitment?.classList).toContain("before:text-caution");
+    expect(commitment?.classList).toContain("text-xs/[1.4]");
   });
 
   it("flips only the opponent's newly visible cards before lifting the winning hand", () => {
@@ -428,13 +534,75 @@ describe("renderSeat", () => {
       const isWinner = winningCards.has(formatCardCode(holeCard));
 
       expect(card.classList.contains("holdem-card--winner")).toBe(isWinner);
+      expect(card.classList).toContain("holdem-card--showdown-down");
+      expect(card.classList).toContain("rotate-0");
+      expect(card.className).not.toContain("holdem-showdown-push");
+      expect(card.querySelector(".holdem-card-flip")).not.toBeNull();
       expect(card.classList).not.toContain("holdem-card--dealt");
       expect(card.style.getPropertyValue("--reveal-duration")).toBe("340ms");
       expect(card.style.getPropertyValue("--settle-delay")).toBe(isWinner ? "2300ms" : "");
     }
 
     expect(viewer.querySelectorAll(".holdem-hole .holdem-card")).toHaveLength(2);
+    expect(viewer.querySelectorAll(".holdem-card--showdown-up.rotate-0")).toHaveLength(2);
     expect(viewer.querySelector(".holdem-card--reveal")).toBeNull();
+  });
+
+  it("shows both evaluated hands at settlement and dims only the losing pair of cards", () => {
+    const { shoved, showdown, winningCards, winnerId } = createShowdown();
+    const view = projectTableView(showdown, winnerId);
+    const transition = describeTableTransition(projectTableView(shoved, winnerId), view, normal);
+    expect.assert(view.result);
+    expect(view.result.showdowns).toHaveLength(2);
+
+    for (const { seatId, hand } of view.result.showdowns) {
+      const seat = view.seats.find(({ id }) => id === seatId);
+      expect.assert(seat);
+      const root = renderSeat(seat, view, labels, winningCards, transition);
+      const badge = root.querySelector<HTMLElement>(".holdem-showdown-hand");
+      const cards = root.querySelector(".holdem-hole");
+      expect.assert(badge && cards);
+      expect(badge.textContent).toBe(labels.categories[hand.category]);
+      expect(badge.style.getPropertyValue("--settle-delay")).toBe("2300ms");
+      expect(badge.classList).toContain(
+        "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+      );
+      expect(cards.classList).toContain("gap-1");
+      expect(cards.className).not.toContain("-space-x-");
+      expect(cards.querySelector(".origin-bottom")).toBeNull();
+      expect(root.querySelector(".holdem-commitment, .holdem-callout--persisted")).toBeNull();
+
+      const isWinner = seatId === winnerId;
+      const badgePosition = isWinner
+        ? ".holdem-hero-cards .holdem-showdown-hand"
+        : ".holdem-hole + .holdem-showdown-hand";
+      const badgeStyle = isWinner
+        ? ".border-positive.bg-positive.text-canvas.font-bold"
+        : ".border-line.bg-panel.text-ink-muted.font-medium";
+      const losingCardCount = isWinner ? 0 : 2;
+
+      expect(root.querySelector(badgePosition)).toBe(badge);
+      expect(badge.matches(badgeStyle)).toBe(true);
+      expect(cards.querySelectorAll(".holdem-card--loser")).toHaveLength(losingCardCount);
+      expect(cards.querySelectorAll(".holdem-card--loser.opacity-55")).toHaveLength(
+        losingCardCount,
+      );
+    }
+  });
+
+  it("keeps a folded nonparticipant's cards face down and fanned during showdown", () => {
+    const folded = applyAction(table, { type: "fold" });
+    const pushed = applyAction(folded, { type: "all-in" });
+    const called = applyAction(pushed, { type: "call" });
+    const headsUp = applyAction(applyAction(called, { type: "fold" }), { type: "fold" });
+    const view = projectTableView(headsUp, "A");
+    const transition = describeTableTransition(projectTableView(folded, "A"), view, normal);
+    const root = renderSeat(view.seats[3], view, labels, new Set(), transition);
+
+    expect(view.result?.reason).toBe("showdown");
+    expect(root.querySelectorAll(".holdem-card--back.origin-bottom")).toHaveLength(2);
+    expect(root.querySelector(".holdem-hole")?.classList).toContain("-space-x-2");
+    expect(root.querySelector(".holdem-showdown-hand, .holdem-card--loser, .rotate-0")).toBeNull();
   });
 
   it("delays the winner, payout and winning cards together without dealing again", () => {
@@ -448,6 +616,7 @@ describe("renderSeat", () => {
     });
 
     expect(root.classList).toContain("holdem-seat--winner");
+    expect(root.classList).toContain("border-2");
     expect(root.classList).not.toContain("opacity-65");
     expect(root.classList).toContain("border-positive");
     expect(root.classList).toContain("ring-1");
@@ -484,6 +653,52 @@ describe("renderSeat", () => {
     }
   });
 
+  it("keeps the street action on refresh and clears it with the bet on the next street", () => {
+    const called = applyAction(match, { type: "call" });
+    const view = projectTableView(called, "B");
+    const transition = describeTableTransition(view, view, normal);
+    const actor = renderSeat(view.seats[0], view, labels, new Set(), transition);
+    const pill = actor.querySelector(".holdem-callout.holdem-callout--persisted");
+
+    expectSeatLabel(pill, "leading-tight");
+    expect(pill?.textContent).toBe("Call 10");
+    expect(
+      pill?.matches(
+        ".rounded-full.border.border-line-strong.bg-panel.font-semibold.text-ink-muted",
+      ),
+    ).toBe(true);
+    expect(pill?.className).not.toContain("holdem-callout-pop");
+    expect(pill?.hasAttribute("data-testid")).toBe(false);
+    expect(actor.classList).not.toContain("holdem-seat--acted");
+    expect(actor.querySelector(".holdem-commitment")?.textContent).toBe("Bet 20");
+
+    const flop = projectTableView(applyAction(called, { type: "check" }), "B");
+    const next = describeTableTransition(view, flop, normal);
+    const refreshed = renderSeat(flop.seats[0], flop, labels, new Set(), next);
+    expect(refreshed.querySelector(".holdem-callout, .holdem-commitment")).toBeNull();
+  });
+
+  it("hides the last action while an opponent thinks but keeps it on the viewer's turn", () => {
+    const called = applyAction(match, { type: "call" });
+    const raised = applyAction(called, { type: "raise", amount: 80 });
+
+    function renderActiveSeat(viewerId: string) {
+      const view = projectTableView(raised, viewerId);
+      const transition = describeTableTransition(projectTableView(called, viewerId), view, normal);
+      return renderSeat(view.seats[0], view, labels, new Set(), transition);
+    }
+
+    const viewer = renderActiveSeat("A");
+    const opponent = renderActiveSeat("B");
+
+    expect(viewer.classList).toContain("holdem-seat--active");
+    expect(viewer.querySelector(".holdem-callout--persisted")?.textContent).toBe("Call 10");
+    expect(viewer.querySelector(".holdem-thinking")).toBeNull();
+    expect(opponent.classList).toContain("holdem-seat--active");
+    expect(opponent.querySelector(".holdem-thinking")).not.toBeNull();
+    expect(opponent.querySelector(".holdem-callout")).toBeNull();
+  });
+
   it.each([
     [{ type: "raise", amount: 80 }, "Raise 80", false],
     [{ type: "all-in" }, "All-in 990", true],
@@ -496,7 +711,11 @@ describe("renderSeat", () => {
       const viewer = renderSeat(view.seats[1], view, labels, new Set(), transition);
 
       expect(actor.classList).toContain("holdem-seat--acted");
-      const callout = actor.querySelector('.holdem-callout[data-testid="holdem-action-callout"]');
+      const callout = actor.querySelector('.holdem-callout[data-testid="action-callout"]');
+      expect(actor.querySelector(".holdem-callout--persisted")).toBeNull();
+      expect(callout?.querySelector('[data-testid="holdem-action-callout"]')?.textContent).toBe(
+        text,
+      );
       expectSeatLabel(callout, "leading-tight");
       expect(callout?.textContent).toBe(text);
       expect(callout?.classList.contains("holdem-callout--allin")).toBe(isAllIn);

@@ -103,7 +103,7 @@ describe("createCardElement", () => {
     );
   });
 
-  it("highlights a hinted face without lifting it", () => {
+  it("lifts a hint in amber by default", () => {
     const card = createCardElement({ rank: 10, suit: "clubs" }, { presentation: "hint" });
 
     expect(card.classList).toContain("holdem-card--hinted");
@@ -111,11 +111,91 @@ describe("createCardElement", () => {
     expect(card.classList).toContain("shadow-card");
     expect(card.classList).toContain("ring-2");
     expect(card.classList).toContain("ring-caution");
+    expect(card.classList).toContain("-translate-y-[3px]");
     expect(card.className).not.toContain("shadow-[");
     expect(card.classList).not.toContain("holdem-card--winner");
     expect(card.classList).not.toContain("border-positive");
     expect(card.classList).not.toContain("-translate-y-[6px]");
     expect(card.className).not.toContain("holdem-winner-lift");
+  });
+
+  it.each([
+    { hintTier: 0, color: "caution", lift: "-translate-y-[3px]" },
+    { hintTier: 1, color: "caution", lift: "-translate-y-[3px]" },
+    { hintTier: 2, color: "caution", lift: "-translate-y-[3px]" },
+    { hintTier: 3, color: "positive", lift: "-translate-y-[4px]" },
+  ] as const)("colors and lifts a tier $hintTier hint", ({ hintTier, color, lift }) => {
+    const card = createCardElement({ rank: 10, suit: "clubs" }, { presentation: "hint", hintTier });
+
+    expect(card.classList).toContain("holdem-card--hinted");
+    expect(card.classList).toContain(`border-${color}`);
+    expect(card.classList).toContain("ring-2");
+    expect(card.classList).toContain(`ring-${color}`);
+    expect(card.classList).toContain(lift);
+    expect(card.classList).not.toContain("holdem-card--winner");
+  });
+
+  it.each([
+    { isCompact: false, fanAngle: "left", rotation: "-rotate-[3deg]" },
+    { isCompact: false, fanAngle: "right", rotation: "rotate-[3deg]" },
+    { isCompact: true, fanAngle: "left", rotation: "-rotate-[5deg]" },
+    { isCompact: true, fanAngle: "right", rotation: "rotate-[5deg]" },
+  ] as const)("fans a hole card by $rotation", ({ isCompact, fanAngle, rotation }) => {
+    const card = createCardElement(isCompact ? null : { rank: 10, suit: "clubs" }, {
+      isCompact,
+      fanAngle,
+    });
+
+    expect(card.classList).toContain("origin-bottom");
+    expect(card.classList).toContain(rotation);
+    expect(card.classList).not.toContain("rotate-0");
+    expect(card.className).not.toContain("showdown");
+  });
+
+  it.each([
+    { showdownPush: "up", offset: "-translate-y-1" },
+    { showdownPush: "down", offset: "translate-y-1" },
+  ] as const)("straightens and pushes a visible card $showdownPush", ({ showdownPush, offset }) => {
+    const card = createCardElement({ rank: 10, suit: "clubs" }, { showdownPush, fanAngle: "left" });
+
+    expect(card.classList).toContain("rotate-0");
+    expect(card.classList).not.toContain("origin-bottom");
+    expect(card.className).not.toContain("rotate-[");
+    expect(card.classList).toContain(`holdem-card--showdown-${showdownPush}`);
+    expect(card.classList).toContain(offset);
+    expect(card.classList).toContain(
+      `motion-safe:animate-[holdem-showdown-push-${showdownPush}_var(--duration-slow)_var(--ease-out)]`,
+    );
+    expect(card.classList).not.toContain("holdem-card--loser");
+  });
+
+  it("dims a losing opponent's cards without replacing the flip", () => {
+    const card = createCardElement(
+      { rank: 10, suit: "clubs" },
+      { isCompact: true, presentation: "reveal", showdownPush: "down", isLosingShowdown: true },
+    );
+
+    expect(card.classList).toContain("holdem-card--loser");
+    expect(card.classList).toContain("opacity-55");
+    expect(card.classList).toContain("grayscale-[45%]");
+    expect(card.classList).toContain("scale-[1.06]");
+    expect(card.classList).toContain("translate-y-1");
+    expect(card.className).not.toContain("holdem-showdown-push");
+    expect(card.querySelector(".holdem-card-flip")?.className).toContain(
+      "motion-safe:animate-[holdem-card-flip",
+    );
+  });
+
+  it("combines the push and delayed winner lift without conflicting offsets", () => {
+    const card = createCardElement(
+      { rank: 14, suit: "clubs" },
+      { isWinner: true, showdownPush: "up" },
+    );
+
+    expect(card.classList).toContain("-translate-y-1");
+    expect(card.classList).not.toContain("-translate-y-[6px]");
+    expect(card.className).toContain("var(--settle-delay,0ms)_both,holdem-showdown-push-up");
+    expect(card.classList).toContain("ring-positive");
   });
 
   it("prioritizes the winner lift when a face is also hinted", () => {
