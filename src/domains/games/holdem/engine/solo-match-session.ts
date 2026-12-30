@@ -13,11 +13,10 @@ import type {
 } from "../types/game.ts";
 import type { HoldemObserver } from "../types/observability.ts";
 import { applyAction } from "./apply-action.ts";
+import { BotTurnScheduler } from "./bot-turn-scheduler.ts";
 import { createMatch } from "./create-match.ts";
-import { decideBotAction } from "./decide-bot-action.ts";
 import { getLegalActions } from "./get-legal-actions.ts";
 import { projectTableView } from "./project-table-view.ts";
-import { resolveBotDelay } from "./resolve-bot-delay.ts";
 import { startNextHand } from "./start-next-hand.ts";
 
 /** 모든 1인 대전에서 플레이어의 자리를 나타냅니다. */
@@ -72,7 +71,7 @@ export class SoloMatchSession {
   #seatCount: SoloSeatCount;
   #speed: HoldemSpeed;
   #hasPendingStreetBeat = false;
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  readonly #botScheduler = new BotTurnScheduler();
   #isPaused = false;
   #isDisposed = false;
   readonly #config: Partial<MatchConfig> | undefined;
@@ -153,7 +152,7 @@ export class SoloMatchSession {
     }
 
     const state = this.#createMatch(seatCount);
-    this.#cancelTimer();
+    this.#botScheduler.cancel();
     this.#seatCount = seatCount;
     this.#state = state;
     this.#publishMatchStart();
@@ -167,8 +166,8 @@ export class SoloMatchSession {
     }
 
     this.#speed = speed;
-    if (this.#timer !== undefined) {
-      this.#cancelTimer();
+    if (this.#botScheduler.isPending) {
+      this.#botScheduler.cancel();
       this.#scheduleBot();
     }
   }
@@ -181,7 +180,7 @@ export class SoloMatchSession {
 
     this.#isPaused = isPaused;
     if (isPaused) {
-      this.#cancelTimer();
+      this.#botScheduler.cancel();
     }
     this.#update();
   }
@@ -192,7 +191,7 @@ export class SoloMatchSession {
       return;
     }
 
-    this.#cancelTimer();
+    this.#botScheduler.cancel();
     this.#isDisposed = true;
     this.#onLifecycleEvent?.({ type: "session-closed", scope: "solo", timestamp: this.#now() });
   }
@@ -290,35 +289,21 @@ export class SoloMatchSession {
     if (
       this.#isDisposed ||
       this.#isPaused ||
-      this.#timer !== undefined ||
+      this.#botScheduler.isPending ||
       actingSeatId === null ||
       actingSeatId === SOLO_PLAYER_ID
     ) {
       return;
     }
 
-    const legalActions = getLegalActions(state);
-    const delayMs = resolveBotDelay({
+    this.#botScheduler.schedule({
       state,
-      legalActions,
+      seatId: actingSeatId,
       speed: this.#speed,
       isNewStreet: this.#hasPendingStreetBeat,
       explicitDelayMs: this.#botDelayMs,
       rng: this.#rng,
+      onDecision: (action) => this.#applyAction(actingSeatId, action),
     });
-    this.#timer = setTimeout(() => {
-      this.#timer = undefined;
-      const action = decideBotAction(
-        projectTableView(state, actingSeatId),
-        legalActions,
-        this.#rng,
-      );
-      this.#applyAction(actingSeatId, action);
-    }, delayMs);
-  }
-
-  #cancelTimer() {
-    clearTimeout(this.#timer);
-    this.#timer = undefined;
   }
 }
