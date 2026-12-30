@@ -30,7 +30,7 @@ export const UI = {
 
     "home.name": "정범구",
     "home.intro":
-      "2016년부터 소프트웨어를 개발해 왔습니다. 기술 기록과 직접 만든 작은 도구, 게임을 이곳에 모아 둡니다.",
+      "2016년부터 소프트웨어를 만들어 왔습니다. 기술 기록과 작은 도구, 게임을 올립니다.",
     "home.writingHeading": "Writing",
     "home.playHeading": "Play",
     "home.viewAll": "전체 보기",
@@ -80,7 +80,7 @@ export const UI = {
 
     "home.name": "Jung Beom-Ku",
     "home.intro":
-      "Building software since 2016. A home for technical writing, small tools, and interactive experiments.",
+      "I've been building software since 2016. I share technical notes, small tools, and games here.",
     "home.writingHeading": "Writing",
     "home.playHeading": "Play",
     "home.viewAll": "View all",
