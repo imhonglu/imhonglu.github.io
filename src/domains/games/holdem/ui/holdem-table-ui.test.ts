@@ -402,6 +402,19 @@ describe("HoldemTableUi", () => {
     expect(onAction.mock.calls).toEqual([[{ type: "raise", amount: 240 }]]);
   });
 
+  it("언어 전환으로 버튼 순서가 달라져도 콜 버튼에 포커스를 복원한다", () => {
+    const { ui, button } = mountTable();
+    ui.render(facingBet, raising);
+    const call = button("action-call");
+    button("action-fold").before(call);
+    call.focus();
+
+    ui.setLocale("ko");
+
+    expect(button("action-call")).not.toBe(call);
+    expect(document.activeElement).toBe(button("action-call"));
+  });
+
   it("퇴장 문구를 번역하거나 지워도 레이즈 금액과 슬라이더 포커스를 유지한다", () => {
     const { ui, container } = mountTable(undefined, {}, "ko");
     ui.render(facingBet, raising, { statusMessage: "Bob님이 테이블을 떠났습니다." });
@@ -2627,6 +2640,27 @@ describe("HoldemTableUi", () => {
     expect(press("Enter")).toBe(false);
   });
 
+  it("3인 매치 종료 후 한 명이 퇴장해도 방장의 로비 복귀 포커스를 유지하고 Enter로 재경기하지 않는다", () => {
+    const onRematch = vi.fn<() => void>();
+    const { ui, button } = mountTable(undefined, {
+      onRematch,
+      onReturnToLobby: vi.fn<() => void>(),
+    });
+    const view = { ...finished, matchWinnerId: "B" };
+    const guest = { ...opponent, id: "C", name: "Carol", stack: 0, isSittingOut: true };
+    const options = { isSoloControlsVisible: false, canRematch: true, canReturnToLobby: true };
+    ui.render({ ...view, seats: [...view.seats, guest] }, raising, options);
+    const lobby = button("match-lobby");
+    lobby.focus();
+
+    ui.render(view, raising, options);
+
+    expect(button("match-lobby")).not.toBe(lobby);
+    expect(press("Enter")).toBe(false);
+    expect(onRematch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button("match-lobby"));
+  });
+
   it("offers host rematch and lobby actions, then retires both for a waiting guest", () => {
     const onRematch = vi.fn<() => void>();
     const onReturnToLobby = vi.fn<() => void>();
@@ -3059,7 +3093,9 @@ describe("HoldemTableUi", () => {
     expect(onAction).not.toHaveBeenCalled();
     button("quick-max").click();
     expect(button("action-bet").textContent).toBe("Raise to 500");
+    button("action-bet").focus();
     ui.render(facingBet, limited, { isNewHandForced: true });
+    expect(document.activeElement).not.toBe(button("action-bet"));
     button("action-bet").click();
     expect(onAction).toHaveBeenCalledWith({ type: "raise", amount: 80 });
   });
@@ -3083,11 +3119,13 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector("input")).toBe(slider);
     expect(slider.value).toBe("75");
     expect(button("action-bet").textContent).toBe("Bet 75");
+    expect(button("action-bet").dataset.focusKey).toBe("action-bet");
     button("action-bet").click();
 
     ui.render(facingBet, raising);
     const raise = button("action-bet");
     expect(raise.textContent).toBe("Raise to 80");
+    expect(raise.dataset.focusKey).toBe("action-raise");
     expect(button("quick-half").textContent).toBe("1/2");
     expect(button("quick-pot").textContent).toBe("Pot");
     expect(button("quick-max").textContent).toBe("Max");
