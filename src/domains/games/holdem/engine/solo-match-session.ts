@@ -61,13 +61,20 @@ export interface SoloMatchSessionOptions {
    */
   readonly now?: () => number;
   readonly onUpdate?: (snapshot: SoloSessionSnapshot) => void;
-  /** 대전을 시작하거나 세션을 종료할 때만 관찰자의 오류를 호출자에게 전달합니다. */
+  /**
+   * 대전을 시작하거나 세션을 종료할 때만 관찰자의 오류를 호출자에게 전달합니다.
+   *
+   * @remarks
+   * 최초 `match-started` 관찰자가 오류를 던지면 초기 상태를 전달하기 전에 생성이 실패합니다.
+   * 재시작한 대전이 여전히 유효하면 새 상태를 전달하고 필요한 봇 행동을 예약한 뒤 관찰자 오류를 전파합니다.
+   */
   readonly onEvent?: HoldemObserver;
 }
 
 /** 대전 상태를 내부에서 관리하고 봇의 행동을 한 번에 하나씩 예약합니다. */
 export class SoloMatchSession {
   #state: GameState;
+  #publishVersion = 0;
   #seatCount: SoloSeatCount;
   #speed: HoldemSpeed;
   #hasPendingStreetBeat = false;
@@ -106,6 +113,7 @@ export class SoloMatchSession {
 
     this.#state = this.#createMatch(this.#seatCount);
     this.#publishMatchStart();
+    this.#publishHand();
   }
 
   /** 플레이어에게 보이는 현재 테이블 상태와 선택할 수 있는 행동을 반환합니다. */
@@ -145,7 +153,17 @@ export class SoloMatchSession {
     return true;
   }
 
-  /** 일시 정지 상태와 세션 설정을 유지한 채 새 대전을 시작합니다. */
+  /**
+   * 일시 정지 상태와 세션 설정을 유지한 채 새 대전을 시작합니다.
+   *
+   * @remarks
+   * `match-started` 관찰자가 세션을 종료하거나 다른 대전을 시작하면 이 대전의 첫 핸드 전달과 봇 예약을 건너뜁니다.
+   *
+   * @throws 관찰자만 실패하면 유효한 대전의 새 상태를 전달하고 필요한 봇 행동을 예약한 뒤 원래 오류를 던집니다.
+   * 세션이 종료되었거나 대전이 교체되었으면 관찰자 오류를 즉시 다시 던집니다.
+   * @throws 첫 핸드 전달만 실패하면 해당 오류를 그대로 던집니다.
+   * @throws `AggregateError` 대전 시작 알림과 첫 핸드 전달이 모두 실패하면 두 오류를 발생 순서대로 담아 던집니다.
+   */
   newMatch(seatCount: SoloSeatCount = this.#seatCount): boolean {
     if (this.#isDisposed) {
       return false;
@@ -155,7 +173,28 @@ export class SoloMatchSession {
     this.#botScheduler.cancel();
     this.#seatCount = seatCount;
     this.#state = state;
-    this.#publishMatchStart();
+    this.#hasPendingStreetBeat = false;
+    const publishVersion = ++this.#publishVersion;
+
+    try {
+      this.#publishMatchStart();
+    } catch (observerError) {
+      if (publishVersion !== this.#publishVersion) {
+        throw observerError;
+      }
+
+      try {
+        this.#publishHand();
+      } catch (handError) {
+        throw new AggregateError([observerError, handError], "Failed to publish solo match start.");
+      }
+
+      throw observerError;
+    }
+
+    if (publishVersion === this.#publishVersion) {
+      this.#publishHand();
+    }
     return true;
   }
 
@@ -193,6 +232,7 @@ export class SoloMatchSession {
 
     this.#botScheduler.cancel();
     this.#isDisposed = true;
+    this.#publishVersion++;
     this.#onLifecycleEvent?.({ type: "session-closed", scope: "solo", timestamp: this.#now() });
   }
 
@@ -205,9 +245,8 @@ export class SoloMatchSession {
     return createMatch(seats, this.#config, this.#rng);
   }
 
-  /** 이전 보드를 확인하기 위한 대기 시간을 초기화하고 새 핸드의 시작을 알립니다. */
+  /** 첫 핸드의 상태를 전달하기 전에 대전 시작을 알립니다. */
   #publishMatchStart() {
-    this.#hasPendingStreetBeat = false;
     this.#onLifecycleEvent?.({
       type: "match-started",
       scope: "solo",
@@ -215,7 +254,6 @@ export class SoloMatchSession {
       handNumber: this.#state.handNumber,
       seatCount: this.#seatCount,
     });
-    this.#publishHand();
   }
 
   /** 해당 좌석의 차례인지 엔진이 확인하도록 하고 거절 사유를 그대로 유지합니다. */
@@ -278,6 +316,7 @@ export class SoloMatchSession {
 
   /** 플레이어에게 보이는 상태를 전달한 뒤 현재 차례인 봇의 행동을 예약합니다. */
   #update() {
+    this.#publishVersion++;
     this.#onUpdate?.(this.getSnapshot());
     this.#scheduleBot();
   }

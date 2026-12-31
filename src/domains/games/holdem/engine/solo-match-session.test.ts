@@ -1,6 +1,7 @@
 // cspell:words holdem preflop
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type { SoloSeatCount } from "../constants/solo-seat-counts.ts";
 import type { HoldemEvent } from "../types/observability.ts";
 import type { SoloMatchSessionOptions, SoloSessionSnapshot } from "./solo-match-session.ts";
 import { SoloMatchSession } from "./solo-match-session.ts";
@@ -33,6 +34,17 @@ function startSession(options: SoloMatchSessionOptions = {}) {
   onTestFinished(() => session.dispose());
 
   return { session, events, updates };
+}
+
+/** 재시작 시 호출자에게 전파된 오류를 원본과 비교할 수 있도록 반환합니다. */
+function captureRestartError(session: SoloMatchSession, seatCount: SoloSeatCount) {
+  try {
+    session.newMatch(seatCount);
+  } catch (error) {
+    return error;
+  }
+
+  expect.fail("Expected newMatch to throw");
 }
 
 /** 보통 속도의 일대일 대전에서 봇이 먼저 행동하는 플롭까지 진행합니다. */
@@ -74,6 +86,191 @@ describe("SoloMatchSession", () => {
     ]);
     expect(updates.map(({ seatCount }) => seatCount)).toEqual([2, 4, 6, 2]);
     expect(session.getSnapshot().view.log).toEqual([]);
+  });
+
+  it("fails construction before the first update when the match start observer throws", () => {
+    const observerError = new Error("Match start observer failed");
+    const onUpdate = vi.fn<() => void>();
+
+    expect(() =>
+      startSession({
+        initialSeatCount: 4,
+        onEvent: ({ type }) => {
+          if (type === "match-started") {
+            throw observerError;
+          }
+        },
+        onUpdate,
+      }),
+    ).toThrow(observerError);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("publishes the new table and schedules the bot before rethrowing a restart error", async () => {
+    const observerError = new Error("Match start observer failed");
+    let updatesAtStart = 0;
+    const { session, events, updates } = startSession({
+      botDelayMs: 350,
+      onEvent: (event) => {
+        if (event.type === "match-started" && event.seatCount === 4) {
+          updatesAtStart = updates.length;
+          throw observerError;
+        }
+      },
+    });
+
+    const failure = captureRestartError(session, 4);
+
+    expect(failure).toBe(observerError);
+    expect(updatesAtStart).toBe(1);
+    expect(updates.map(({ seatCount }) => seatCount)).toEqual([2, 4]);
+    expect(updates.at(-1)).toEqual(session.getSnapshot());
+    expect(updates.at(-1)?.view.actingSeatId).toBe("bot-3");
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(350);
+
+    expect(events.at(-1)).toMatchObject({ type: "bot-acted", seatId: "bot-3" });
+    expect(updates.at(-1)?.view.actingSeatId).toBe(PLAYER_ID);
+  });
+
+  it("skips the update and bot turn when the restart observer disposes the session and throws", () => {
+    const observerError = new Error("Observer failed after disposal");
+    const { session, updates } = startSession({
+      onEvent: (event) => {
+        if (event.type === "match-started" && event.seatCount === 4) {
+          session.dispose();
+          throw observerError;
+        }
+      },
+    });
+
+    const failure = captureRestartError(session, 4);
+
+    expect(failure).toBe(observerError);
+    expect(updates.map(({ seatCount }) => seatCount)).toEqual([2]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("publishes the replacement match once when the restart observer starts it and throws", () => {
+    const observerError = new Error("Observer failed after another restart");
+    const { session, updates } = startSession({
+      onEvent: (event) => {
+        if (event.type === "match-started" && event.seatCount === 4) {
+          session.newMatch(6);
+          throw observerError;
+        }
+      },
+    });
+
+    const failure = captureRestartError(session, 4);
+
+    expect(failure).toBe(observerError);
+    expect(updates.map(({ seatCount }) => seatCount)).toEqual([2, 6]);
+    expect(updates.at(-1)).toEqual(session.getSnapshot());
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("does not duplicate hand publication when the restart observer submits an action and throws", () => {
+    const observerError = new Error("Observer failed after reentrant action");
+    let hasRestarted = false;
+    let hasSubmitted = false;
+    const { session, events, updates } = startSession({
+      botDelayMs: 350,
+      onEvent: (event) => {
+        if (event.type === "match-started" && hasRestarted) {
+          hasSubmitted = session.submitAction({ type: "call" });
+          throw observerError;
+        }
+      },
+    });
+
+    hasRestarted = true;
+    const failure = captureRestartError(session, 2);
+
+    expect(hasSubmitted).toBe(true);
+    expect(failure).toBe(observerError);
+    expect(events.filter(({ type }) => type === "action-applied")).toHaveLength(1);
+    expect(updates).toHaveLength(2);
+    expect(updates.at(-1)).toEqual(session.getSnapshot());
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it("does not duplicate updates when the restart observer pauses the session and throws", () => {
+    const observerError = new Error("Observer failed after pausing");
+    const { session, updates } = startSession({
+      botDelayMs: 350,
+      onEvent: (event) => {
+        if (event.type === "match-started" && event.seatCount === 4) {
+          session.setPaused(true);
+          throw observerError;
+        }
+      },
+    });
+
+    const failure = captureRestartError(session, 4);
+
+    expect(failure).toBe(observerError);
+    expect(updates.map(({ seatCount, isPaused }) => ({ seatCount, isPaused }))).toEqual([
+      { seatCount: 2, isPaused: false },
+      { seatCount: 4, isPaused: true },
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("skips initial hand publication when the restart observer disposes without throwing", () => {
+    const { session, updates } = startSession({
+      onEvent: (event) => {
+        if (event.type === "match-started" && event.seatCount === 4) {
+          session.dispose();
+        }
+      },
+    });
+
+    expect(session.newMatch(4)).toBe(true);
+    expect(updates.map(({ seatCount }) => seatCount)).toEqual([2]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("rethrows the original update error when the restart observer succeeds", () => {
+    const updateError = new Error("Update failed");
+    const { session, events } = startSession({
+      onUpdate: ({ seatCount }) => {
+        if (seatCount === 4) {
+          throw updateError;
+        }
+      },
+    });
+
+    const failure = captureRestartError(session, 4);
+
+    expect(events.at(-1)).toMatchObject({ type: "match-started", seatCount: 4 });
+    expect(failure).toBe(updateError);
+  });
+
+  it("preserves restart observer and update errors in order", () => {
+    const observerError = new Error("Match start observer failed");
+    const updateError = new Error("Update failed");
+    const { session } = startSession({
+      onEvent: (event) => {
+        if (event.type === "match-started" && event.seatCount === 4) {
+          throw observerError;
+        }
+      },
+      onUpdate: ({ seatCount }) => {
+        if (seatCount === 4) {
+          throw updateError;
+        }
+      },
+    });
+
+    const failure = captureRestartError(session, 4);
+
+    expect.assert(failure instanceof AggregateError);
+    expect(failure.message).toBe("Failed to publish solo match start.");
+    expect(failure.errors).toHaveLength(2);
+    expect(failure.errors[0]).toBe(observerError);
+    expect(failure.errors[1]).toBe(updateError);
   });
 
   it("publishes the turn and schedules the bot before notifying a failing observer", async () => {
