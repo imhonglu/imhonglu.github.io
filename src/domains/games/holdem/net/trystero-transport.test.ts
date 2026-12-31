@@ -62,6 +62,24 @@ function roomFixture() {
   return { room, options, connect, events, messages, joins, leaves, errors, send };
 }
 
+/** 각 구독 채널에 이벤트를 한 번씩 발생시킬 수 있는 방을 준비합니다. */
+async function subscriptionFixture() {
+  const { connect, messages, joins, leaves, errors } = roomFixture();
+  const transport = await connect();
+  const guest = { peerId: "guest" };
+  const visit = () => {
+    joins.emit(guest);
+    leaves.emit(guest);
+  };
+  const emit = {
+    onMessage: () => messages.emit("hello", guest),
+    onPeerJoin: visit,
+    onPeerLeave: visit,
+    onError: () => errors.emit({ code: "offline", message: "Offline" }),
+  };
+  return { transport, emit };
+}
+
 describe("TrysteroTransport.connect", () => {
   it("joins the normalized room and announces the local peer on the Hold'em channel", async () => {
     const { room, options, connect, events } = roomFixture();
@@ -251,7 +269,7 @@ describe("TrysteroTransport.connect", () => {
     expect(handler.mock.calls).toEqual([["first"], ["first"], ["second"]]);
   });
 
-  it("unsubscribes duplicate registrations independently", async () => {
+  it("unsubscribes duplicate onPeerJoin registrations independently", async () => {
     const { connect, joins } = roomFixture();
     const { onPeerJoin } = await connect();
     const handler = vi.fn<(peerId: string) => void>();
@@ -260,12 +278,57 @@ describe("TrysteroTransport.connect", () => {
 
     joins.emit({ peerId: "first" });
     stopFirst();
+    stopFirst();
     joins.emit({ peerId: "second" });
     stopSecond();
     joins.emit({ peerId: "third" });
 
     expect(handler.mock.calls).toEqual([["first"], ["first"], ["second"]]);
   });
+
+  it.each(["onMessage", "onPeerLeave", "onError"] as const)(
+    "unsubscribes duplicate %s registrations independently",
+    async (channel) => {
+      const { transport, emit } = await subscriptionFixture();
+      const handler = vi.fn<() => void>();
+      const stopFirst = transport[channel](handler);
+      const stopSecond = transport[channel](handler);
+
+      emit[channel]();
+      expect(handler).toHaveBeenCalledTimes(2);
+
+      handler.mockClear();
+      stopFirst();
+      stopFirst();
+      emit[channel]();
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      handler.mockClear();
+      stopSecond();
+      emit[channel]();
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["onMessage", "onPeerJoin", "onPeerLeave", "onError"] as const)(
+    "calls new listeners and skips removed listeners during the same %s delivery",
+    async (channel) => {
+      const { transport, emit } = await subscriptionFixture();
+      const removed = vi.fn<() => void>();
+      const added = vi.fn<() => void>();
+      transport[channel](() => {
+        stop();
+        transport[channel](added);
+      });
+      const stop = transport[channel](removed);
+
+      emit[channel]();
+
+      expect(removed).not.toHaveBeenCalled();
+      // 입장 구독은 기존 피어를 즉시 알린 뒤 현재 입장 이벤트도 전달합니다.
+      expect(added).toHaveBeenCalledTimes(channel === "onPeerJoin" ? 2 : 1);
+    },
+  );
 
   it("notifies departure subscribers even when the observer throws", async () => {
     const { connect, joins, leaves, options } = roomFixture();

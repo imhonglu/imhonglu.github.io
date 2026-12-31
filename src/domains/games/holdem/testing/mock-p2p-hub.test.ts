@@ -4,7 +4,92 @@ import type { P2pTransportError } from "../types/p2p-transport.ts";
 import { MockP2pHub } from "./mock-p2p-hub.ts";
 import type { MockWirePacket } from "./mock-p2p-hub.ts";
 
+/** 각 구독 채널에 이벤트를 한 번씩 발생시킬 수 있는 방을 준비합니다. */
+function subscriptionFixture() {
+  const hub = new MockP2pHub();
+  const transport = hub.connect("host");
+  onTestFinished(transport.leave);
+  const visit = () => {
+    const guest = hub.connect("guest");
+    guest.onPeerJoin(vi.fn());
+    hub.disconnect("guest");
+  };
+  const emit = {
+    onMessage: () => hub.send("guest", "host", "hello"),
+    onPeerJoin: visit,
+    onPeerLeave: visit,
+    onError: () => hub.fail("host"),
+  };
+  return { transport, emit };
+}
+
 describe("MockP2pHub", () => {
+  it.each(["onMessage", "onPeerJoin", "onPeerLeave", "onError"] as const)(
+    "unsubscribes duplicate %s registrations independently",
+    (channel) => {
+      const { transport, emit } = subscriptionFixture();
+      const handler = vi.fn<() => void>();
+      const stopFirst = transport[channel](handler);
+      const stopSecond = transport[channel](handler);
+
+      emit[channel]();
+      expect(handler).toHaveBeenCalledTimes(2);
+
+      handler.mockClear();
+      stopFirst();
+      stopFirst();
+      emit[channel]();
+      expect(handler).toHaveBeenCalledTimes(1);
+
+      handler.mockClear();
+      stopSecond();
+      emit[channel]();
+      expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["onMessage", "onPeerJoin", "onPeerLeave", "onError"] as const)(
+    "calls new listeners and skips removed listeners during the same %s delivery",
+    (channel) => {
+      const { transport, emit } = subscriptionFixture();
+      const removed = vi.fn<() => void>();
+      const added = vi.fn<() => void>();
+      transport[channel](() => {
+        stop();
+        transport[channel](added);
+      });
+      const stop = transport[channel](removed);
+
+      emit[channel]();
+
+      expect(removed).not.toHaveBeenCalled();
+      // 입장 구독은 기존 피어를 즉시 알린 뒤 현재 입장 이벤트도 전달합니다.
+      expect(added).toHaveBeenCalledTimes(channel === "onPeerJoin" ? 2 : 1);
+    },
+  );
+
+  it("isolates queued packets and unsubscribes across connections with the same ID", () => {
+    const hub = new MockP2pHub();
+    const previous = hub.connect("host");
+    onTestFinished(previous.leave);
+    const handler = vi.fn<(payload: string, from: string) => void>();
+    const stopPrevious = previous.onMessage(handler);
+
+    hub.pauseDelivery();
+    hub.send("guest", "host", "old");
+    hub.disconnect("host");
+    const current = hub.connect("host");
+    onTestFinished(current.leave);
+    current.onMessage(handler);
+
+    hub.resumeDelivery();
+    expect(handler).not.toHaveBeenCalled();
+
+    stopPrevious();
+    hub.send("guest", "host", "new");
+    expect(handler).toHaveBeenCalledExactlyOnceWith("new", "guest");
+  });
+
   it("removes only the failed join listener when replay throws", () => {
     const hub = new MockP2pHub();
     const host = hub.connect("host");
