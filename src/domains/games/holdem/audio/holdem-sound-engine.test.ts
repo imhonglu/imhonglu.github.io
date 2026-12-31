@@ -1,4 +1,6 @@
-// cspell:words holdem
+// cspell:words holdem preflop
+import { setImmediate } from "node:timers/promises";
+
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
@@ -38,7 +40,7 @@ function recordNodes<T>(create: () => T) {
 }
 
 /** Web Audio 그래프와 0이 아닌 시각에서 시작하는 오디오 시계에 예약한 이벤트를 기록합니다. */
-function createPlayer(isInitiallyMuted = false) {
+function createPlayer(isInitiallyMuted = false, now = Date.now, rng = () => 0.25) {
   const oscillators = recordNodes(() => ({ ...source(), type: "sine", frequency: parameter() }));
   const noise = recordNodes(source);
   const filters = recordNodes(() => ({
@@ -76,7 +78,12 @@ function createPlayer(isInitiallyMuted = false) {
     vi.unstubAllGlobals();
   });
   const createAudioContext = vi.fn<() => AudioContext>(() => new AudioContext());
-  const player = new HoldemSoundEngine({ isInitiallyMuted, createAudioContext, rng: () => 0.25 });
+  const player = new HoldemSoundEngine({
+    isInitiallyMuted,
+    createAudioContext,
+    now,
+    rng,
+  });
   onTestFinished(() => player.dispose());
 
   return {
@@ -90,6 +97,37 @@ function createPlayer(isInitiallyMuted = false) {
     outputs: () =>
       gains.nodes.filter((node) => node.connect.mock.calls[0]?.[0] === context.destination),
   };
+}
+
+/** 오디오 시계가 멈춘 동안의 경과 시간과 재개 시점을 직접 제어합니다. */
+function createSuspendedPlayer() {
+  const now = vi.fn<() => number>(() => 0);
+  const audio = createPlayer(false, now);
+  const pending = Promise.withResolvers<void>();
+  audio.context.state = "suspended";
+  audio.context.resume.mockReturnValue(pending.promise);
+  onTestFinished(() => pending.resolve());
+
+  return {
+    ...audio,
+    now,
+    resume: async (elapsedMs = 0) => {
+      now.mockReturnValue(elapsedMs);
+      audio.context.state = "running";
+      pending.resolve();
+      await pending.promise;
+    },
+  };
+}
+
+/** 재개 요청과 완료 콜백에서 처리하지 않은 거부를 기록합니다. */
+function trackUnhandledRejections() {
+  const unhandled = vi.fn<() => void>();
+  process.on("unhandledRejection", unhandled);
+  onTestFinished(() => {
+    process.off("unhandledRejection", unhandled);
+  });
+  return unhandled;
 }
 
 function playAll(player: HoldemSoundPlayer) {
@@ -108,26 +146,113 @@ function playAll(player: HoldemSoundPlayer) {
 }
 
 describe("HoldemSoundEngine", () => {
-  it("opens once on demand and retries a suspended context after a rejected resume", () => {
+  it("opens once on demand and retries a suspended context after a rejected resume", async () => {
     const { player, createAudioContext, context, gains } = createPlayer();
+    const unhandled = trackUnhandledRejections();
     expect(player.isMuted()).toBe(false);
     expect(createAudioContext).not.toHaveBeenCalled();
     context.state = "suspended";
     context.resume.mockRejectedValueOnce(new Error("Gesture required"));
     player.unlock();
+    await setImmediate();
+    expect(unhandled).not.toHaveBeenCalled();
     expect(gains).toHaveLength(0);
     player.playCheck();
+    expect(context.resume).toHaveBeenCalledTimes(2);
     context.state = "running";
     player.unlock();
     expect(context.resume).toHaveBeenCalledTimes(2);
     expect(createAudioContext).toHaveBeenCalledTimes(1);
   });
 
-  it.each(["suspended", "interrupted"])("drops cues while the context is %s", (state) => {
-    const { player, context, gains, oscillators, noise, filters } = createPlayer();
+  it("handles a clock failure during resume without leaking a rejection", async () => {
+    const { player, now, resume, oscillators } = createSuspendedPlayer();
+    const unhandled = trackUnhandledRejections();
+    player.playUiClick();
+    now.mockImplementationOnce(() => {
+      throw new Error("Clock unavailable");
+    });
+
+    await resume();
+    await setImmediate();
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(oscillators).toHaveLength(0);
+    player.playUiClick();
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it("uses the monotonic clock even when the system clock jumps forward", async () => {
+    const { context, oscillators } = createPlayer();
+    using wallClock = vi.spyOn(Date, "now").mockReturnValue(0);
+    using clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const player = new HoldemSoundEngine();
+    onTestFinished(() => player.dispose());
+    context.state = "suspended";
+    const resumed = Promise.resolve();
+    context.resume.mockReturnValueOnce(resumed);
+    player.playTurnCue();
+
+    wallClock.mockReturnValue(10_000);
+    clock.mockReturnValue(250);
+    context.state = "running";
+    await resumed;
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it("skips only the cue whose scheduling clock throws", async () => {
+    const { player, now, resume, oscillators } = createSuspendedPlayer();
+    now.mockImplementationOnce(() => {
+      throw new Error("Clock unavailable");
+    });
+
+    expect(() => player.playTurnCue()).not.toThrow();
+    player.playUiClick();
+    expect(now).toHaveBeenCalledTimes(2);
+    await resume(100);
+    expect(now).toHaveBeenCalledTimes(3);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]?.frequency.setValueAtTime).toHaveBeenCalledWith(1100, 2);
+  });
+
+  it("keeps valid cues when a later scheduling time is NaN", async () => {
+    const { player, now, resume, oscillators } = createSuspendedPlayer();
+    player.playTurnCue();
+    now.mockReturnValueOnce(NaN);
+    player.playUiClick();
+    await resume(100);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]?.frequency.setValueAtTime).toHaveBeenCalledWith(660, 2);
+  });
+
+  it.each([-10_000, NaN, Infinity])(
+    "discards cues when the resume clock reads %s",
+    async (time) => {
+      const { player, resume, oscillators } = createSuspendedPlayer();
+      player.playTurnCue();
+      await resume(time);
+      expect(oscillators).toHaveLength(0);
+    },
+  );
+
+  it("prunes a future cue even if the clock catches up before playback", async () => {
+    const { player, now, resume, oscillators } = createSuspendedPlayer();
+    now.mockReturnValue(100);
+    player.playTurnCue();
+    now.mockReturnValue(0);
+    player.playUiClick();
+    await resume(100);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]?.frequency.setValueAtTime).toHaveBeenCalledWith(1100, 2);
+  });
+
+  it.each(["suspended", "interrupted"])("holds cues while the context is %s", async (state) => {
+    const { player, context, gains, oscillators, noise, filters, now } = createSuspendedPlayer();
     context.state = state;
+    const resumed = Promise.resolve();
+    context.resume.mockReturnValue(resumed);
     player.playDeal();
     player.playUiClick();
+    await resumed;
     expect(context.resume).toHaveBeenCalled();
     expect(gains).toHaveLength(0);
     expect(oscillators).toHaveLength(0);
@@ -135,11 +260,260 @@ describe("HoldemSoundEngine", () => {
     expect(filters).toHaveLength(0);
     expect(context.createBuffer).not.toHaveBeenCalled();
 
+    now.mockReturnValue(251);
     context.state = "running";
     player.playUiClick();
     expect(oscillators).toHaveLength(1);
     expect(oscillators[0]?.start).toHaveBeenCalledWith(context.currentTime);
     expect(noise).toHaveLength(0);
+  });
+
+  it("plays the first click at the resumed audio time after exactly 250 ms", async () => {
+    const { player, context, oscillators, resume } = createSuspendedPlayer();
+    player.playUiClick();
+    expect(oscillators).toHaveLength(0);
+
+    context.currentTime = 3;
+    await resume(250);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]?.start).toHaveBeenCalledWith(3);
+  });
+
+  it("discards a page-load cue when audio resumes after 251 ms", async () => {
+    const { player, noise, resume } = createSuspendedPlayer();
+    player.playDeal();
+    await resume(251);
+    expect(noise).toHaveLength(0);
+  });
+
+  it("plays only the 250 ms cue when another cue has waited 251 ms", async () => {
+    const { player, now, resume, oscillators } = createSuspendedPlayer();
+    player.playTurnCue();
+    now.mockReturnValue(1);
+    player.playUiClick();
+
+    await resume(251);
+    expect(oscillators).toHaveLength(1);
+    expect(oscillators[0]?.frequency.setValueAtTime).toHaveBeenCalledWith(1100, 2);
+  });
+
+  it.each([
+    { elapsedMs: 100, dealAt: 2.42, showdownAt: 4.2 },
+    { elapsedMs: 200, dealAt: 2.32, showdownAt: 4.1 },
+    { elapsedMs: 250, dealAt: 2.27, showdownAt: 4.05 },
+  ])(
+    "deducts $elapsedMs ms from deal and showdown delays",
+    async ({ elapsedMs, dealAt, showdownAt }) => {
+      const { player, resume, noise, oscillators } = createSuspendedPlayer();
+      player.playDeal(1, 0, 520);
+      player.playShowdown(true, 2300);
+
+      await resume(elapsedMs);
+      expect(noise[0]?.start.mock.calls[0]?.[0]).toBeCloseTo(dealAt, 6);
+      expect(oscillators[0]?.start.mock.calls[0]?.[0]).toBeCloseTo(showdownAt, 6);
+    },
+  );
+
+  it("starts overdue cues immediately and preserves the spacing between cards", async () => {
+    const { player, resume, noise, oscillators } = createSuspendedPlayer();
+    player.playDeal(2, 110, 120);
+    player.playShowdown(false, 100);
+
+    await resume(200);
+    expect(noise.map((node) => node.start.mock.calls[0]?.[0])).toEqual([2, 2.11]);
+    expect(oscillators[0]?.start).toHaveBeenCalledWith(2);
+  });
+
+  it("uses the same 250 ms deadline even if the first cue takes 1 ms to synthesize", async () => {
+    const { player, context, now, resume, noise, oscillators } = createSuspendedPlayer();
+    const createBufferSource = context.createBufferSource;
+    context.createBufferSource = () => {
+      now.mockReturnValue(251);
+      return createBufferSource();
+    };
+    player.playDeal();
+    player.playUiClick();
+
+    await resume(250);
+    expect(noise).toHaveLength(1);
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it.each(["setMuted", "cancelPending", "dispose"] as const)(
+    "discards cues on %s before playback resumes",
+    async (operation) => {
+      const { player, oscillators, resume } = createSuspendedPlayer();
+      player.playUiClick();
+      if (operation === "setMuted") {
+        player.setMuted(true);
+        player.setMuted(false);
+      } else {
+        player[operation]();
+      }
+
+      await resume();
+      expect(oscillators).toHaveLength(0);
+    },
+  );
+
+  it.each(["automatic", "unlock"])(
+    "plays queued cues once when %s resume finishes first",
+    async (first) => {
+      const { player, context, oscillators, resume } = createSuspendedPlayer();
+      player.playTurnCue();
+      player.playUiClick();
+      expect(context.resume).toHaveBeenCalledOnce();
+      const unlock = Promise.withResolvers<void>();
+      onTestFinished(() => unlock.resolve());
+      context.resume.mockReturnValueOnce(unlock.promise);
+      player.unlock();
+      expect(context.resume).toHaveBeenCalledTimes(2);
+
+      const resumeUnlock = async () => {
+        context.state = "running";
+        unlock.resolve();
+        await unlock.promise;
+      };
+      const finishFirst = first === "automatic" ? resume : resumeUnlock;
+      const finishLast = first === "automatic" ? resumeUnlock : resume;
+      await finishFirst();
+      expect(oscillators.map((node) => node.type)).toEqual(["triangle", "sine"]);
+      await finishLast();
+      expect(oscillators).toHaveLength(2);
+    },
+  );
+
+  it("retries on click or keydown while the touch pointerdown unlock is pending", async () => {
+    const { player, context, oscillators, resume } = createSuspendedPlayer();
+    const pointerDown = Promise.withResolvers<void>();
+    onTestFinished(() => pointerDown.resolve());
+    context.resume.mockReturnValueOnce(pointerDown.promise);
+    player.unlock();
+    player.playTurnCue();
+    expect(context.resume).toHaveBeenCalledOnce();
+
+    player.unlock();
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    await resume();
+    expect(oscillators).toHaveLength(1);
+    pointerDown.resolve();
+    await pointerDown.promise;
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it("keeps the unlock request pending when the earlier resume rejects", async () => {
+    const { player, context, noise, oscillators, resume } = createSuspendedPlayer();
+    context.resume.mockRejectedValueOnce(new Error("Gesture required"));
+    player.playDeal();
+    player.unlock();
+    await setImmediate();
+
+    player.playUiClick();
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    await resume();
+    expect(noise).toHaveLength(1);
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it("plays queued cues before a new cue when running before resume settles", async () => {
+    const { player, context, oscillators, resume } = createSuspendedPlayer();
+    player.playTurnCue();
+    context.state = "running";
+    player.playUiClick();
+    expect(oscillators.map((node) => node.frequency.setValueAtTime.mock.calls[0]?.[0])).toEqual([
+      660, 1100,
+    ]);
+    await resume();
+    expect(oscillators).toHaveLength(2);
+  });
+
+  it("resumes all 17 cues of a six-player preflop all-in with one request", async () => {
+    const { player, context, filters, oscillators, resume } = createSuspendedPlayer();
+    player.playChips("all-in");
+    for (let i = 0; i < 15; i++) {
+      player.playDeal(1, 0, i * 100);
+    }
+    player.playShowdown(false, 1500);
+
+    await resume();
+    expect(oscillators[0]?.frequency.setValueAtTime).toHaveBeenCalledWith(125, 2);
+    expect(filters.filter((filter) => filter.type === "bandpass")).toHaveLength(15);
+    expect(oscillators.at(-2)?.start).toHaveBeenCalledWith(3.5);
+    expect(oscillators.at(-1)?.type).toBe("triangle");
+    expect(context.resume).toHaveBeenCalledOnce();
+  });
+
+  it("keeps only the 24 newest cues while suspended", async () => {
+    const { player, noise, oscillators, resume } = createSuspendedPlayer();
+    player.playDeal();
+    player.playCheck();
+    player.playTurnCue();
+    for (let i = 0; i < 23; i++) {
+      player.playUiClick();
+    }
+    await resume();
+    expect(noise).toHaveLength(0);
+    expect(oscillators).toHaveLength(24);
+    expect(oscillators[0]?.type).toBe("triangle");
+  });
+
+  it("retries on unlock after a synchronous resume failure", async () => {
+    const { player, context, oscillators, resume } = createSuspendedPlayer();
+    context.resume.mockImplementationOnce(() => {
+      throw new Error("Gesture required");
+    });
+    player.playUiClick();
+    player.unlock();
+    await resume();
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it("skips the remaining cues when playback cancels the pending batch", async () => {
+    const { player, context, noise, oscillators, resume } = createSuspendedPlayer();
+    player.playDeal(2);
+    player.playUiClick();
+    const createBufferSource = context.createBufferSource;
+    context.createBufferSource = () => {
+      player.cancelPending();
+      return createBufferSource();
+    };
+
+    await resume();
+    expect(noise).toHaveLength(1);
+    expect(oscillators).toHaveLength(0);
+  });
+
+  it.each(["setMuted", "cancelPending", "dispose"] as const)(
+    "does not recreate the output after %s during the first deal pulse",
+    (operation) => {
+      const { player, context, outputs, noise } = createPlayer();
+      const createBufferSource = context.createBufferSource;
+      context.createBufferSource = () => {
+        if (operation === "setMuted") {
+          player.setMuted(true);
+        } else {
+          player[operation]();
+        }
+        return createBufferSource();
+      };
+
+      player.playDeal(2);
+      expect(outputs()).toHaveLength(1);
+      expect(noise).toHaveLength(1);
+    },
+  );
+
+  it("creates no output when the first shuffle draw mutes playback", () => {
+    const rng = vi.fn<() => number>(() => 0.25);
+    const { player, outputs } = createPlayer(false, Date.now, rng);
+    rng.mockImplementationOnce(() => {
+      player.setMuted(true);
+      return 0.25;
+    });
+
+    player.playShuffle();
+    expect(player.isMuted()).toBe(true);
+    expect(outputs()).toHaveLength(0);
   });
 
   it("silences pending cues without muting the next output", () => {

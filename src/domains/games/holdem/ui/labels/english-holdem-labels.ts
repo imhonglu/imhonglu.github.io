@@ -104,6 +104,7 @@ export const ENGLISH_HOLDEM_LABELS = buildHoldemTerms({
     riverLocked: "River complete",
     unseenPrefix: "",
     unseenSuffix: " unseen",
+    remainingSuitsLabel: "Remaining by suit",
     preflopShapes: {
       "pocket-pair": "Pocket Pair",
       "suited-connector": "Suited Connector",

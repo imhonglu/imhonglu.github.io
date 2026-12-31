@@ -15,6 +15,7 @@ import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { HOLDEM_TERM_TARGET } from "./holdem-touch-targets.ts";
 import { holdemTypography } from "./holdem-typography.ts";
+import { isViewerTurn } from "./is-viewer-turn.ts";
 import { renderSeat, type RenderSeatHintOptions } from "./render-seat.ts";
 
 /** 좌석과 보드에 함께 적용할 카드 강조와 상태 안내입니다. */
@@ -118,7 +119,7 @@ function tableStatus(view: SeatTableView, labels: HoldemLabels) {
     return "";
   }
 
-  return actor.id === view.viewerSeatId ? labels.yourTurn : `${labels.toAct} - ${actor.name}`;
+  return isViewerTurn(view) ? labels.yourTurn : `${labels.toAct} - ${actor.name}`;
 }
 
 /** 테이블의 핸드 정보와 좌석, 진행 단계, 팟, 공용 카드와 상태 안내를 관리합니다. */
@@ -128,7 +129,11 @@ export class HoldemBoard {
     "div",
     [
       `holdem-table ${holdemSurfaces.frame} relative grid flex-1 grid-rows-[auto_auto_1fr_auto] items-center gap-2 overflow-hidden bg-panel`,
+      "transition-[border-color,box-shadow] duration-(--duration-normal) ease-out motion-reduce:transition-none",
+      "[&.holdem-table--your-turn]:border-caution [&.holdem-table--your-turn]:inset-ring-2 [&.holdem-table--your-turn]:inset-ring-caution/25",
       "md:before:pointer-events-none md:before:absolute md:before:inset-x-10 md:before:inset-y-11 md:before:rounded-full md:before:border md:before:border-line-strong/60 md:before:bg-canvas/40 md:before:content-['']",
+      "md:before:transition-colors md:before:duration-(--duration-normal) md:motion-reduce:before:transition-none",
+      "md:[&.holdem-table--your-turn]:before:border-caution/50",
       "px-[clamp(0.75rem,2vw,1.25rem)] py-2 text-center",
       "max-sm:gap-2 max-sm:px-2 max-sm:py-2",
       "motion-safe:[&.holdem-table--allin]:animate-[holdem-table-impact_var(--duration-slow)_var(--ease-out)]",
@@ -175,9 +180,13 @@ export class HoldemBoard {
     "div",
     "holdem-board grid w-full max-w-92 grid-cols-5 gap-[clamp(0.375rem,1vw,0.75rem)] max-lg:my-1",
   );
+  readonly #statusSlot = createElement(
+    "div",
+    "holdem-status-slot flex min-h-8.5 w-full items-center justify-center max-sm:min-h-0",
+  );
   readonly #status = createElement(
     "div",
-    "holdem-status min-h-8.5 w-full max-w-92 rounded-md border border-line bg-elevated px-3 py-1.5 text-sm leading-snug font-semibold text-balance max-sm:[&.holdem-status--routine]:sr-only [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas [&.holdem-status--your-turn]:w-fit [&.holdem-status--your-turn]:border-caution [&.holdem-status--your-turn]:bg-caution-surface [&.holdem-status--your-turn]:text-caution motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
+    "holdem-status min-h-8.5 w-full max-w-92 rounded-md border border-line bg-elevated px-3 py-1.5 text-sm leading-snug font-semibold text-balance [&.holdem-status--routine]:sr-only [&.holdem-status--routine]:min-h-0 [&.holdem-status--settled]:border-positive [&.holdem-status--settled]:bg-positive [&.holdem-status--settled]:text-canvas motion-safe:[&.holdem-status--settled]:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
   );
 
   #lastHandNumber: number | null = null;
@@ -202,7 +211,8 @@ export class HoldemBoard {
     });
     summary.append(this.#streets, this.#pot);
     this.#status.setAttribute("role", "status");
-    this.#center.append(summary, this.#pots, this.#board, this.#status);
+    this.#statusSlot.append(this.#status);
+    this.#center.append(summary, this.#pots, this.#board, this.#statusSlot);
     this.element.append(this.#meta, this.#opponents, this.#center, this.#player);
   }
 
@@ -288,12 +298,10 @@ export class HoldemBoard {
     this.#renderCards(view, transition, winningCards, hintedCards, tier);
 
     const isRoutine = result === null && options.statusMessage == null;
-    const isViewerTurn =
-      isRoutine && view.viewerSeatId !== null && view.viewerSeatId === view.actingSeatId;
 
+    this.element.classList.toggle("holdem-table--your-turn", isViewerTurn(view));
     this.#status.classList.toggle("holdem-status--settled", result !== null);
-    this.#status.classList.toggle("holdem-status--your-turn", isViewerTurn);
-    // 모바일에서도 스크린 리더가 차례 변경을 읽도록 일반 안내는 화면에서만 숨깁니다.
+    // 스크린 리더가 차례 변경을 읽도록 일반 안내는 화면에서만 숨깁니다.
     this.#status.classList.toggle("holdem-status--routine", isRoutine);
     // 화면을 복원할 때도 승리한 좌석과 카드에 애니메이션이 다시 적용될 수 있습니다.
     this.#status.style.animationName = isTransitionEnabled ? "" : "none";

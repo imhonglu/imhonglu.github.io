@@ -299,12 +299,17 @@ describe("HoldemP2pController", () => {
 
   it("P2P 기본 안내에서 현재 차례인 플레이어만 강조한다", async () => {
     const { host, guest } = await startHeadsUpMatch();
-    const turn = ".holdem-status--your-turn";
-    expect(host.container.querySelector(turn)?.textContent).toBe(labels.yourTurn);
+    const turn = ".holdem-table--your-turn";
+    const status = '.holdem-table [role="status"]';
+    expect(host.container.querySelector(turn)).not.toBeNull();
+    expect(host.container.querySelector(status)?.textContent).toBe(labels.yourTurn);
     expect(guest.container.querySelector(turn)).toBeNull();
+    expect(guest.container.querySelector(status)?.textContent).toContain(labels.toAct);
     host.click("action-call");
     expect(host.container.querySelector(turn)).toBeNull();
-    expect(guest.container.querySelector(turn)?.textContent).toBe(labels.yourTurn);
+    expect(host.container.querySelector(status)?.textContent).toContain(labels.toAct);
+    expect(guest.container.querySelector(turn)).not.toBeNull();
+    expect(guest.container.querySelector(status)?.textContent).toBe(labels.yourTurn);
   });
 
   it("한국어 경기에서 게스트가 나가면 퇴장 문구를 표시하고 영어로 전환하면 즉시 번역한다", async () => {

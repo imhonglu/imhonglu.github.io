@@ -111,10 +111,13 @@ describe("renderActions", () => {
     expect(sizing?.querySelector("[data-term]")).toBeNull();
     expect(sizing?.classList).toContain("flex-wrap");
     expect(sizing?.classList).toContain("gap-2");
+    expect(sizing?.classList).toContain("max-sm:gap-1.5");
     const track = slider().parentElement;
     expect(track?.parentElement).toBe(sizing);
     expect(track?.classList).toContain("min-w-[8rem]!");
+    expect(track?.classList).toContain("max-sm:min-w-[6rem]!");
     expect(track?.classList).toContain("flex-1");
+    expect(sizing?.querySelector("button")?.parentElement?.classList).toContain("max-sm:gap-1");
     expect(slider().classList).toContain("w-full");
   });
 

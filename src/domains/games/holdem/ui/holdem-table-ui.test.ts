@@ -1213,12 +1213,33 @@ describe("HoldemTableUi", () => {
     expect(onMuteChange.mock.calls).toEqual([[true], [false]]);
   });
 
+  it.each(["pointerdown", "keydown"])(
+    "dispose 후 기존 테이블의 %s 입력으로 소리를 활성화하지 않는다",
+    (type) => {
+      const sound = createSoundPlayer();
+      const { ui, button } = mountTable(sound);
+      ui.render(opening, betting);
+      const target = button("quick-half");
+
+      target.dispatchEvent(new Event(type));
+      expect(sound.unlock).toHaveBeenCalledOnce();
+
+      ui.dispose();
+      expect(target.isConnected).toBe(false);
+      target.dispatchEvent(new Event(type));
+      expect(sound.unlock).toHaveBeenCalledOnce();
+    },
+  );
+
   it("unlocks on table gestures and acknowledges sizing and match controls", () => {
     const sound = createSoundPlayer();
     const { ui, button } = mountTable(sound);
     ui.render(opening, betting);
-    button("quick-half").dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    button("quick-half").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true }));
+    const target = button("quick-half");
+    target.addEventListener("pointerdown", (event) => event.stopPropagation());
+    target.addEventListener("keydown", (event) => event.stopPropagation());
+    target.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true }));
     expect(sound.unlock).toHaveBeenCalledTimes(2);
 
     for (const name of ["quick-half", "quick-pot", "quick-max", "new-match", "seat-count-2"]) {
@@ -1859,26 +1880,38 @@ describe("HoldemTableUi", () => {
     expect(container.querySelector('[data-testid="holdem-pot"]')?.textContent).toBe("Pot 160");
   });
 
-  it("highlights only the viewer's turn and switches to the settlement color", () => {
+  it("내 차례에는 테이블을 강조하고 중앙에는 경고와 정산 결과만 표시한다", () => {
     const { ui, container } = mountTable();
     ui.render(opening, betting);
-    const status = container.querySelector(".holdem-status")?.classList;
-    expect(status).toContain("holdem-status--your-turn");
+    const table = container.querySelector(".holdem-table");
+    expect.assert(table);
+    const status = table.querySelector('.holdem-status[role="status"]');
+    expect.assert(status);
+    expect(table.classList).toContain("holdem-table--your-turn");
+    expect(status.classList).toContain("holdem-status--routine");
+    expect(status.textContent).toBe("Your turn");
 
     ui.render({ ...opening, actingSeatId: "B" }, betting);
-    expect(status).not.toContain("holdem-status--your-turn");
+    expect(table.classList).not.toContain("holdem-table--your-turn");
+    expect(status.classList).toContain("holdem-status--routine");
+    expect(status.textContent).toBe("To act - Bob");
 
     ui.render(opening, betting);
-    expect(status).toContain("holdem-status--your-turn");
+    expect(table.classList).toContain("holdem-table--your-turn");
     ui.render(opening, betting, { statusMessage: "Waiting" });
-    expect(status).not.toContain("holdem-status--your-turn");
+    expect(table.classList).toContain("holdem-table--your-turn");
+    expect(status.classList).not.toContain("holdem-status--routine");
+    expect(status.textContent).toBe("Waiting");
 
     ui.render(facingBet, raising);
-    expect(status).toContain("holdem-status--your-turn");
+    expect(table.classList).toContain("holdem-table--your-turn");
+    expect(status.classList).toContain("holdem-status--routine");
+    expect(status.textContent).toBe("Your turn");
     ui.render(finished, raising);
-    expect(status).not.toContain("holdem-status--your-turn");
-    expect(status).toContain("holdem-status--settled");
-    expect(status).toContain("[&.holdem-status--settled]:bg-positive");
+    expect(table.classList).not.toContain("holdem-table--your-turn");
+    expect(status.classList).not.toContain("holdem-status--routine");
+    expect(status.classList).toContain("holdem-status--settled");
+    expect(status.classList).toContain("[&.holdem-status--settled]:bg-positive");
   });
 
   it("centers the board and matching status between the opponents and the viewer", () => {
@@ -1986,8 +2019,8 @@ describe("HoldemTableUi", () => {
     const { container } = mountTable();
     const dock = container.querySelector(".holdem-action-dock");
     const controls = dock?.querySelector(".holdem-controls");
-    expect(controls?.classList).toContain("min-h-[104px]");
-    expect(controls?.classList).toContain("max-sm:min-h-[100px]");
+    expect(controls?.classList).toContain("min-h-[140px]");
+    expect(controls?.classList).toContain("max-sm:min-h-[132px]");
     expect(controls?.className).not.toContain("max-h-");
     expect(dock?.classList).not.toContain("overflow-y-auto");
   });
@@ -2054,7 +2087,7 @@ describe("HoldemTableUi", () => {
     const vignette = getVignette(container);
     ui.render(opening, betting);
     expect(vignette.dataset.vignette).toBe("turn");
-    expect(vignette.classList).toContain("opacity-55");
+    expect(vignette.classList).toContain("opacity-35");
     expect(vignette.className).toContain("motion-safe:animate-[holdem-vignette-turn_550ms_");
 
     ui.render(opening, betting, { statusMessage: "Reconnecting" });
@@ -2083,7 +2116,7 @@ describe("HoldemTableUi", () => {
 
     vignette.dispatchEvent(new Event("animationend"));
     expect(vignette.dataset.vignette).toBe("turn");
-    expect(vignette.classList).toContain("opacity-55");
+    expect(vignette.classList).toContain("opacity-35");
     expect(vignette.className).not.toContain("animate-[");
   });
 
@@ -2948,7 +2981,8 @@ describe("HoldemTableUi", () => {
       expect(button("action-bet")).toBe(raise);
       const status = container.querySelector('[role="status"]');
       expect(status?.textContent).toBe(statusMessage ?? "Your turn");
-      expect(status?.classList.contains("holdem-status--your-turn")).toBe(statusMessage === null);
+      expect(status?.classList.contains("holdem-status--routine")).toBe(statusMessage === null);
+      expect(container.querySelector(".holdem-table--your-turn")).not.toBeNull();
     }
     raise.click();
     expect(onAction.mock.calls).toEqual([[{ type: "raise", amount: 280 }]]);

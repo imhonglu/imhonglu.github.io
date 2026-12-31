@@ -344,7 +344,7 @@ export function renderSeat(
 
   const metaSlot = createElement(
     "div",
-    "holdem-seat-meta flex min-h-5 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap",
+    "holdem-seat-meta flex min-h-6 w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap",
   );
 
   if (seat.streetBet > 0 && view.result === null) {

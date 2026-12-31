@@ -171,7 +171,7 @@ function renderDraw(draw: HandHintDraw, labels: HoldemLabels) {
 }
 
 /**
- * 현재 패와 드로우 목록, 수트별 미공개 카드 수를 덱 트래커에 표시합니다.
+ * 현재 패와 드로우 목록, 무늬별 남은 카드 수를 덱 트래커에 표시합니다.
  *
  * @param hint - 핸드 사이에 `null`을 전달하면 데스크톱에서 목록 높이를 유지하고 안내 문구를 표시합니다.
  */
@@ -224,7 +224,7 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
 
   const draws = createElement(
     "div",
-    "holdem-tracker-draws mt-2 flex flex-col gap-2 overflow-y-auto pr-0.5 max-lg:h-auto max-lg:max-h-56 lg:h-40",
+    "holdem-tracker-draws mt-2 flex flex-col gap-2 overflow-y-auto pr-0.5 pb-1 max-lg:h-auto max-lg:max-h-56 lg:h-46",
   );
 
   if (hint && hint.draws.length > 0) {
@@ -250,9 +250,23 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
     );
   }
 
+  const deck = createElement("div", "holdem-tracker-deck mt-2 border-t border-line pt-2");
+  const suitsHeader = createElement(
+    "div",
+    "holdem-tracker-suits-header mb-1.5 flex items-baseline justify-between gap-2",
+  );
+  suitsHeader.append(
+    termLabel(
+      hint ? "table:remaining-suits" : null,
+      "holdem-tracker-suits-label text-xs font-medium text-ink-muted",
+      copy.remainingSuitsLabel,
+      "tracker:remaining-suits",
+    ),
+  );
+
   const suits = createElement(
     "div",
-    "holdem-tracker-suits mt-2 grid grid-cols-4 gap-1 border-t border-line pt-2 text-center font-mono text-xs tabular-nums",
+    "holdem-tracker-suits grid grid-cols-4 gap-1 text-center font-mono text-xs tabular-nums",
   );
 
   for (const suit of SUITS) {
@@ -265,7 +279,8 @@ export function renderDeckTracker(hint: HandHint | null, labels: HoldemLabels): 
     );
   }
 
-  tracker.append(header, current, draws, suits);
+  deck.append(suitsHeader, suits);
+  tracker.append(header, current, draws, deck);
 
   return tracker;
 }

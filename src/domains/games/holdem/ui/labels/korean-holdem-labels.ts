@@ -99,6 +99,7 @@ export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({
     riverLocked: "리버 확정",
     unseenPrefix: "미공개 ",
     unseenSuffix: "장",
+    remainingSuitsLabel: "무늬별 남은 카드",
     preflopShapes: {
       "pocket-pair": "포켓 페어",
       "suited-connector": "수티드 커넥터",

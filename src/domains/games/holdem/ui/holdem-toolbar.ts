@@ -245,7 +245,7 @@ export class HoldemToolbar {
       },
     });
 
-    this.#soundToggle = button("sound-toggle", holdemButtons.toolbarUtility, () => {
+    this.#soundToggle = button("sound-toggle", holdemButtons.soundToggle, () => {
       const isMuted = !(
         options.readMuted() ?? this.#soundToggle.getAttribute("aria-pressed") === "false"
       );

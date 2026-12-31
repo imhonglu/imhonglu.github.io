@@ -170,6 +170,22 @@ describe("HoldemToolbar", () => {
     }
   });
 
+  it("소리 버튼은 켜졌을 때 기본 버튼 색을 쓰고 음소거하면 배경과 아이콘 색을 낮춘다", () => {
+    const { toolbar, button } = mountToolbar();
+    const toggle = button("sound-toggle");
+
+    toolbar.setMuted(false);
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(toggle.classList).not.toContain("aria-pressed:bg-ink");
+    expect(toggle.classList).toContain("aria-pressed:bg-elevated");
+    expect(toggle.classList).toContain("aria-pressed:text-ink");
+
+    toolbar.setMuted(true);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(toggle.classList).toContain("bg-panel");
+    expect(toggle.classList).toContain("text-ink-muted");
+  });
+
   it("설정 버튼으로 화면 표시와 속도 컨트롤이 담긴 팝오버를 여닫는다", () => {
     const { container, button, popover } = mountToolbar();
     const toggle = button("settings-toggle");

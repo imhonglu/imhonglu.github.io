@@ -7,9 +7,9 @@ export interface HoldemSoundPlayer {
   isMuted(): boolean;
   /** 음소거를 켜면 재생 대기 중인 효과음도 들리지 않게 합니다. */
   setMuted(isMuted: boolean): void;
-  /** 음소거 설정을 유지하면서 오디오 시계에 이미 예약한 효과음이 들리지 않게 합니다. */
+  /** 음소거 설정을 유지하면서 재개를 기다리거나 이미 예약한 효과음을 취소합니다. */
   cancelPending(): void;
-  /** 사용자가 조작할 때 소리를 내지 않고 오디오 재생을 준비합니다. */
+  /** 사용자가 조작할 때 오디오 재생을 준비하고 재개되면 대기 중인 효과음을 재생합니다. */
   unlock(): void;
   /** 카드를 섞는 소리를 짧게 재생합니다. */
   playShuffle(): void;
@@ -45,6 +45,12 @@ export interface HoldemSoundEngineOptions {
    * @defaultValue `Math.random`
    */
   readonly rng?: () => number;
+  /**
+   * 오디오 재개를 기다린 시간을 측정할 시각을 밀리초 단위로 제공합니다.
+   *
+   * @defaultValue 단조 시계인 `performance.now`를 사용하며, 지원하지 않는 환경에서는 `Date.now`를 사용합니다.
+   */
+  readonly now?: () => number;
   /** 엔진이 소유할 오디오 컨텍스트를 생성합니다. 사용할 수 없으면 `null`을 반환합니다. */
   readonly createAudioContext?: () => AudioContext | null;
 }
@@ -60,19 +66,56 @@ type Pulse = {
   | { readonly filter: BiquadFilterType; readonly q?: number }
 );
 
-/** 필요할 때 Web Audio 컨텍스트를 열고 오디오 시계에 맞춰 홀덤 효과음을 합성합니다. */
+/** 오디오 시각(초)과 재개 대기 시간(밀리초)을 기준으로 효과음을 예약합니다. */
+type PlayCue = (context: AudioContext, now: number, elapsedMs: number) => void;
+
+const MAX_RESUME_PLAY_DELAY_MS = 250;
+// 6인 프리플롭 올인 한 번에 액션 1건, 홀 카드 10건, 공용 카드 5건, 정산 1건이 이어집니다.
+const MAX_PENDING_RESUME_CUES = 24;
+
+/** 시계가 뒤로 이동하거나 경과 시간을 계산할 수 없으면 효과음을 만료된 것으로 봅니다. */
+function isWithinResumeWindow(scheduledAt: number, nowMs: number): boolean {
+  const elapsed = nowMs - scheduledAt;
+  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed <= MAX_RESUME_PLAY_DELAY_MS;
+}
+
+/**
+ * 필요할 때 Web Audio 컨텍스트를 열고 오디오 시계에 맞춰 홀덤 효과음을 합성합니다.
+ *
+ * @remarks
+ * 오디오 재개를 기다리는 동안 최근 효과음 최대 24건을 보관합니다. 자동 재개 요청은
+ * 공유하며, 사용자 입력으로 `unlock()`을 호출하면 이전 요청이 끝나기 전에도 재시도합니다.
+ * 재개 시 대기 시간이 0~250ms인 효과음을 요청 순서대로 한 번씩 재생합니다.
+ * 화면과 소리가 맞도록 카드 배분과 정산 효과음의 초기 지연에서 각 효과음의 대기 시간을 뺍니다.
+ * 음소거를 켜거나 `cancelPending()` 또는 `dispose()`를 호출하면 대기 중인 효과음이 무효화됩니다.
+ */
 export class HoldemSoundEngine implements HoldemSoundPlayer {
   #context: AudioContext | null = null;
   #noiseBuffer: AudioBuffer | null = null;
   #output: GainNode | null = null;
   #isMuted: boolean;
   #isDisposed = false;
+  #epoch = 0;
+  #activeEpoch: number | null = null;
+  #resumePromise: Promise<void> | null = null;
+  #pendingResume: {
+    readonly epoch: number;
+    readonly scheduledAt: number;
+    readonly play: PlayCue;
+  }[] = [];
+  readonly #now: () => number;
   readonly #rng: () => number;
   readonly #createAudioContext: () => AudioContext | null;
 
   /** 브라우저 오디오 API를 호출하지 않고 재생 설정을 저장합니다. */
   constructor(options: HoldemSoundEngineOptions = {}) {
     this.#isMuted = options.isInitiallyMuted ?? false;
+    this.#now =
+      options.now ??
+      (() =>
+        typeof performance === "object" && typeof performance.now === "function"
+          ? performance.now()
+          : Date.now());
     this.#rng = options.rng ?? Math.random;
     this.#createAudioContext =
       options.createAudioContext ??
@@ -99,7 +142,7 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
 
   /** {@inheritDoc HoldemSoundPlayer.unlock} */
   unlock(): void {
-    this.#getContext();
+    this.#getContext(true);
   }
 
   /** {@inheritDoc HoldemSoundPlayer.playShuffle} */
@@ -122,9 +165,10 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
     if (cards <= 0) {
       return;
     }
-    this.#schedule((context, now) => {
+    this.#schedule((context, now, elapsedMs) => {
+      const remainingMs = Math.max(0, initialDelayMs - elapsedMs);
       for (let i = 0; i < cards; i++) {
-        this.#pulse(context, now + (initialDelayMs + i * staggerMs) / 1000, {
+        this.#pulse(context, now + (remainingMs + i * staggerMs) / 1000, {
           filter: "bandpass",
           hz: 900,
           endHz: 2400,
@@ -186,8 +230,8 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
 
   /** {@inheritDoc HoldemSoundPlayer.playShowdown} */
   playShowdown(isViewerWin: boolean, delayMs = 0): void {
-    this.#schedule((context, now) => {
-      const start = now + delayMs / 1000;
+    this.#schedule((context, now, elapsedMs) => {
+      const start = now + Math.max(0, delayMs - elapsedMs) / 1000;
       const notes = isViewerWin ? [523.25, 659.25, 783.99] : [440, 329.63];
       const interval = isViewerWin ? 0.08 : 0.095;
       for (const [i, hz] of notes.entries()) {
@@ -220,6 +264,8 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
       return;
     }
     this.#isDisposed = true;
+    this.#cancelResumeCues();
+    this.#resumePromise = null;
     const context = this.#context;
     this.#context = null;
     this.#noiseBuffer = null;
@@ -233,8 +279,15 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
     }
   }
 
+  /** 대기열에서 이미 꺼낸 효과음도 취소할 수 있도록 세대를 바꿉니다. */
+  #cancelResumeCues(): void {
+    this.#epoch += 1;
+    this.#pendingResume.length = 0;
+  }
+
   /** 새 출력으로 재생을 재개해도 이전에 예약한 효과음이 들리지 않게 합니다. */
   #silenceOutput(): void {
+    this.#cancelResumeCues();
     if (this.#output !== null) {
       try {
         this.#output.gain.value = 0;
@@ -245,36 +298,126 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
     }
   }
 
-  /** 브라우저가 처음에 오디오 재생을 차단하면 사용자가 다음에 조작할 때 다시 시도합니다. */
-  #getContext(): AudioContext | null {
+  /** 재개 요청을 공유하되 사용자 입력 시에는 이전 요청이 끝나기 전에도 재시도합니다. */
+  #getContext(isGesture = false): AudioContext | null {
     if (this.#isMuted || this.#isDisposed) {
       return null;
     }
     try {
-      const context = (this.#context ??= this.#createAudioContext());
-      if (context === null || context.state === "closed") {
-        return null;
+      this.#context ??= this.#createAudioContext();
+    } catch {
+      return null;
+    }
+
+    const context = this.#context;
+    if (context === null || context.state === "closed") {
+      return null;
+    }
+    if (context.state !== "running" && (this.#resumePromise === null || isGesture)) {
+      try {
+        const pending = context.resume();
+        this.#resumePromise = pending;
+        void pending
+          .then(() => this.#flushPending(context))
+          .catch(() => undefined)
+          .finally(() => {
+            if (this.#resumePromise === pending) {
+              this.#resumePromise = null;
+            }
+          });
+      } catch {
+        // 재개 요청이 동기적으로 실패해도 다음 사용자 입력에서 다시 시도합니다.
       }
-      if (context.state !== "running") {
-        void context.resume().catch(() => undefined);
-      }
-      return context;
+    }
+    return context;
+  }
+
+  /** 시계를 읽을 수 없거나 시각이 유한하지 않으면 `null`을 반환합니다. */
+  #readNow(): number | null {
+    try {
+      const value = this.#now();
+      return Number.isFinite(value) ? value : null;
     } catch {
       return null;
     }
   }
 
-  /** 효과음 하나를 구성하는 모든 소리를 오디오 시계의 같은 시점을 기준으로 예약합니다. */
-  #schedule(play: (context: AudioContext, now: number) => void): void {
+  /** 재개 완료 알림보다 먼저 재생할 수 있게 되면 대기 중인 효과음을 새 효과음보다 먼저 예약합니다. */
+  #schedule(play: PlayCue): void {
     const context = this.#getContext();
-    if (context === null || context.state !== "running") {
+    if (context === null) {
+      return;
+    }
+    if (context.state === "running") {
+      this.#flushPending(context);
+      this.#playSafely(context, play, 0);
       return;
     }
 
+    const scheduledAt = this.#readNow();
+    if (scheduledAt === null) {
+      return;
+    }
+
+    this.#prunePending(scheduledAt);
+    this.#pendingResume.push({ epoch: this.#epoch, scheduledAt, play });
+    if (this.#pendingResume.length > MAX_PENDING_RESUME_CUES) {
+      this.#pendingResume.shift();
+    }
+  }
+
+  /** 새 효과음을 추가하기 전에 대기 시간이 유효 범위를 벗어난 항목을 제거합니다. */
+  #prunePending(nowMs: number): void {
+    this.#pendingResume = this.#pendingResume.filter((entry) =>
+      isWithinResumeWindow(entry.scheduledAt, nowMs),
+    );
+  }
+
+  /** 엔진이 소유한 컨텍스트가 재생 중이고 음소거나 폐기로 재생이 차단되지 않았는지 확인합니다. */
+  #canPlay(context: AudioContext): boolean {
+    return (
+      !this.#isMuted &&
+      !this.#isDisposed &&
+      this.#context === context &&
+      context.state === "running"
+    );
+  }
+
+  /** 같은 재개 시각을 기준으로 대기 시간을 판정하고 아직 취소되지 않은 효과음을 순서대로 한 번씩 재생합니다. */
+  #flushPending(context: AudioContext): void {
+    if (!this.#canPlay(context) || this.#pendingResume.length === 0) {
+      return;
+    }
+
+    const pending = this.#pendingResume;
+    this.#pendingResume = [];
+    const resumedAt = this.#readNow();
+    if (resumedAt === null) {
+      return;
+    }
+
+    for (const entry of pending) {
+      if (
+        isWithinResumeWindow(entry.scheduledAt, resumedAt) &&
+        entry.epoch === this.#epoch &&
+        this.#canPlay(context)
+      ) {
+        const elapsedMs = resumedAt - entry.scheduledAt;
+        this.#playSafely(context, entry.play, elapsedMs);
+      }
+    }
+  }
+
+  /** 효과음 하나의 합성 오류가 다른 효과음이나 게임 진행을 막지 않게 합니다. */
+  #playSafely(context: AudioContext, play: PlayCue, elapsedMs: number): void {
+    const previousEpoch = this.#activeEpoch;
+    this.#activeEpoch = this.#epoch;
     try {
-      play(context, context.currentTime);
+      play(context, context.currentTime, elapsedMs);
     } catch {
       // 오디오 오류가 발생해도 게임은 계속 진행해야 합니다.
+    } finally {
+      this.#activeEpoch = previousEpoch;
     }
   }
 
@@ -304,6 +447,10 @@ export class HoldemSoundEngine implements HoldemSoundPlayer {
 
   /** 음량이 빠르게 커진 뒤 지수적으로 감소하도록 음원 하나의 재생을 예약합니다. 시간 단위는 초입니다. */
   #pulse(context: AudioContext, start: number, pulse: Pulse): void {
+    if (!this.#canPlay(context) || this.#activeEpoch !== this.#epoch) {
+      return;
+    }
+
     const end = start + pulse.duration;
     const envelope = context.createGain();
     envelope.gain.setValueAtTime(0, start);
