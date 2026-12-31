@@ -7,11 +7,26 @@ export interface MockWirePacket {
   readonly payload: string;
 }
 
+/** 같은 콜백을 여러 번 등록해도 구독마다 별도 항목으로 구분합니다. */
+interface ListenerEntry<T> {
+  readonly handler: T;
+}
+
 interface PeerListeners {
-  readonly messages: Set<(payload: string, fromPeerId: string) => void>;
-  readonly joins: Set<{ readonly handler: (peerId: string) => void }>;
-  readonly leaves: Set<(peerId: string) => void>;
-  readonly errors: Set<(error: P2pTransportError) => void>;
+  readonly messages: Set<ListenerEntry<(payload: string, fromPeerId: string) => void>>;
+  readonly joins: Set<ListenerEntry<(peerId: string) => void>>;
+  readonly leaves: Set<ListenerEntry<(peerId: string) => void>>;
+  readonly errors: Set<ListenerEntry<(error: P2pTransportError) => void>>;
+}
+
+/** TrysteroTransport와 같이 전달 중 추가한 구독에도 현재 이벤트를 알리고 호출 전에 해제한 구독은 건너뜁니다. */
+function dispatch<Args extends unknown[]>(
+  listeners: Set<ListenerEntry<(...args: Args) => void>>,
+  ...args: Args
+) {
+  for (const { handler } of listeners) {
+    handler(...args);
+  }
 }
 
 /** 메모리에서 동기적으로 동작하는 방에 테스트용 세션과 컨트롤러를 연결합니다. */
@@ -53,12 +68,13 @@ export class MockP2pHub {
     this.#peers.set(selfPeerId, peer);
     const isConnected = () => this.#peers.get(selfPeerId) === peer;
 
-    function subscribe<T>(listeners: Set<T>, handler: T) {
+    function subscribe<T>(listeners: Set<ListenerEntry<T>>, handler: T) {
+      const entry: ListenerEntry<T> = { handler };
       if (isConnected()) {
-        listeners.add(handler);
+        listeners.add(entry);
       }
       return () => {
-        listeners.delete(handler);
+        listeners.delete(entry);
       };
     }
 
@@ -70,9 +86,7 @@ export class MockP2pHub {
       hasAnnounced = true;
       for (const other of this.#peers.values()) {
         if (other !== peer) {
-          for (const { handler } of other.joins) {
-            handler(selfPeerId);
-          }
+          dispatch(other.joins, selfPeerId);
         }
       }
     };
@@ -109,7 +123,7 @@ export class MockP2pHub {
       },
       onMessage: (handler) => subscribe(peer.messages, handler),
       onPeerJoin: (handler) => {
-        const unsubscribe = subscribe(peer.joins, { handler });
+        const unsubscribe = subscribe(peer.joins, handler);
         if (!isConnected()) {
           return unsubscribe;
         }
@@ -166,9 +180,7 @@ export class MockP2pHub {
     }
 
     const deliver = () => {
-      for (const handler of peer.messages) {
-        handler(payload, from);
-      }
+      dispatch(peer.messages, payload, from);
     };
     if (this.#isDeliveryPaused) {
       this.#pendingDeliveries.push(deliver);
@@ -190,9 +202,7 @@ export class MockP2pHub {
     peer.leaves.clear();
     peer.errors.clear();
     for (const other of this.#peers.values()) {
-      for (const handler of other.leaves) {
-        handler(peerId);
-      }
+      dispatch(other.leaves, peerId);
     }
   }
 
@@ -204,8 +214,9 @@ export class MockP2pHub {
       message: "Offline",
     },
   ): void {
-    for (const handler of this.#peers.get(peerId)?.errors ?? []) {
-      handler(error);
+    const peer = this.#peers.get(peerId);
+    if (peer !== undefined) {
+      dispatch(peer.errors, error);
     }
   }
 }
