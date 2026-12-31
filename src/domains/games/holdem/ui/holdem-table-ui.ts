@@ -2,15 +2,18 @@ import { HoldemSoundEngine, type HoldemSoundPlayer } from "../audio/holdem-sound
 import { HOLDEM_HAND_EXAMPLES } from "../constants/holdem-hand-examples.ts";
 import { HOLDEM_PACING_PROFILES, type HoldemSpeed } from "../constants/pacing.ts";
 import { analyzeHandHint } from "../engine/analyze-hand-hint.ts";
-import type { LegalActions, PlayerAction, PublicSeatView, SeatTableView } from "../types/game.ts";
+import type { LegalActions, SeatTableView } from "../types/game.ts";
 import type { HandHint } from "../types/hand-hint.ts";
 import { createElement } from "./create-element.ts";
-import { createHoldemButton } from "./create-holdem-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
 import { describeTableTransition } from "./describe-table-transition.ts";
 import { getHoldemLabels, type HoldemLabels } from "./get-holdem-labels.ts";
+import {
+  HoldemActionDock,
+  type HoldemActionDockCallbacks,
+  type HoldemActionDockRenderOptions,
+} from "./holdem-action-dock.ts";
 import { HoldemBoard } from "./holdem-board.ts";
-import { holdemButtons } from "./holdem-buttons.ts";
 import { HoldemRail } from "./holdem-rail.ts";
 import { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
@@ -19,27 +22,15 @@ import {
   HoldemToolbar,
   type HoldemToolbarCallbacks,
   type HoldemToolbarPreferences,
-  type HoldemToolbarPermissions,
 } from "./holdem-toolbar.ts";
 import { HoldemVignette } from "./holdem-vignette.ts";
 import { isReducedMotion } from "./is-reduced-motion.ts";
-import { isViewerTurn } from "./is-viewer-turn.ts";
 import { playTableTransition } from "./play-table-transition.ts";
-import { renderActions } from "./render-actions.ts";
 
 import "./holdem.css";
 
 /** 매치 컨트롤러에 플레이어의 선택과 설정 변경을 알리는 콜백입니다. */
-export interface HoldemTableUiCallbacks extends HoldemToolbarCallbacks {
-  /** 현재 차례인 플레이어의 액션을 제출합니다. */
-  readonly onAction: (action: PlayerAction) => void;
-  /** 정산이 끝난 뒤 다음 핸드를 요청합니다. */
-  readonly onNextHand: () => void;
-  /** 탈락하거나 매치가 끝난 뒤 재경기를 요청합니다. 생략하면 `onNewMatch`를 호출합니다. */
-  readonly onRematch?: () => void;
-  /** 매치가 끝난 뒤 멀티플레이 방장이 대기실로 돌아갑니다. */
-  readonly onReturnToLobby?: () => void;
-}
+export interface HoldemTableUiCallbacks extends HoldemToolbarCallbacks, HoldemActionDockCallbacks {}
 
 /** 테이블의 초기 설정, 효과음 재생기, 컨트롤러 콜백을 지정합니다. */
 export interface HoldemTableUiOptions extends HoldemToolbarPreferences {
@@ -52,15 +43,7 @@ export interface HoldemTableUiOptions extends HoldemToolbarPreferences {
 }
 
 /** 현재 화면에서 허용할 동작과 표시할 상태 메시지를 지정합니다. */
-export interface HoldemTableRenderOptions extends HoldemToolbarPermissions {
-  /** @defaultValue `true` */
-  readonly canAdvanceHand?: boolean;
-  /** @defaultValue `canStartNewMatch`의 값 */
-  readonly canRematch?: boolean;
-  /** @defaultValue `false` */
-  readonly canReturnToLobby?: boolean;
-  /** 차례를 기다리는 동안 하단에 표시할 안내 문구입니다. */
-  readonly waitingMessage?: string | null;
+export interface HoldemTableRenderOptions extends HoldemActionDockRenderOptions {
   /** @defaultValue 현재 테이블 상태에 따른 안내 문구 */
   readonly statusMessage?: string | null;
   /** 핸드 정보가 이전과 같아도 새 핸드로 간주합니다. 기본값은 `false`입니다. */
@@ -69,42 +52,18 @@ export interface HoldemTableRenderOptions extends HoldemToolbarPermissions {
   readonly isTransitionEnabled?: boolean;
 }
 
-const primary = `${holdemButtons.primary} flex-1`;
-const secondary = `${holdemButtons.secondary} flex-1`;
-const dockStatus = "holdem-dock-status text-center text-sm leading-snug text-ink-muted";
-
-function waitingStatus(message: string) {
-  return createElement("p", dockStatus, message, "dock-status");
-}
-
 /** 상속받은 속성을 제외하고 용어 사전에 직접 등록된 키만 허용합니다. */
 function hasOwnKey<T extends object>(record: T, key: string): key is keyof T & string {
   return Object.hasOwn(record, key);
 }
 
-/** 같은 차례라도 베팅 범위나 선택할 수 있는 액션이 바뀌면 기존 버튼을 폐기합니다. */
-function hasSameActions(previous: LegalActions, current: LegalActions) {
-  return (
-    previous.canFold === current.canFold &&
-    previous.canCheck === current.canCheck &&
-    previous.callAmount === current.callAmount &&
-    previous.canBet === current.canBet &&
-    previous.canRaise === current.canRaise &&
-    previous.minBetTo === current.minBetTo &&
-    previous.maxBetTo === current.maxBetTo &&
-    previous.canAllIn === current.canAllIn
-  );
-}
-
 /** 플레이어에게 공개된 테이블을 표시하고 차례가 바뀌어도 모드별 컨트롤과 대기실을 유지합니다. */
 export class HoldemTableUi {
   readonly #lifetime = new AbortController();
-  #turn = new AbortController();
   readonly #rules: HoldemRulesDialog;
   readonly #toolbar: HoldemToolbar;
   readonly #board = new HoldemBoard();
   #labels: HoldemLabels;
-  readonly #callbacks: HoldemTableUiCallbacks;
   readonly #sound: HoldemSoundPlayer;
   readonly #isSoundOwner: boolean;
   #lastHint: HandHint | null = null;
@@ -128,20 +87,7 @@ export class HoldemTableUi {
   readonly #main: HTMLElement;
   readonly #rail: HoldemRail;
   readonly #vignette: HoldemVignette;
-  readonly #dock = createElement(
-    "div",
-    [
-      `holdem-action-dock ${holdemSurfaces.elevated} ${holdemSurfaces.hideInLobby} shrink-0 px-4 py-2`,
-      "max-sm:sticky max-sm:bottom-0 max-sm:z-[5] max-sm:p-2.5 max-sm:shadow-modal",
-      "[&.holdem-action-dock--active]:border-caution [&.holdem-action-dock--active]:ring-2 [&.holdem-action-dock--active]:ring-caution/20",
-      "[&.holdem-action-dock--waiting]:border-line [&.holdem-action-dock--waiting]:bg-panel/80",
-      "group-has-[.holdem-player:empty]/app:has-[.holdem-controls:empty]:hidden",
-    ].join(" "),
-  );
-  readonly #controls = createElement(
-    "div",
-    "holdem-controls grid min-h-[140px] grid-cols-1 content-center max-sm:min-h-[132px]",
-  );
+  readonly #dock: HoldemActionDock;
   readonly #overlay = createElement(
     "div",
     `holdem-overlay ${holdemSurfaces.frame} absolute inset-0 z-1 grid grid-cols-1 place-items-center overflow-auto bg-ink/35 p-3 backdrop-blur-xs empty:hidden *:max-w-full motion-safe:animate-[holdem-overlay-in_var(--duration-slow)_var(--ease-out)]`,
@@ -159,7 +105,6 @@ export class HoldemTableUi {
    */
   constructor(container: HTMLElement, options: HoldemTableUiOptions) {
     const { callbacks, sound } = options;
-    this.#callbacks = callbacks;
     this.#labels = getHoldemLabels(options.locale);
     const { signal } = this.#lifetime;
 
@@ -205,8 +150,12 @@ export class HoldemTableUi {
         ].join(" "),
       );
       this.#main = createElement("div", "holdem-main flex min-w-0 flex-col gap-2.5 max-sm:gap-2");
-      this.#dock.append(this.#controls);
-      this.#main.append(this.#board.element, this.#dock);
+      this.#dock = new HoldemActionDock({
+        toolbar: this.#toolbar,
+        callbacks,
+        playClick: this.#playClick,
+      });
+      this.#main.append(this.#board.element, this.#dock.element);
 
       this.#rail = new HoldemRail({
         labels: this.#labels,
@@ -270,23 +219,9 @@ export class HoldemTableUi {
     this.#toolbar.setLocale(nextLabels);
     this.#applyStaticLabels();
 
-    const amount = this.#controls.querySelector("input")?.value;
-    const controls = () => this.#controls.querySelectorAll<HTMLElement>("button, input");
-    const focusIndex = Array.from(controls()).findIndex((node) => node === document.activeElement);
-
+    const snapshot = this.#dock.captureLocaleSnapshot();
     this.#renderSnapshot(resolvedOverrides);
-
-    const slider = this.#controls.querySelector("input");
-
-    if (slider && amount !== undefined) {
-      slider.value = amount;
-      slider.dispatchEvent(new Event("input"));
-    }
-
-    if (focusIndex >= 0) {
-      controls()[focusIndex]?.focus({ preventScroll: true });
-    }
-
+    this.#dock.restoreLocaleSnapshot(snapshot);
     this.#termTooltip.refresh();
   }
 
@@ -402,7 +337,7 @@ export class HoldemTableUi {
     this.#lastRender = { view, legalActions, options, locale: labels.locale };
 
     this.#toolbar.updateState(view, options);
-    this.#syncDock(view);
+    this.#dock.syncState(view);
 
     // 같은 정산을 다시 받으면 카드 공개와 함께 재생 중인 비네트를 유지합니다.
     if (!isSameSettlement || previous.matchWinnerId !== view.matchWinnerId) {
@@ -419,8 +354,10 @@ export class HoldemTableUi {
       });
     }
 
-    const activeFocusKey =
-      this.#root.querySelector<HTMLElement>(":focus[data-focus-key]")?.dataset.focusKey;
+    // 이전 차례의 포커스가 새 액션으로 이어지지 않도록 도크 내부의 복원은 도크에 맡깁니다.
+    const activeFocusKey = this.#dock.element.contains(document.activeElement)
+      ? undefined
+      : this.#root.querySelector<HTMLElement>(":focus[data-focus-key]")?.dataset.focusKey;
 
     const viewerSeat = view.seats.find(({ id }) => id === view.viewerSeatId);
 
@@ -441,42 +378,22 @@ export class HoldemTableUi {
       this.#rail.renderHistory(view, labels, transition?.latestAction != null);
     }
 
-    // 호스트는 경고만 바뀌어도 새 뷰와 허용 액션을 전달합니다.
-    const canPreserveBet =
-      isSamePosition &&
-      lastRender !== null &&
-      isViewerTurn(view) &&
-      isViewerTurn(previous) &&
-      viewerSeat !== undefined &&
-      previous.street === view.street &&
-      previous.currentBet === view.currentBet &&
-      previous.seats.find(({ id }) => id === viewerSeat.id)?.streetBet === viewerSeat.streetBet &&
-      hasSameActions(lastRender.legalActions, legalActions);
-    const canPreserveControls =
-      !isLocaleRefresh &&
-      (canPreserveBet || (isSameSettlement && !hasSeatChanges)) &&
-      lastRender !== null &&
-      lastRender.view.matchWinnerId === view.matchWinnerId &&
-      lastRender.options.canAdvanceHand === options.canAdvanceHand &&
-      lastRender.options.canRematch === options.canRematch &&
-      lastRender.options.canReturnToLobby === options.canReturnToLobby &&
-      lastRender.options.waitingMessage === options.waitingMessage &&
-      lastRender.options.isSoloControlsVisible === options.isSoloControlsVisible &&
-      lastRender.options.canStartNewMatch === options.canStartNewMatch;
-
-    if (!canPreserveControls) {
-      this.#turn.abort();
-      this.#turn = new AbortController();
-      if (view.viewerSeatId === null) {
-        this.#controls.replaceChildren();
-      } else if (description) {
-        const delay = transition?.settlementDelayMs ?? 0;
-        const { summary } = description;
-        this.#renderSettlement(view, viewerSeat, options, summary, isSameSettlement, delay);
-      } else {
-        this.#renderControls(view, viewerSeat, legalActions, options);
-      }
-    }
+    this.#dock.render({
+      view,
+      viewerSeat,
+      legalActions,
+      labels,
+      options,
+      previousAtSamePosition: isSamePosition ? lastRender : null,
+      settlement: description
+        ? {
+            summary: description.summary,
+            delayMs: transition?.settlementDelayMs ?? 0,
+            isSameSettlement,
+            hasSeatChanges,
+          }
+        : null,
+    });
 
     // 언어만 바꿀 때는 기존 용어를 닫지 않고 setLocale에서 새 요소에 설명을 연결합니다.
     if (!isLocaleRefresh) {
@@ -522,7 +439,7 @@ export class HoldemTableUi {
       }
     };
 
-    cleanup(() => this.#turn.abort());
+    cleanup(() => this.#dock?.dispose());
     cleanup(() => this.#lifetime.abort());
     cleanup(() => this.#overlayObserver?.disconnect());
     cleanup(() => this.#termTooltip?.dispose());
@@ -566,14 +483,6 @@ export class HoldemTableUi {
     }
   }
 
-  /** 내 차례와 상대를 기다리는 동안을 액션 도크의 테두리와 배경으로 구분합니다. */
-  #syncDock(view: SeatTableView) {
-    const isActive = isViewerTurn(view);
-    const isWaiting = view.result === null && view.viewerSeatId !== null && !isActive;
-    this.#dock.classList.toggle("holdem-action-dock--active", isActive);
-    this.#dock.classList.toggle("holdem-action-dock--waiting", isWaiting);
-  }
-
   /** 테이블에서 확인할 수 있는 용어의 설명과 족보별 예시를 반환합니다. */
   #resolveTerm(key: string): HoldemTooltipContent | null {
     const { terms } = this.#labels;
@@ -586,182 +495,6 @@ export class HoldemTableUi {
     const example = HOLDEM_HAND_EXAMPLES.find(({ category }) => key === `category:${category}`);
 
     return example ? { ...entry, example } : entry;
-  }
-
-  /** 현재 차례에 허용된 액션과 단축키만 활성화합니다. */
-  #renderControls(
-    view: SeatTableView,
-    viewerSeat: PublicSeatView | undefined,
-    legalActions: LegalActions,
-    options: HoldemTableRenderOptions,
-  ) {
-    const { seats, actingSeatId } = view;
-    const labels = this.#labels;
-
-    if (isViewerTurn(view)) {
-      const { element, shortcuts } = renderActions(
-        view,
-        legalActions,
-        labels,
-        (action) => this.#callbacks.onAction(action),
-        this.#playClick,
-        this.#turn.signal,
-      );
-      this.#controls.replaceChildren(element);
-      this.#toolbar.bindTurnShortcuts(shortcuts, this.#turn.signal);
-
-      return;
-    }
-
-    const { isSoloControlsVisible = true, canStartNewMatch = true, waitingMessage } = options;
-    const actor = seats.find(({ id }) => id === actingSeatId);
-    const status = createElement(
-      "div",
-      `${dockStatus} flex flex-wrap items-center justify-center gap-2`,
-      "",
-      "dock-status",
-    );
-
-    if (viewerSeat?.stack === 0 && viewerSeat.isSittingOut) {
-      status.textContent = `${labels.eliminatedNotice} (${labels.spectating}${actor ? ` - ${actor.name}` : ""})`;
-
-      if (isSoloControlsVisible && canStartNewMatch) {
-        status.append(this.#rematchButton(labels.playAgain, holdemButtons.primary));
-      }
-    } else if (viewerSeat?.hasFolded) {
-      status.textContent = `${labels.foldedSpectating}${actor ? ` (${labels.waitingForActor}: ${actor.name})` : ""}`;
-    } else {
-      status.textContent = actor
-        ? `${labels.waitingForActor}: ${actor.name}`
-        : (waitingMessage ?? "");
-    }
-
-    this.#controls.replaceChildren(status);
-  }
-
-  /** 정산 요약의 공개 시점을 지키면서 변경된 버튼과 대기 문구를 반영합니다. */
-  #renderSettlement(
-    view: SeatTableView,
-    viewerSeat: PublicSeatView | undefined,
-    options: HoldemTableRenderOptions,
-    handSummary: string,
-    isSameSettlement: boolean,
-    settlementDelayMs: number,
-  ) {
-    const labels = this.#labels;
-    const { matchWinnerId, seats } = view;
-    const isMatchOver = matchWinnerId !== null;
-    const isSolo = options.isSoloControlsVisible ?? true;
-    const isEliminated = isSolo && viewerSeat?.stack === 0;
-    const testId = isMatchOver ? "match-summary" : "hand-summary";
-    const current = isSameSettlement
-      ? this.#controls.querySelector<HTMLElement>(`.holdem-${testId}`)
-      : null;
-    const hasViewerWon = matchWinnerId === view.viewerSeatId;
-    const classes = isMatchOver
-      ? `holdem-match-summary text-center text-sm leading-snug font-semibold ${hasViewerWon ? "text-positive" : "text-ink"}`
-      : "holdem-hand-summary truncate text-center text-xs/[1.4] text-ink-muted";
-    const summary = current ?? createElement("p", classes, "", testId);
-    let message = isEliminated ? `${labels.eliminatedNotice} ${handSummary}` : handSummary;
-    if (isMatchOver) {
-      const winnerName = seats.find(({ id }) => id === matchWinnerId)?.name ?? matchWinnerId;
-      const title = hasViewerWon ? labels.matchVictory : `${winnerName}${labels.wonMatchSuffix}`;
-      message = `${title} (${view.handNumber}${labels.handsPlayedSuffix})`;
-    }
-    if (summary.textContent !== message) {
-      summary.textContent = message;
-      if (!isMatchOver || current) {
-        summary.title = isMatchOver ? "" : message;
-      }
-    }
-
-    const actions = isMatchOver
-      ? this.#matchActions(options, isSolo)
-      : this.#handActions(options, isEliminated);
-    if (current) {
-      current.nextElementSibling?.replaceWith(actions);
-      return;
-    }
-    if (settlementDelayMs > 0) {
-      summary.classList.add(
-        "motion-safe:animate-[holdem-status-settle_var(--duration-slow)_var(--ease-out)_var(--settle-delay,0ms)_both]",
-      );
-      summary.style.setProperty("--settle-delay", `${settlementDelayMs}ms`);
-    }
-    const name = isMatchOver ? "holdem-match-over" : "holdem-settled-dock";
-    const dock = createElement("div", `${name} grid grid-cols-1 gap-2`);
-    dock.append(summary, actions);
-    this.#controls.replaceChildren(dock);
-  }
-
-  /** 매치가 끝난 뒤 재경기와 대기실 복귀 권한에 맞는 버튼을 표시합니다. */
-  #matchActions(options: HoldemTableRenderOptions, isSolo: boolean) {
-    const { canRematch = options.canStartNewMatch ?? true, canReturnToLobby } = options;
-    const { onReturnToLobby } = this.#callbacks;
-    const { playAgain, rematch, p2p } = this.#labels;
-    const row = createElement("div", "flex flex-wrap items-center justify-center gap-2");
-
-    if (canRematch) {
-      const button = this.#rematchButton(isSolo ? playAgain : rematch, primary);
-      row.append(button);
-      this.#toolbar.bindNextShortcuts(button, this.#turn.signal);
-    }
-
-    if (canReturnToLobby && onReturnToLobby) {
-      row.append(this.#dockButton("match-lobby", p2p.returnToLobby, secondary, onReturnToLobby));
-    }
-
-    if (!canRematch && !canReturnToLobby) {
-      row.append(waitingStatus(options.waitingMessage ?? p2p.waitingForRematch));
-    }
-
-    return row;
-  }
-
-  /** 탈락 직후 재경기 버튼이 있어도 단축키는 다음 핸드에 연결합니다. */
-  #handActions(options: HoldemTableRenderOptions, isEliminated: boolean) {
-    const { nextHand, playAgain, p2p } = this.#labels;
-
-    if (options.canAdvanceHand === false) {
-      return waitingStatus(options.waitingMessage ?? p2p.waitingForNextHand);
-    }
-
-    const canReplay = isEliminated && options.canStartNewMatch !== false;
-    const classes = canReplay ? secondary : `${holdemButtons.primary} w-full`;
-    const next = this.#dockButton("next-hand", nextHand, classes, () =>
-      this.#callbacks.onNextHand(),
-    );
-    this.#toolbar.bindNextShortcuts(next, this.#turn.signal);
-
-    if (!canReplay) {
-      return next;
-    }
-
-    const row = createElement("div", "flex flex-wrap items-center gap-2");
-    row.append(this.#rematchButton(playAgain, primary), next);
-
-    return row;
-  }
-
-  /** 재경기 버튼을 누르면 `onRematch`를 호출하고, 생략된 경우 `onNewMatch`를 호출합니다. */
-  #rematchButton(label: string, classes: string) {
-    return this.#dockButton("rematch", label, classes, () =>
-      (this.#callbacks.onRematch ?? this.#callbacks.onNewMatch)(),
-    );
-  }
-
-  /** 도크 버튼의 효과음과 입력을 현재 차례에만 연결합니다. */
-  #dockButton(testId: string, label: string, classes: string, onClick: () => void) {
-    return createHoldemButton({
-      testId,
-      label,
-      className: `holdem-${testId} ${classes}`,
-      signal: this.#turn.signal,
-      onClick: () => {
-        this.#playClick();
-        onClick();
-      },
-    });
   }
 
   /** 효과음 재생에 실패해도 입력 처리와 세션 갱신을 계속합니다. */

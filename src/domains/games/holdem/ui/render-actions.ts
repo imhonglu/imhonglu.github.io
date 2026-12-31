@@ -12,8 +12,9 @@ export interface RenderedActions {
   readonly shortcuts: Partial<Record<"f" | "c" | "r", HTMLButtonElement>>;
 }
 
-/** 액션 버튼에 용어 설명을 연결하고 클릭은 액션 실행에만 사용합니다. */
-function attachActionTerm(control: HTMLButtonElement, type: PlayerAction["type"]) {
+/** 베팅과 레이즈가 테스트 ID를 공유하므로 실제 액션 종류로 포커스와 용어 설명을 구분합니다. */
+function configureActionButton(control: HTMLButtonElement, type: PlayerAction["type"]) {
+  control.dataset.focusKey = `action-${type}`;
   control.dataset.term = `action:${type}`;
   control.dataset.termMode = "hover";
   control.dataset.termDelay = "action";
@@ -68,7 +69,7 @@ export function renderActions(
   ) {
     const name = type === "raise" ? "action-bet" : `action-${type}`;
     const control = button(name, "", classes, onClick);
-    attachActionTerm(control, type);
+    configureActionButton(control, type);
     const caption = createElement("span", "holdem-action-label", label);
     const keycap = createElement(
       "kbd",
@@ -105,6 +106,7 @@ export function renderActions(
       "holdem-slider block h-[44px] w-full cursor-pointer accent-ink",
     );
     slider.type = "range";
+    slider.dataset.focusKey = "slider";
     slider.min = String(minBetTo);
     slider.max = String(maxBetTo);
     slider.value = slider.min;
@@ -159,18 +161,19 @@ export function renderActions(
     const presetRow = createElement("div", `${holdemSurfaces.compactRow} max-sm:gap-1`);
 
     for (const [key, label, amount] of presets) {
-      presetRow.append(
-        button(
-          `quick-${key}`,
-          label,
-          `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-lg border border-control bg-panel px-2.5 font-semibold text-ink enabled:hover:border-ink enabled:hover:bg-panel`,
-          () => {
-            onPreset();
-            slider.value = String(Math.min(maxBetTo, Math.max(minBetTo, amount)));
-            update();
-          },
-        ),
+      const focusKey = `quick-${key}`;
+      const preset = button(
+        focusKey,
+        label,
+        `${holdemButtons.base} min-h-[44px] min-w-[44px] shrink-0 rounded-lg border border-control bg-panel px-2.5 font-semibold text-ink enabled:hover:border-ink enabled:hover:bg-panel`,
+        () => {
+          onPreset();
+          slider.value = String(Math.min(maxBetTo, Math.max(minBetTo, amount)));
+          update();
+        },
       );
+      preset.dataset.focusKey = focusKey;
+      presetRow.append(preset);
     }
 
     sizing.append(presetRow);
@@ -181,7 +184,7 @@ export function renderActions(
     const allIn = button("action-allin", labels.actions["all-in"], holdemButtons.allIn, () =>
       onAction({ type: "all-in" }),
     );
-    attachActionTerm(allIn, "all-in");
+    configureActionButton(allIn, "all-in");
     row.append(allIn);
   }
 
