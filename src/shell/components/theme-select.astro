@@ -35,11 +35,21 @@ const t = useTranslations(Astro.currentLocale);
 
   import type { Theme } from "../theme/theme-controller";
   import { getThemeController, ThemeController } from "../theme/theme-controller";
+  import type { ThemeSelectLabels } from "../utils/sync-app-shell-locale";
 
   class ThemeSelect extends HTMLElement {
     #select = unwrap(this.querySelector("select"));
     #icons = this.querySelectorAll<SVGSVGElement>("[data-theme-icon]");
     #unsubscribe?: () => void;
+
+    /** 언어가 바뀔 때 접근성 레이블과 각 테마 옵션 문구를 갱신합니다. */
+    setLabels(labels: ThemeSelectLabels): void {
+      this.querySelector("span.sr-only")?.replaceChildren(labels.accessibleLabel);
+      const themes: readonly Theme[] = ["dark", "light", "auto"];
+      for (const theme of themes) {
+        this.querySelector(`option[value="${theme}"]`)?.replaceChildren(labels[theme]);
+      }
+    }
 
     /** 시스템 색상과 무관하게 사용자가 선택한 설정을 표시합니다. */
     updateSelection(theme: Theme) {
