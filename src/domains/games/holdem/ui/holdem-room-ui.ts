@@ -2,7 +2,6 @@ import { bindDialogDismiss } from "./bind-dialog-dismiss.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createRoomCard } from "./create-room-card.ts";
-import { createSegmentGroup } from "./create-segment-group.ts";
 import type { EndedRoomReason } from "./describe-room-screen.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
@@ -11,6 +10,7 @@ import {
   type HoldemRoomLobbyCallbacks,
   type HoldemRoomLobbyState,
 } from "./holdem-room-lobby.ts";
+import { HoldemSegmentGroup } from "./holdem-segment-group.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 
 /** 방 UI가 해제될 때까지 전용 테이블 슬롯의 내용을 관리합니다. */
@@ -159,7 +159,7 @@ export class HoldemRoomUi {
     this.#setup = createRoomCard({ testId: "p2p-lobby", ...cardOptions });
     this.#ended = createRoomCard({ testId: "p2p-ended", ...cardOptions });
 
-    this.#modes = createSegmentGroup<"solo" | "p2p">({
+    this.#modes = new HoldemSegmentGroup<"solo" | "p2p">({
       className: "holdem-mode-switch",
       testId: "mode-switch",
       label: labels.modeSwitch,
@@ -170,7 +170,7 @@ export class HoldemRoomUi {
       signal,
       onSelect: (value) => {
         if (value === "solo" && this.#activeCard === "room") {
-          this.#lobby.requestClose("solo", this.#modes.buttons.get("solo"));
+          this.#lobby.requestClose("solo", this.#modes.getButton("solo"));
           return;
         }
 
@@ -315,7 +315,7 @@ export class HoldemRoomUi {
       this.clearSessionUi();
       this.#slots.stageOverlay.replaceChildren();
       if (canRestoreFocus) {
-        this.#modes.buttons.get("solo")?.focus();
+        this.#modes.getButton("solo")?.focus();
       }
     }
   }

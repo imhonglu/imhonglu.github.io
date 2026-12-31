@@ -5,10 +5,10 @@ import type { SeatTableView } from "../types/game.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createHoldemIcon } from "./create-holdem-icon.ts";
-import { createSegmentGroup } from "./create-segment-group.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import type { HoldemRulesDialog } from "./holdem-rules-dialog.ts";
+import { HoldemSegmentGroup } from "./holdem-segment-group.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { holdemTypography } from "./holdem-typography.ts";
 
@@ -195,7 +195,7 @@ export class HoldemToolbar {
         signal,
       });
 
-    this.#picker = createSegmentGroup({
+    this.#picker = new HoldemSegmentGroup({
       className: "holdem-seat-count max-sm:w-full max-sm:*:flex-auto",
       label: labels.seatCount,
       options: SOLO_SEAT_COUNTS.map((count) => ({
@@ -215,9 +215,7 @@ export class HoldemToolbar {
       },
     });
     this.#picker.setSelected(preferences.initialSeatCount ?? SOLO_SEAT_COUNTS[0]);
-    for (const choice of this.#picker.buttons.values()) {
-      choice.disabled = callbacks.onSeatCountChange === undefined;
-    }
+    this.#picker.setDisabled(callbacks.onSeatCountChange === undefined);
 
     this.#restart = button("new-match", `${holdemButtons.secondary} max-sm:w-full`, () => {
       playClick();
@@ -228,7 +226,7 @@ export class HoldemToolbar {
 
       callbacks.onNewMatch();
     });
-    this.#speedPicker = createSegmentGroup({
+    this.#speedPicker = new HoldemSegmentGroup({
       className: "holdem-speed w-full *:flex-auto",
       testId: "speed",
       label: labels.speed,
@@ -450,12 +448,11 @@ export class HoldemToolbar {
     this.#syncMatchControls();
     this.#restart.disabled = !isSoloControlsVisible || !canStartNewMatch;
 
-    const seatCount = [...this.#picker.buttons.keys()].find((count) => count === view.seats.length);
-    this.#picker.setSelected(seatCount ?? null);
-    for (const choice of this.#picker.buttons.values()) {
-      choice.disabled =
-        this.#options.callbacks.onSeatCountChange === undefined || this.#restart.disabled;
-    }
+    const seatCount = SOLO_SEAT_COUNTS.find((count) => count === view.seats.length) ?? null;
+    this.#picker.setSelected(seatCount);
+    this.#picker.setDisabled(
+      this.#options.callbacks.onSeatCountChange === undefined || this.#restart.disabled,
+    );
   }
 
   /** 현재 카드 연출에 적용할 속도입니다. */

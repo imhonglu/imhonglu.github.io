@@ -1,26 +1,27 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { createSegmentGroup } from "./create-segment-group.ts";
+import { HoldemSegmentGroup } from "./holdem-segment-group.ts";
 
 const options = [
   { value: 2, label: "Two", testId: "two" },
   { value: 4, label: "Four", testId: "four", className: "four-players" },
 ];
 
-describe("createSegmentGroup", () => {
+describe("HoldemSegmentGroup", () => {
   it("rejects duplicate option values", () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
 
-    expect(() =>
-      createSegmentGroup({
-        label: "Players",
-        options: [...options, { value: 2, label: "Pair", testId: "pair" }],
-        signal: controller.signal,
-        onSelect: vi.fn<(value: number) => void>(),
-      }),
-    ).toThrow(RangeError);
+    expect(
+      () =>
+        new HoldemSegmentGroup({
+          label: "Players",
+          options: [...options, { value: 2, label: "Pair", testId: "pair" }],
+          signal: controller.signal,
+          onSelect: vi.fn<(value: number) => void>(),
+        }),
+    ).toThrow(new RangeError("Duplicate segment option value: 2"));
   });
 
   it("requests the original value after the source option changes", () => {
@@ -28,7 +29,7 @@ describe("createSegmentGroup", () => {
     onTestFinished(() => controller.abort());
     const option = { value: 2, label: "Two", testId: "two" };
     const onSelect = vi.fn<(value: number) => void>();
-    const group = createSegmentGroup({
+    const group = new HoldemSegmentGroup({
       label: "Players",
       options: [option],
       signal: controller.signal,
@@ -36,7 +37,7 @@ describe("createSegmentGroup", () => {
     });
 
     option.value = 4;
-    group.buttons.get(2)?.click();
+    group.getButton(2)?.click();
     expect(onSelect).toHaveBeenCalledWith(2);
   });
 
@@ -44,7 +45,7 @@ describe("createSegmentGroup", () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
     const onSelect = vi.fn<(value: number) => void>();
-    const group = createSegmentGroup({
+    const group = new HoldemSegmentGroup({
       className: "players",
       testId: "players",
       label: "Players",
@@ -52,15 +53,17 @@ describe("createSegmentGroup", () => {
       signal: controller.signal,
       onSelect,
     });
-    const { element, buttons } = group;
+    const { element } = group;
     const [two, four] = element.querySelectorAll("button");
     expect(element.getAttribute("role")).toBe("group");
     expect(element.getAttribute("aria-label")).toBe("Players");
     expect(element.getAttribute("data-testid")).toBe("holdem-players");
     expect(element.classList.contains("players")).toBe(true);
     expect(element.childElementCount).toBe(2);
-    expect(two).toBe(buttons.get(2));
-    expect(four).toBe(buttons.get(4));
+    expect(group.getButton(2)).toBe(two);
+    expect(group.getButton(4)).toBe(four);
+    expect(group.getButton(3)).toBeUndefined();
+    expect("buttons" in group).toBe(false);
     expect(two.textContent).toBe("Two");
     expect(four.textContent).toBe("Four");
     expect(two.classList.contains("holdem-two")).toBe(true);
@@ -88,7 +91,7 @@ describe("createSegmentGroup", () => {
   it("clears all pressed states when the selection is null", () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
-    const group = createSegmentGroup({
+    const group = new HoldemSegmentGroup({
       label: "Players",
       options: [...options, { value: NaN, label: "Auto", testId: "auto" }],
       signal: controller.signal,
@@ -96,18 +99,45 @@ describe("createSegmentGroup", () => {
     });
 
     group.setSelected(NaN);
-    expect(group.buttons.get(NaN)?.getAttribute("aria-pressed")).toBe("true");
+    expect(group.getButton(NaN)?.getAttribute("aria-pressed")).toBe("true");
 
     group.setSelected(null);
-    for (const button of group.buttons.values()) {
+    for (const button of group.element.querySelectorAll("button")) {
       expect(button.getAttribute("aria-pressed")).toBe("false");
     }
+  });
+
+  it("ignores clicks while all buttons are disabled and accepts them again when enabled", () => {
+    const controller = new AbortController();
+    onTestFinished(() => controller.abort());
+    const onSelect = vi.fn<(value: number) => void>();
+    const group = new HoldemSegmentGroup({
+      label: "Players",
+      options,
+      signal: controller.signal,
+      onSelect,
+    });
+    const buttons = group.element.querySelectorAll("button");
+
+    group.setDisabled(true);
+    for (const button of buttons) {
+      expect(button.disabled).toBe(true);
+      button.click();
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+
+    group.setDisabled(false);
+    for (const button of buttons) {
+      expect(button.disabled).toBe(false);
+      button.click();
+    }
+    expect(onSelect.mock.calls).toEqual([[2], [4]]);
   });
 
   it("updates group and button labels in place", () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
-    const group = createSegmentGroup({
+    const group = new HoldemSegmentGroup({
       label: "Players",
       options,
       signal: controller.signal,
