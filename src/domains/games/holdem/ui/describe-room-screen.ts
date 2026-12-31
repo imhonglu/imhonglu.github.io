@@ -5,11 +5,8 @@ import type { LegalActions, SeatTableView } from "../types/game.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { getP2pWarningKey } from "./get-p2p-warning-key.ts";
 import type { HoldemRoomLobbyState } from "./holdem-room-lobby.ts";
-import type { HoldemRoomLiveBarState } from "./holdem-room-ui.ts";
 import type { HoldemTableRenderOptions } from "./holdem-table-ui.ts";
-
-/** 게스트의 방 이용이 끝난 원인에 따라 안내 제목을 구분합니다. */
-export type EndedRoomReason = "host-disconnected" | "rejected";
+import type { EndedRoomReason, HoldemRoomLiveBarState } from "./room-screen-state.ts";
 
 /** 방 화면별로 표시할 안내와 경기 중 테이블에 전달할 상태입니다. */
 export type RoomScreenState =

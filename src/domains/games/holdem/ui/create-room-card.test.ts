@@ -16,34 +16,36 @@ describe("createRoomCard", () => {
   });
 
   it("카드 안의 제목으로 비모달 다이얼로그의 이름을 지정한다", () => {
-    const { element, title } = createRoomCard(options);
+    const { element, header } = createRoomCard(options);
 
     expect(element.getAttribute("role")).toBe("dialog");
     expect(element.hasAttribute("aria-modal")).toBe(false);
-    expect(title.id).toMatch(/^holdem-p2p-lobby-title-\d+$/u);
-    expect(element.getAttribute("aria-labelledby")).toBe(title.id);
-    expect(element.contains(title)).toBe(true);
+    expect(header.title.id).toMatch(/^holdem-p2p-lobby-title-\d+$/u);
+    expect(element.getAttribute("aria-labelledby")).toBe(header.title.id);
+    expect(element.contains(header.element)).toBe(true);
+    expect(header.element.contains(header.title)).toBe(true);
   });
 
   it("테스트 ID가 같은 카드도 각자의 고유한 제목을 참조한다", () => {
     const first = createRoomCard(options);
     const second = createRoomCard(options);
 
-    expect(first.title.id).not.toBe(second.title.id);
+    expect(first.header.title.id).not.toBe(second.header.title.id);
     for (const card of [first, second]) {
-      expect(card.element.getAttribute("aria-labelledby")).toBe(card.title.id);
+      expect(card.element.getAttribute("aria-labelledby")).toBe(card.header.title.id);
     }
   });
 
   it("닫기 버튼의 이름과 툴팁을 바꿔도 같은 아이콘을 유지한다", () => {
-    const { closeButton, setCloseLabel } = createRoomCard(options);
+    const { header } = createRoomCard(options);
+    const { closeButton } = header;
     const icon = closeButton.querySelector("svg");
 
     expect(icon).toBeInstanceOf(SVGSVGElement);
     expect(closeButton.getAttribute("aria-label")).toBe(options.closeLabel);
     expect(closeButton.title).toBe(options.closeLabel);
 
-    setCloseLabel("Close");
+    header.setCloseLabel("Close");
 
     expect(closeButton.getAttribute("aria-label")).toBe("Close");
     expect(closeButton.title).toBe("Close");
@@ -54,17 +56,17 @@ describe("createRoomCard", () => {
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
     const onClose = vi.fn<() => void>();
-    const { element, closeButton } = createRoomCard({
+    const { element, header } = createRoomCard({
       ...options,
       onClose,
       signal: controller.signal,
     });
 
-    expect(element.querySelector('[data-testid="holdem-p2p-close"]')).toBe(closeButton);
-    closeButton.click();
+    expect(element.querySelector('[data-testid="holdem-p2p-close"]')).toBe(header.closeButton);
+    header.closeButton.click();
     expect(onClose).toHaveBeenCalledExactlyOnceWith();
     controller.abort();
-    closeButton.click();
+    header.closeButton.click();
     expect(onClose).toHaveBeenCalledOnce();
   });
 });
