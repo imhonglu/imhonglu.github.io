@@ -2,7 +2,6 @@ import { bindDialogDismiss } from "./bind-dialog-dismiss.ts";
 import { createElement } from "./create-element.ts";
 import { createHoldemButton } from "./create-holdem-button.ts";
 import { createRoomCard } from "./create-room-card.ts";
-import type { EndedRoomReason } from "./describe-room-screen.ts";
 import type { HoldemP2pLabels } from "./get-holdem-labels.ts";
 import { holdemButtons } from "./holdem-buttons.ts";
 import {
@@ -12,6 +11,7 @@ import {
 } from "./holdem-room-lobby.ts";
 import { HoldemSegmentGroup } from "./holdem-segment-group.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
+import type { EndedRoomReason, HoldemRoomLiveBarState } from "./room-screen-state.ts";
 
 /** 방 UI가 해제될 때까지 전용 테이블 슬롯의 내용을 관리합니다. */
 export interface HoldemRoomUiSlots {
@@ -37,13 +37,6 @@ export interface HoldemRoomUiOptions {
   readonly initialRoomCode?: string | null;
   /** 규칙 모달이 열려 있으면 포커스와 Escape 처리를 모달에 맡깁니다. */
   readonly isRulesOpen?: () => boolean;
-}
-
-/** 경기 중에 표시할 방 정보와 필요할 때 표시할 알림을 정의합니다. */
-export interface HoldemRoomLiveBarState {
-  readonly roomCode: string;
-  readonly isHost: boolean;
-  readonly notice?: string;
 }
 
 type RoomCardKind = "setup" | "room" | "ended";
@@ -387,7 +380,7 @@ export class HoldemRoomUi {
         focused.disabled &&
         this.#canManageFocus(focused)
       ) {
-        this.#setup.closeButton.focus();
+        this.#setup.header.closeButton.focus();
       }
 
       if (this.#bar.firstElementChild !== this.#leave) {
@@ -403,7 +396,7 @@ export class HoldemRoomUi {
     this.#showCard(
       "setup",
       this.#setup.element,
-      this.#setup.closeButton,
+      this.#setup.header.closeButton,
       isConnecting ? this.#labels.connecting : "",
       alert,
     );
@@ -449,7 +442,7 @@ export class HoldemRoomUi {
     this.clearSessionUi();
     this.#endedReason = reason;
     this.#renderEndedTitle();
-    this.#showCard("ended", this.#ended.element, this.#ended.closeButton, status, alert);
+    this.#showCard("ended", this.#ended.element, this.#ended.header.closeButton, status, alert);
   }
 
   /** 오버레이를 다시 열지 않고 실시간으로 변경 사항을 알립니다. */
@@ -545,8 +538,8 @@ export class HoldemRoomUi {
   /** 처음 표시할 때와 언어를 변경할 때 같은 컨트롤에 현재 상태에 맞는 문구를 적용합니다. */
   #applyLabels() {
     const labels = this.#labels;
-    this.#setup.title.textContent = labels.title;
-    this.#setup.setCloseLabel(labels.close);
+    this.#setup.header.title.textContent = labels.title;
+    this.#setup.header.setCloseLabel(labels.close);
     this.#subtitle.textContent = labels.subtitle;
     this.#nicknameLabel.data = labels.nickname;
     this.#nickname.placeholder = labels.nicknamePlaceholder;
@@ -562,7 +555,7 @@ export class HoldemRoomUi {
     this.#return.textContent = labels.returnToLobby;
     this.#leave.textContent = labels.leaveRoom;
     this.#renderEndedTitle();
-    this.#ended.setCloseLabel(labels.close);
+    this.#ended.header.setCloseLabel(labels.close);
     this.#backToSetup.textContent = labels.backToSetup;
     this.#backToSolo.textContent = labels.backToSolo;
     this.#renderBadge();
@@ -574,7 +567,7 @@ export class HoldemRoomUi {
    * `labels.endedTitle`로 연결 종료를 알립니다.
    */
   #renderEndedTitle() {
-    this.#ended.title.textContent =
+    this.#ended.header.title.textContent =
       this.#endedReason === "rejected" ? this.#labels.title : this.#labels.endedTitle;
   }
 

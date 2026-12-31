@@ -55,9 +55,7 @@ export class HoldemRoomLobby {
   readonly element: HTMLElement;
   #labels?: HoldemP2pLabels;
   readonly #seatTags = new Map<HTMLSpanElement, SeatTagKey>();
-  readonly #roomTitle: HTMLHeadingElement;
-  readonly #closeButton: HTMLButtonElement;
-  readonly #setCloseLabel: (label: string) => void;
+  readonly #header;
   readonly #closeActions: Record<CloseDestination, () => void>;
   readonly #isRulesOpen: () => boolean;
   #isHost = false;
@@ -117,13 +115,11 @@ export class HoldemRoomLobby {
     const card = createRoomCard({
       testId: "p2p-room",
       closeLabel: "",
-      onClose: () => this.requestClose("solo", this.#closeButton),
+      onClose: () => this.requestClose("solo", this.#header.closeButton),
       signal,
     });
     this.element = card.element;
-    this.#roomTitle = card.title;
-    this.#closeButton = card.closeButton;
-    this.#setCloseLabel = card.setCloseLabel;
+    this.#header = card.header;
     this.#inviteRow = createElement("div", holdemSurfaces.roomRow);
 
     const { onCopyInvite, onAddBot, onRemoveBot, onStartMatch } = callbacks;
@@ -211,7 +207,7 @@ export class HoldemRoomLobby {
 
   /** 로비에 진입할 때 포커스를 받을 닫기 버튼입니다. */
   get closeButton(): HTMLButtonElement {
-    return this.#closeButton;
+    return this.#header.closeButton;
   }
 
   /** Escape로 먼저 취소할 방 해산 확인창이 열려 있는지 반환합니다. */
@@ -269,7 +265,7 @@ export class HoldemRoomLobby {
       }
     }
 
-    this.#closeButton.focus();
+    this.#header.closeButton.focus();
   }
 
   /** 화면이나 권한이 바뀔 때 포커스를 옮기지 않고 해산 확인창을 닫습니다. */
@@ -317,9 +313,9 @@ export class HoldemRoomLobby {
   /** 로비 제목과 초대 안내, 조작 버튼, 현재 참가자의 배지를 새 언어로 표시합니다. */
   setLocale(labels: HoldemP2pLabels): void {
     this.#labels = labels;
-    this.#roomTitle.textContent = labels.lobbyTitle;
+    this.#header.title.textContent = labels.lobbyTitle;
     this.#roomCodeLabel.textContent = labels.roomCode;
-    this.#setCloseLabel(labels.close);
+    this.#header.setCloseLabel(labels.close);
     this.#renderDisbandMessage();
     this.#disbandConfirm.textContent = labels.disbandConfirmAction;
     this.#disbandCancel.textContent = labels.disbandCancelAction;
