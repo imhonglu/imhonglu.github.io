@@ -10,6 +10,8 @@ import { type Element, Window } from "happy-dom";
 import ts from "typescript";
 import { expect, onTestFinished, test, vi } from "vitest";
 
+import { ThemeController } from "../theme/theme-controller";
+
 type AstroComponent = Parameters<AstroContainer["renderToString"]>[0];
 const { "./theme-select.astro": ThemeSelect } = import.meta.glob<AstroComponent>(
   "./theme-select.astro",
@@ -23,6 +25,7 @@ expect.assert(script.type === "inline" && script.code);
 const { outputText } = ts.transpileModule(script.code, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext },
 });
+const require = createRequire(component);
 
 /** 저장된 테마와 두 선택기가 있는 문서에서 실제 컴포넌트 스크립트를 실행합니다. */
 function mountThemeSelects() {
@@ -33,15 +36,19 @@ function mountThemeSelects() {
   localStorage.setItem("theme", "dark");
   document.body.innerHTML = html.repeat(2);
 
-  runInNewContext(outputText, {
-    exports: {},
-    require: createRequire(component),
+  const controller = new ThemeController({
     window,
     document,
-    localStorage,
+    storage: localStorage,
     matchMedia: () => prefersLight,
+  });
+  runInNewContext(outputText, {
+    exports: {},
+    require: (id: string) =>
+      id === "../theme/theme-controller"
+        ? { ThemeController, getThemeController: () => controller }
+        : require(id),
     HTMLElement: window.HTMLElement,
-    HTMLIFrameElement: window.HTMLIFrameElement,
     customElements: window.customElements,
   });
 
@@ -105,17 +112,6 @@ test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마�
   expectSelection(first, "light");
   expectSelection(second, "light");
 
-  const frame = document.createElement("iframe");
-  frame.className = "giscus-frame";
-  document.body.append(frame);
-  const postMessage = vi.fn<typeof window.postMessage>();
-  Object.defineProperty(frame, "contentWindow", { value: { postMessage } });
-  frame.dispatchEvent(new window.Event("load"));
-  expect(postMessage).toHaveBeenCalledWith(
-    { giscus: { setConfig: { theme: "light" } } },
-    "https://giscus.app",
-  );
-
   localStorage.removeItem("theme");
   using matches = vi.spyOn(prefersLight, "matches", "get").mockReturnValue(true);
   window.dispatchEvent(new window.Event("pageshow"));
@@ -126,7 +122,6 @@ test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마�
   expect(document.documentElement.dataset.theme).toBe("dark");
   expectSelection(second, "auto");
 
-  postMessage.mockClear();
   first.remove();
   second.remove();
 
@@ -134,7 +129,6 @@ test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마�
   window.dispatchEvent(new window.StorageEvent("storage", { key: "theme", newValue: "light" }));
   window.dispatchEvent(new window.Event("pageshow"));
   document.dispatchEvent(new window.Event("astro:page-load"));
-  frame.dispatchEvent(new window.Event("load"));
   expect(document.documentElement.dataset.theme).toBe("dark");
   expectSelection(second, "auto");
 
@@ -142,5 +136,4 @@ test("마지막 선택기까지 제거하면 전역 이벤트가 문서 테마�
   matches.mockReturnValue(true);
   prefersLight.dispatchEvent(new window.Event("change"));
   expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(postMessage).not.toHaveBeenCalled();
 });

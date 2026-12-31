@@ -33,92 +33,13 @@ const t = useTranslations(Astro.currentLocale);
 <script>
   import { unwrap } from "@imhonglu/toolkit";
 
-  type Theme = "auto" | "dark" | "light";
-
-  declare global {
-    interface Window {
-      __themePreference?: Theme;
-      __isThemeStorageWritable?: boolean;
-    }
-  }
-
-  const storageKey = "theme";
-  const prefersLight = matchMedia("(prefers-color-scheme: light)");
-  const selects = new Set<ThemeSelect>();
-  let currentTheme: Theme = "auto";
-
-  function parseTheme(value: string | null): Theme {
-    return value === "dark" || value === "light" ? value : "auto";
-  }
-
-  function loadTheme() {
-    if (window.__isThemeStorageWritable === false) {
-      return currentTheme;
-    }
-
-    try {
-      const saved = parseTheme(localStorage.getItem(storageKey));
-      currentTheme = saved;
-      window.__themePreference = saved;
-    } catch {
-      // 저장한 테마를 읽을 수 없으면 메모리에 있는 테마를 유지합니다.
-    }
-    return currentTheme;
-  }
-
-  function saveTheme(theme: Theme) {
-    currentTheme = theme;
-    window.__themePreference = theme;
-    try {
-      localStorage.setItem(storageKey, theme === "auto" ? "" : theme);
-      window.__isThemeStorageWritable = true;
-    } catch {
-      window.__isThemeStorageWritable = false;
-    }
-  }
-
-  function applyTheme(theme: Theme) {
-    const preferredTheme = prefersLight.matches ? "light" : "dark";
-    const resolvedTheme = theme === "auto" ? preferredTheme : theme;
-    document.documentElement.dataset.theme = resolvedTheme;
-
-    for (const select of selects) {
-      select.updateSelection(theme);
-    }
-
-    const frame = document.querySelector<HTMLIFrameElement>("iframe.giscus-frame");
-    frame?.contentWindow?.postMessage(
-      { giscus: { setConfig: { theme: resolvedTheme } } },
-      "https://giscus.app",
-    );
-  }
-
-  function syncTheme() {
-    applyTheme(loadTheme());
-  }
-
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === storageKey) {
-      syncTheme();
-    }
-  };
-
-  function handleColorSchemeChange() {
-    if (loadTheme() === "auto") {
-      applyTheme("auto");
-    }
-  }
-
-  function handleFrameLoad(event: Event) {
-    const frame = event.target;
-    if (frame instanceof HTMLIFrameElement && frame.matches(".giscus-frame")) {
-      syncTheme();
-    }
-  }
+  import type { Theme } from "../theme/theme-controller";
+  import { getThemeController, ThemeController } from "../theme/theme-controller";
 
   class ThemeSelect extends HTMLElement {
     #select = unwrap(this.querySelector("select"));
     #icons = this.querySelectorAll<SVGSVGElement>("[data-theme-icon]");
+    #unsubscribe?: () => void;
 
     /** 시스템 색상과 무관하게 사용자가 선택한 설정을 표시합니다. */
     updateSelection(theme: Theme) {
@@ -130,37 +51,19 @@ const t = useTranslations(Astro.currentLocale);
 
     connectedCallback() {
       this.#select.addEventListener("change", this.#handleSelectChange);
-      selects.add(this);
-
-      if (selects.size === 1) {
-        window.addEventListener("storage", handleStorage);
-        window.addEventListener("pageshow", syncTheme);
-        document.addEventListener("astro:page-load", syncTheme);
-        document.addEventListener("load", handleFrameLoad, true);
-        prefersLight.addEventListener("change", handleColorSchemeChange);
-        syncTheme();
-      } else {
-        this.updateSelection(loadTheme());
-      }
+      this.#unsubscribe = getThemeController().subscribe(({ preference }) => {
+        this.updateSelection(preference);
+      });
     }
 
     disconnectedCallback() {
       this.#select.removeEventListener("change", this.#handleSelectChange);
-      selects.delete(this);
-
-      if (selects.size === 0) {
-        window.removeEventListener("storage", handleStorage);
-        window.removeEventListener("pageshow", syncTheme);
-        document.removeEventListener("astro:page-load", syncTheme);
-        document.removeEventListener("load", handleFrameLoad, true);
-        prefersLight.removeEventListener("change", handleColorSchemeChange);
-      }
+      this.#unsubscribe?.();
+      this.#unsubscribe = undefined;
     }
 
     #handleSelectChange = () => {
-      const theme = parseTheme(this.#select.value);
-      saveTheme(theme);
-      applyTheme(theme);
+      getThemeController().setTheme(ThemeController.parse(this.#select.value));
     };
   }
 

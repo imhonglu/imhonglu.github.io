@@ -77,38 +77,24 @@ const overviewHeading = { slug: "Overview", text: t("blog.overview"), depth: 1 }
 </ArticleShell>
 
 <script>
-  function initGiscus() {
-    const container = document.querySelector<HTMLElement>(".giscus");
-    if (!container || container.querySelector("script, iframe")) {
-      return;
-    }
+  import { mountGiscus } from "../utils/mount-giscus";
 
-    const { giscusTerm, giscusLang } = container.dataset;
-    if (!giscusTerm || !giscusLang) {
-      return;
-    }
+  let disposeGiscus: (() => void) | null = null;
 
-    const script = document.createElement("script");
-    script.src = "https://giscus.app/client.js";
-    script.crossOrigin = "anonymous";
-    script.async = true;
-    Object.assign(script.dataset, {
-      repo: "imhonglu/imhonglu.github.io",
-      repoId: "R_kgDONyKRuw",
-      category: "Blog",
-      categoryId: "DIC_kwDONyKRu84CmvMP",
-      mapping: "specific",
-      term: giscusTerm,
-      strict: "0",
-      reactionsEnabled: "1",
-      emitMetadata: "0",
-      inputPosition: "top",
-      theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
-      lang: giscusLang,
-      loading: "lazy",
-    });
-    container.append(script);
+  function unmountGiscus() {
+    disposeGiscus?.();
+    disposeGiscus = null;
   }
 
-  document.addEventListener("astro:page-load", initGiscus);
+  document.addEventListener("astro:before-swap", unmountGiscus);
+  window.addEventListener("pagehide", (event) => {
+    // 뒤로 가기 캐시에서 복원될 때 pageshow로 갱신한 테마를 받도록 구독을 유지합니다.
+    if (!event.persisted) {
+      unmountGiscus();
+    }
+  });
+  document.addEventListener("astro:page-load", () => {
+    unmountGiscus();
+    disposeGiscus = mountGiscus();
+  });
 </script>

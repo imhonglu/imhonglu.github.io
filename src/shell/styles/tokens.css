@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* 시스템 설정과 관계없이 사용자가 테마를 선택할 수 있도록
-   theme-select.astro가 설정하는 [data-theme="dark"]를 기준으로 다크 모드를 적용합니다.
+   base-head.astro와 ThemeController가 설정하는 [data-theme="dark"]를 기준으로 다크 모드를 적용합니다.
    https://tailwindcss.com/docs/dark-mode#toggling-dark-mode-manually */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
