@@ -1,5 +1,6 @@
 // cspell:words preflop
-import { buildHoldemTerms, CALL_SUMMARY, type HoldemLabelCopy } from "./build-holdem-terms.ts";
+import { buildHoldemTerms, type HoldemLabelCopy } from "./build-holdem-terms.ts";
+import { CALL_SUMMARY } from "./call-summary.ts";
 
 /** 홀덤 테이블과 규칙 가이드에 표시하는 한국어 문구입니다. */
 export const KOREAN_HOLDEM_LABELS = buildHoldemTerms({

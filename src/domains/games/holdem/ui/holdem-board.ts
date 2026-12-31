@@ -5,13 +5,14 @@ import type { HandHint } from "../types/hand-hint.ts";
 import { classifyHandTier, type HandVisualTier } from "./classify-hand-tier.ts";
 import { createCardElement } from "./create-card-element.ts";
 import { createElement } from "./create-element.ts";
-import { createTermButton, HOLDEM_TERM_STYLE } from "./create-term-button.ts";
+import { createTermButton } from "./create-term-button.ts";
 import { describeHandResult } from "./describe-hand-result.ts";
-import { getSeatLastActions, type TableTransition } from "./describe-table-transition.ts";
+import type { TableTransition } from "./describe-table-transition.ts";
 import { formatCardCode } from "./format-card-code.ts";
 import { formatHandSummary } from "./format-hand-summary.ts";
 import { getHandTermKey } from "./get-hand-term-key.ts";
 import type { HoldemLabels } from "./get-holdem-labels.ts";
+import { getSeatLastActions } from "./get-seat-last-actions.ts";
 import { holdemSurfaces } from "./holdem-surfaces.ts";
 import { HOLDEM_TERM_TARGET } from "./holdem-touch-targets.ts";
 import { holdemTypography } from "./holdem-typography.ts";
@@ -46,6 +47,8 @@ const emptySet: ReadonlySet<string> = new Set();
 const termUnderline =
   "underline decoration-dotted decoration-1 underline-offset-4 hover:decoration-current focus-visible:decoration-current";
 const potTerm = `${HOLDEM_TERM_TARGET} cursor-help decoration-ink-muted/60 ${termUnderline}`;
+const blindsTerm =
+  "cursor-help underline decoration-ink-muted/60 decoration-dotted underline-offset-[2px]";
 const streetStep = "cursor-help rounded-sm px-2 py-1";
 const activeStreet = `holdem-street ${streetStep} ${HOLDEM_TERM_TARGET} bg-ink font-semibold text-canvas max-sm:px-2 max-sm:py-1 motion-safe:[&.holdem-street--changed]:animate-[holdem-street-pulse_var(--duration-slow)_var(--ease-out)]`;
 // 모바일에서는 현재 단계만 터치할 수 있도록 나머지 도트의 포인터 입력을 막습니다.
@@ -147,7 +150,7 @@ export class HoldemBoard {
   readonly #hand = createElement("span", "holdem-hand");
   readonly #blinds = createTermButton(
     "table:blinds",
-    `holdem-blinds ${HOLDEM_TERM_STYLE} ${HOLDEM_TERM_TARGET}`,
+    `holdem-blinds ${blindsTerm} ${HOLDEM_TERM_TARGET}`,
   );
   readonly #opponents = createElement(
     "div",
