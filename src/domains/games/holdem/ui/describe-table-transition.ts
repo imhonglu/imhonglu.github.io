@@ -1,5 +1,6 @@
 import type { HoldemPacingProfile } from "../constants/pacing.ts";
 import type { ActionLogEntry, PublicSeatView, SeatId, SeatTableView } from "../types/game.ts";
+import { getSeatLastActions } from "./get-seat-last-actions.ts";
 import { isViewerTurn } from "./is-viewer-turn.ts";
 
 /** 내 좌석에서 본 핸드 정산 결과입니다. 정산 전에는 `null`입니다. */
@@ -92,23 +93,6 @@ function getViewerOutcome(
   }
 
   return viewerSeat.stack === 0 ? "eliminated" : "lost";
-}
-
-/** 정산 전까지 현재 스트리트의 좌석별 마지막 행동을 반환합니다. */
-export function getSeatLastActions(current: SeatTableView): ReadonlyMap<SeatId, ActionLogEntry> {
-  if (current.result !== null) {
-    return new Map();
-  }
-
-  const actions = new Map<SeatId, ActionLogEntry>();
-  for (let index = current.log.length - 1; index >= 0; index--) {
-    const entry = current.log[index];
-    if (entry?.street === current.street && !actions.has(entry.actorId)) {
-      actions.set(entry.actorId, entry);
-    }
-  }
-
-  return actions;
 }
 
 /** 테이블 전환 시 이전 상태를 비교할지, 모션을 줄일지 지정합니다. */

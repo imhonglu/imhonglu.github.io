@@ -1,7 +1,8 @@
 // cspell:words preflop
 import { HAND_CATEGORY_SCORE } from "../../constants/holdem.ts";
 import type { HandCategory } from "../../types/hand-rank.ts";
-import type { HoldemLabels, HoldemLocale } from "./holdem-label-types.ts";
+import { CALL_SUMMARY } from "./call-summary.ts";
+import type { HoldemLabels } from "./holdem-label-types.ts";
 
 const controls = {
   seats: { 2: "2P", 4: "4P", 6: "6P" },
@@ -12,12 +13,6 @@ const controls = {
   halfPot: "1/2",
   max: "Max",
 };
-
-/** 규칙 가이드와 용어 사전에서 함께 쓰는 콜 설명입니다. */
-export const CALL_SUMMARY = {
-  en: "Match the current bet, or put in all remaining chips if short, to stay in the hand.",
-  ko: "현재 최고 베팅액에 맞추거나 남은 칩을 모두 걸어 이번 판을 이어갑니다.",
-} satisfies Record<HoldemLocale, string>;
 
 /** 공통 조작 문구와 용어 사전을 제외한 언어별 테이블 문구입니다. */
 export type HoldemLabelCopy = Omit<HoldemLabels, "terms" | keyof typeof controls>;
