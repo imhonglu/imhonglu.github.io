@@ -40,6 +40,15 @@ const t = useTranslations(currentLocale);
   class LanguageSelect extends HTMLElement {
     #select = unwrap(this.querySelector("select"));
 
+    /** 페이지에 적용된 언어에 맞춰 선택 상태와 접근성 레이블을 갱신합니다. */
+    setLocale(locale: string, label: string): void {
+      this.querySelector("span.sr-only")?.replaceChildren(label);
+      if (this.#select.value !== locale) {
+        this.#select.value = locale;
+      }
+      this.#syncSelection();
+    }
+
     connectedCallback() {
       this.#select.addEventListener("change", this.#handleSelectChange);
       window.addEventListener("pageshow", this.#handlePageShow);
@@ -48,6 +57,18 @@ const t = useTranslations(currentLocale);
     disconnectedCallback() {
       this.#select.removeEventListener("change", this.#handleSelectChange);
       window.removeEventListener("pageshow", this.#handlePageShow);
+    }
+
+    /** 현재 선택을 캐시 복원에 쓰는 속성과 모바일용 제목에 반영합니다. */
+    #syncSelection() {
+      const locale = this.#select.value;
+      for (const option of this.#select.options) {
+        const isSelected = option.value === locale;
+        option.toggleAttribute("selected", isSelected);
+        if (isSelected && this.#select.hasAttribute("title")) {
+          this.#select.title = option.text;
+        }
+      }
     }
 
     #handleSelectChange = () => {
@@ -66,13 +87,7 @@ const t = useTranslations(currentLocale);
       });
 
       if (!this.dispatchEvent(localeChangeEvent)) {
-        for (const option of this.#select.options) {
-          const isSelected = option.value === this.#select.value;
-          option.toggleAttribute("selected", isSelected);
-          if (isSelected && this.#select.hasAttribute("title")) {
-            this.#select.title = option.text;
-          }
-        }
+        this.#syncSelection();
         return;
       }
 
